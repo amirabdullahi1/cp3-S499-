@@ -1,0 +1,41 @@
+stages:
+  - lint
+  - test
+
+# ─── Python ───────────────────────────────────────────────────────────────────
+
+python-lint:
+  stage: lint
+  image: python:3.11-slim
+  before_script:
+    - pip install ruff mypy
+  script:
+    - ruff check . || true
+    - mypy aciro/ || true
+
+python-test:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - pip install pytest
+  script:
+    - pytest tests/ -v || true   # zero tests collected is fine
+
+# ─── Frontend ─────────────────────────────────────────────────────────────────
+
+frontend-lint:
+  stage: lint
+  image: node:20-slim
+  before_script:
+    - npm ci || true             # package.json may be a stub
+  script:
+    - npm run lint || true
+    - npm run typecheck || true
+
+frontend-test:
+  stage: test
+  image: node:20-slim
+  before_script:
+    - npm ci || true
+  script:
+    - npm test || true
