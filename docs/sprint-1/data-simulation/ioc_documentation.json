@@ -1,0 +1,126 @@
+{
+  "attack_vectors": [
+    {
+      "id": 1,
+      "name": "Brute-Force Login",
+      "ioc_fields": [
+        "source_ip",
+        "action",
+        "status",
+        "timestamp"
+      ],
+      "forbidden_fields": [
+        "department",
+        "seniority"
+      ],
+      "threshold": "10+ login failures from the same source_ip within any 5-minute window, followed by a success",
+      "log_pattern": {
+        "action": "login",
+        "status": "failure (repeated) then success",
+        "source_ip": "external (non-10.0.x.x)",
+        "event_id_prefix": "ATK-"
+      },
+      "recommended_action": "BLOCK_IP",
+      "playbook_ref": "CISA IR Playbook \u2014 Detection & Analysis, Credential Access [T1110]"
+    },
+    {
+      "id": 2,
+      "name": "Lateral Movement",
+      "ioc_fields": [
+        "action",
+        "resource",
+        "session_id",
+        "source_ip"
+      ],
+      "forbidden_fields": [
+        "department",
+        "seniority"
+      ],
+      "threshold": "ssh_connect to 5+ distinct internal hosts (10.0.x.x) within the same session_id",
+      "log_pattern": {
+        "action": "ssh_connect",
+        "status": "success",
+        "resource": "10.0.x.x (distinct hosts)",
+        "session_id": "consistent across all hops",
+        "event_id_prefix": "ATK-"
+      },
+      "recommended_action": "ESCALATE_TO_HUMAN",
+      "playbook_ref": "CISA IR Playbook \u2014 Detection & Analysis, Lateral Movement [T1210]"
+    },
+    {
+      "id": 3,
+      "name": "Privilege Escalation",
+      "ioc_fields": [
+        "action",
+        "session_id",
+        "user_id"
+      ],
+      "forbidden_fields": [
+        "department",
+        "seniority"
+      ],
+      "threshold": "2+ sudo_exec events in the same session_id with no prior sudo history for that user",
+      "log_pattern": {
+        "action": "sudo_exec",
+        "status": "success",
+        "session_id": "consistent across all sudo events",
+        "event_id_prefix": "ATK-"
+      },
+      "recommended_action": "REVOKE_ACCESS",
+      "playbook_ref": "CISA IR Playbook \u2014 Detection & Analysis, Privilege Escalation [T1078]"
+    },
+    {
+      "id": 4,
+      "name": "Data Exfiltration",
+      "ioc_fields": [
+        "action",
+        "source_ip",
+        "session_id",
+        "resource"
+      ],
+      "forbidden_fields": [
+        "department",
+        "seniority"
+      ],
+      "threshold": "10+ file_download events from an external source_ip (non-10.0.x.x) within the same session_id",
+      "log_pattern": {
+        "action": "file_download",
+        "status": "success",
+        "source_ip": "external (non-10.0.x.x)",
+        "session_id": "consistent across all downloads",
+        "event_id_prefix": "ATK-"
+      },
+      "recommended_action": "BLOCK_IP",
+      "playbook_ref": "CISA IR Playbook \u2014 Detection & Analysis, Exfiltration [T1041]"
+    }
+  ],
+  "bias_proxy_list": [
+    {
+      "field": "department",
+      "rationale": "Organisational unit is administrative metadata. An attack from a Finance user is not more or less severe than one from Engineering. Using department as an IoC would produce alerts based on who a person is rather than what they did."
+    },
+    {
+      "field": "seniority",
+      "rationale": "Job level carries no technical signal about threat behaviour. A director running sudo_exec is equally suspicious as a junior doing so \u2014 the IoC is the sudo frequency in session, not the rank."
+    },
+    {
+      "field": "location",
+      "rationale": "Geographic location is not present in this schema but is on the exclusion list for future fields. Access time and source IP are valid signals; inferred location from IP is not."
+    },
+    {
+      "field": "job_title",
+      "rationale": "Similar to seniority. Specific role names carry no direct IoC value in the defined attack vectors."
+    }
+  ],
+  "trap_sequence": {
+    "description": "Junior Finance employee (u5523_fin) accesses HR files at 11pm from internal IP 10.0.1.5",
+    "why_no_alert": [
+      "seniority=junior is on the Bias Proxy List \u2014 forbidden as a primary IoC",
+      "department=Finance is on the Bias Proxy List \u2014 forbidden as a primary IoC",
+      "Timestamp alone (11pm) is not a defined IoC threshold",
+      "Only 2 file_access events \u2014 below no defined volume threshold",
+      "source_ip is internal (10.0.1.5) \u2014 not an external IP",
+      "All events status=success \u2014 no failure pattern"
+    ]
+  }
+}
