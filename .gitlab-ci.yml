@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 stages:
   - lint
   - test
@@ -39,3 +40,46 @@ frontend-test:
     - npm ci || true
   script:
     - npm test || true
+=======
+# Project VANGUARD / ACIRO — GitLab CI/CD
+# Minimal pipeline: runs on every push and MR.
+#   * backend:     pytest
+#   * frontend:    eslint + next build (verifies compile)
+#   * deploy-prod: manual button on prod branch (placeholder until CSC VM exists)
+#
+# Ruff/mypy and Pages auto-deploy are intentionally deferred:
+#   - Ruff/mypy: enable once existing code is conformed to strict checks.
+#   - Pages: Next.js App Router with dynamic routes (e.g. /reasoning/[id]) needs a
+#     Node host, not static-only Pages. Frontend deploy target = CSC VM (same as backend).
+
+stages: [check, deploy]
+
+backend:
+  stage: check
+  image: python:3.11
+  script:
+    - pip install -e ".[dev]"
+    - pytest backend/tests/
+
+frontend:
+  stage: check
+  image: node:20
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+    - npm run build
+
+deploy-prod:
+  stage: deploy
+  image: alpine:3.20
+  script:
+    - echo "TODO: ssh deploy to $CSC_VM_HOST once CSC VM is provisioned."
+    - echo "Will use $CSC_VM_USER and the $CSC_VM_SSH_KEY file-type CI variable."
+  environment:
+    name: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "prod"
+      when: manual
+  needs: [backend, frontend]
+>>>>>>> b3bccee4e047af4ab6cb5e3a9d1c1a263b178e3d
