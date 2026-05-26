@@ -46,12 +46,16 @@ import random
 import argparse
 import os
 from datetime import datetime, timedelta, timezone
-DEPT_ABBREVS = ["fin", "eng", "hr", "mkt", "ops"]
-DEPT_FULL = {"fin": "Finance", "eng": "Engineering", "hr": "Human Resources",
-             "mkt": "Marketing", "ops": "Operations"}
-SENIORITIES = ["junior", "mid", "senior", "lead", "director"]
-EXTERNAL_IPS = ["185.44.12.3", "91.198.0.42", "203.45.67.89", "138.92.67.89",
-                "45.33.32.156", "104.21.8.14", "172.67.182.99", "66.249.64.1"]
+
+# Import shared constants from chaos_engine so we have a single source of truth
+from chaos_engine import (
+    DEPT_ABBREVS,
+    DEPT_FULL,
+    SENIORITIES,
+    EXTERNAL_IPS,
+    validate_event,
+)
+
 INTERNAL_RESOURCES = [
     "/data/fin/q3_report.xlsx", "/data/fin/budget_2026.xlsx",
     "/data/eng/source.zip", "/data/eng/config.yaml",
@@ -199,12 +203,19 @@ def build_lateral_movement(idx: int, rng: random.Random, ctr: IDCounter,
     events.append(event(ctr, False, t, 60, user, "file_access",
                         rng.choice(INTERNAL_RESOURCES), "success", source, sess))
 
-    targets = set()
-    while len(targets) < n_hops:
-        targets.add(f"10.0.{rng.randint(1,5)}.{rng.randint(2,254)}")
+    # Deterministic deduplication: preserve insertion order via list + seen set
+    seen: set[str] = set()
+    targets: list[str] = []
+    safety = 0
+    while len(targets) < n_hops and safety < n_hops * 10:
+        ip = f"10.0.{rng.randint(1,5)}.{rng.randint(2,254)}"
+        if ip not in seen:
+            seen.add(ip)
+            targets.append(ip)
+        safety += 1
 
     hop_offset = 90
-    for host in sorted(targets):
+    for host in targets:
         events.append(event(ctr, True, t, hop_offset,
                             user, "ssh_connect", host, "success", source, sess))
         hop_offset += rng.randint(25, 55)
@@ -515,6 +526,18 @@ def build_all(seed: int | None = None) -> list[dict]:
         for _ in range(3):
             corpus.append(build_benign(bn_idx, rng, ctr, BASE_TIME, scenario))
             bn_idx += 1
+
+    # Schema validation pass
+    all_errors: list[str] = []
+    for instance in corpus:
+        for i, evt in enumerate(instance["events"]):
+            all_errors.extend(validate_event(evt, i))
+    if all_errors:
+        print(f"WARNING: {len(all_errors)} schema validation errors in corpus")
+        for err in all_errors[:10]:
+            print(f"  - {err}")
+        if len(all_errors) > 10:
+            print(f"  ...and {len(all_errors) - 10} more")
 
     return corpus
 
