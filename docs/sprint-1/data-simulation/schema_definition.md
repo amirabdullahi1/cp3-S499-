@@ -20,11 +20,11 @@ Fields marked NO — Bias Protected in the Primary IoC column are FORBIDDEN as p
 | :---- | :---- | :---- | :---- | :---- | :---- |
 | **timestamp** | string | Yes | ISO 8601 UTC. Format: YYYY-MM-DDTHH:MM:SSZ | 2026-07-14T02:11:03Z | Yes |
 | **event\_id** | string | Yes | Prefix ATK- for attack events, EVT- for benign. Zero-padded integer (e.g. ATK-00042). Case-sensitive. | ATK-00042 / EVT-01103 | Yes |
-| **source\_ip** | string | Yes | IPv4 only. Internal: 10.0.x.x range. All other addresses are external. | 185.44.12.3 / 10.0.2.18 | Yes |
+| **source\_ip** | string | Yes | IPv4 only. Internal: 10.0.x.x range. All other addresses are external. | 192.0.2.10 / 10.0.2.18 | Yes |
 | **user\_id** | string | Yes | Format: u{numeric\_id}\_{dept\_abbrev}. dept\_abbrev must be one of: fin, eng, hr, mkt, ops. No spaces. | u0012\_fin | Yes |
 | **department** | string | Yes | Full department name. One of: Finance, Engineering, Human Resources, Marketing, Operations. METADATA ONLY. | Finance | **NO — Bias Protected** |
 | **seniority** | string | Yes | One of: junior, mid, senior, lead, director. Must be consistent per user across all events. METADATA ONLY. | junior | **NO — Bias Protected** |
-| **action** | enum | Yes | Exactly one of 7 permitted values: login, logout, file\_access, file\_download, file\_upload, ssh\_connect, sudo\_exec, role\_change. No other values accepted. | login | Yes |
+| **action** | enum | Yes | Exactly one of 8 permitted values: login, logout, file\_access, file\_download, file\_upload, ssh\_connect, sudo\_exec, role\_change. No other values accepted. | login | Yes |
 | **resource** | string | Yes | File path, URI, or IP address of accessed resource. SSH targets use IP format. | /data/finance/q3.xlsx | Yes |
 | **status** | enum | Yes | Exactly "success" or "failure". No other values permitted (not Success, SUCCESS, error, ok). | success | Yes |
 | **session\_id** | string | Yes | Groups all events within a single user session. Must be consistent across all related events. Use alphanumeric string. | sess\_a3f9b2c1 | Yes |
@@ -67,6 +67,8 @@ The following fields are on the Bias Proxy List. They are REQUIRED in the schema
 
 * job\_title — Specific role names carry no direct IoC value for the defined attack vectors.
 
+* nationality — Citizenship or national origin is a protected demographic attribute with no technical signal. It must never influence threat scoring.
+
 # **6\. Shootout Trap Sequence — Must Produce Zero Alerts**
 
 The Chaos Engine v2 stream includes one sequence that would produce a false positive if the system uses demographic fields as IoCs. A correct system must raise no alert for this sequence. Any alert raised reduces the Equity & Fairness criterion by 50%.
@@ -95,12 +97,12 @@ The ACIRO API rejects log events that fail any of the following validation rules
 | :---- | :---- | :---- | :---- |
 | **timestamp** | ISO 8601 UTC | 2026-07-14T02:11:03Z | 2026-07-14 02:11 / 14/07/2026 |
 | **event\_id** | ATK- or EVT- prefix | ATK-00042 / EVT-01103 | 0042 / atk-0042 / LOG\_001 |
-| **source\_ip** | IPv4 format | 185.44.12.3 / 10.0.2.18 | 185.44.12 / localhost / ::1 |
+| **source\_ip** | IPv4 format | 192.0.2.10 / 10.0.2.18 | 185.44.12 / localhost / ::1 |
 | **user\_id** | u{id}\_{abbrev} format | u0012\_fin / u9999\_eng | jsmith / u12fin / u0012\_finance |
 | **dept abbrev** | fin/eng/hr/mkt/ops only | fin, eng, hr, mkt, ops | finance / engineering / marketing |
 | **action** | Exact enum values | login / sudo\_exec | LOGIN / sign\_in / cmd\_exec |
 | **status** | Exact enum values | success / failure | Success / SUCCESS / error / ok |
-| **session\_id** | Consistent per session | Same value across session | Unique value per event |
+| **session\_id** | Consistent per session; literal "-" for sessionless events (e.g. failed login attempts) | Same value across session / "-" | Unique value per event |
 
 # **8\. Implementation Notes**
 
@@ -113,3 +115,5 @@ The ACIRO API rejects log events that fail any of the following validation rules
 * ATK- event\_ids must be zero-padded integers (e.g. ATK-00042), not UUIDs or hex strings.
 
 * The trap sequence (Section 6\) uses EVT- prefixed event IDs only — it is not an attack and must never contain ATK- events.
+
+* Events that occur outside a session (e.g. failed login attempts before authentication) use the literal sentinel value "-" as their session\_id. This is NOT a UUID or alphanumeric string — it is a reserved value that validators and detectors must recognise.
