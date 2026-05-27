@@ -1,41 +1,61 @@
-stages:
-  - lint
-  - test
+# Project VANGUARD / ACIRO — GitLab CI/CD
+# Stages:
+#   * check  — runs on every push and MR (backend test, backend lint, frontend)
+#   * deploy — manual prod deploy gate (only on prod branch)
+#
+# Notes on paths (don't "fix" these unless the repo layout actually changes):
+#   * Python package is `backend/`, not `aciro/`.
+#   * Tests live at `backend/tests/`, not `tests/`.
+#   * Deps come from the root `pyproject.toml` ("[dev]" extra), not a `requirements.txt`.
+#   * Frontend is `frontend/` and needs `cd frontend` before any npm command.
+#   * Lucas's `frontend/package.json` only defines `dev`, `build`, `start`, `lint` — there's no
+#     `typecheck` or `test` script yet. Add jobs when the scripts exist.
 
-# ─── Python ───────────────────────────────────────────────────────────────────
+stages: [check, deploy]
 
-python-lint:
-  stage: lint
-  image: python:3.11-slim
-  before_script:
-    - pip install ruff mypy
+# ─── Backend ──────────────────────────────────────────────────────────────────
+
+backend-test:
+  stage: check
+  image: python:3.11
   script:
-    - ruff check . || true
-    - mypy aciro/ || true
+    - pip install -e ".[dev]"
+    - pytest backend/tests/
 
-python-test:
-  stage: test
-  image: python:3.11-slim
-  before_script:
-    - pip install pytest
+backend-lint:
+  stage: check
+  image: python:3.11
+  allow_failure: true            # surfaces ruff/mypy warnings without blocking while code stabilizes
   script:
-    - pytest tests/ -v || true   # zero tests collected is fine
+    - pip install -e ".[dev]"
+    - ruff check backend
+    - mypy backend
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
-frontend-lint:
-  stage: lint
-  image: node:20-slim
-  before_script:
-    - npm ci || true             # package.json may be a stub
+frontend:
+  stage: check
+  image: node:20
   script:
-    - npm run lint || true
-    - npm run typecheck || true
+    - cd frontend
+    - npm ci
+    - npm run lint
+    - npm run build
 
-frontend-test:
-  stage: test
-  image: node:20-slim
-  before_script:
-    - npm ci || true
+# ─── Deploy ───────────────────────────────────────────────────────────────────
+
+deploy-prod:
+  stage: deploy
+  image: alpine:3.20
   script:
-    - npm test || true
+    - 'echo "Manual prod deploy placeholder - CSC VM setup pending."'
+    - 'echo "When VM exists, add CI variables CSC_VM_HOST, CSC_VM_USER, CSC_VM_SSH_KEY and replace this script with ssh/rsync."'
+  environment:
+    name: production
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "prod"'
+      when: manual
+  needs:
+    - backend-test
+    - frontend
+
