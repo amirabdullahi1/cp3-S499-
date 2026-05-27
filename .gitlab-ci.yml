@@ -1,22 +1,37 @@
 # Project VANGUARD / ACIRO — GitLab CI/CD
-# Minimal pipeline: runs on every push and MR.
-#   * backend:     pytest
-#   * frontend:    eslint + next build (verifies compile)
-#   * deploy-prod: manual button on prod branch (placeholder until CSC VM exists)
+# Stages:
+#   * check  — runs on every push and MR (backend test, backend lint, frontend)
+#   * deploy — manual prod deploy gate (only on prod branch)
 #
-# Ruff/mypy and Pages auto-deploy are intentionally deferred:
-#   - Ruff/mypy: enable once existing code is conformed to strict checks.
-#   - Pages: Next.js App Router with dynamic routes (e.g. /reasoning/[id]) needs a
-#     Node host, not static-only Pages. Frontend deploy target = CSC VM (same as backend).
+# Notes on paths (don't "fix" these unless the repo layout actually changes):
+#   * Python package is `backend/`, not `aciro/`.
+#   * Tests live at `backend/tests/`, not `tests/`.
+#   * Deps come from the root `pyproject.toml` ("[dev]" extra), not a `requirements.txt`.
+#   * Frontend is `frontend/` and needs `cd frontend` before any npm command.
+#   * Lucas's `frontend/package.json` only defines `dev`, `build`, `start`, `lint` — there's no
+#     `typecheck` or `test` script yet. Add jobs when the scripts exist.
 
 stages: [check, deploy]
 
-backend:
+# ─── Backend ──────────────────────────────────────────────────────────────────
+
+backend-test:
   stage: check
   image: python:3.11
   script:
     - pip install -e ".[dev]"
     - pytest backend/tests/
+
+backend-lint:
+  stage: check
+  image: python:3.11
+  allow_failure: true            # surfaces ruff/mypy warnings without blocking while code stabilizes
+  script:
+    - pip install -e ".[dev]"
+    - ruff check backend
+    - mypy backend
+
+# ─── Frontend ─────────────────────────────────────────────────────────────────
 
 frontend:
   stage: check
@@ -27,15 +42,20 @@ frontend:
     - npm run lint
     - npm run build
 
+# ─── Deploy ───────────────────────────────────────────────────────────────────
+
 deploy-prod:
   stage: deploy
   image: alpine:3.20
   script:
-    - echo "TODO: ssh deploy to $CSC_VM_HOST once CSC VM is provisioned."
-    - echo "Will use $CSC_VM_USER and the $CSC_VM_SSH_KEY file-type CI variable."
+    - 'echo "Manual prod deploy placeholder - CSC VM setup pending."'
+    - 'echo "When VM exists, add CI variables CSC_VM_HOST, CSC_VM_USER, CSC_VM_SSH_KEY and replace this script with ssh/rsync."'
   environment:
     name: production
   rules:
-    - if: $CI_COMMIT_BRANCH == "prod"
+    - if: '$CI_COMMIT_BRANCH == "prod"'
       when: manual
-  needs: [backend, frontend]
+  needs:
+    - backend-test
+    - frontend
+
