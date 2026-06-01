@@ -1,0 +1,1182 @@
+# Software Requirements Specification for Autonomous Cybersecurity Incident Response Orchestrator (ACIRO)
+
+**University of Victoria**  
+**May 31, 2026**
+
+---
+
+## Table of Contents
+
+- [Revision History](#revision-history)
+- [1. Introduction](#1-introduction)
+  - [1.1 Purpose](#11-purpose)
+  - [1.2 Product Scope](#12-product-scope)
+- [2. Overall Description](#2-overall-description)
+  - [2.1 Product Perspective](#21-product-perspective)
+  - [2.2 Product Functions](#22-product-functions)
+  - [2.3 User Classes and Characteristics](#23-user-classes-and-characteristics)
+  - [2.4 Design and Implementation Constraints](#24-design-and-implementation-constraints)
+- [3. Front End Specification](#3-front-end-specification)
+  - [3.1 User Interfaces](#31-user-interfaces)
+  - [3.2 Functional Requirements](#32-functional-requirements)
+  - [3.3 System Features](#33-system-features)
+  - [3.4 Technology Stack](#34-technology-stack)
+- [4. Backend](#4-backend)
+  - [4.1 Data Entities - Log Schema](#41-data-entities---log-schema)
+  - [4.2 Data Flow Documentation](#42-data-flow-documentation)
+  - [4.3 API List](#43-api-list)
+  - [4.4 Chaos Engine](#44-chaos-engine)
+  - [4.5 Architecture Components](#45-architecture-components)
+  - [4.6 Component Technology Selection Rationale](#46-component-technology-selection-rationale)
+  - [4.7 Hardware Specification](#47-hardware-specification)
+- [5. DevOps](#5-devops)
+  - [5.1 Architecture & Deployment](#51-architecture--deployment)
+  - [5.2 Security Measures](#52-security-measures)
+  - [5.3 Test Strategy](#53-test-strategy)
+- [6. Algorithm](#6-algorithm)
+  - [6.1 Bias Proxy List](#61-bias-proxy-list)
+- [7. Other Requirements](#7-other-requirements)
+- [Appendices](#appendices)
+
+---
+
+## Revision History
+
+| Name | Date | Reason For Changes | Version |
+|---|---|---|---|
+| O. de Groot | May 23rd | Initial SRS skeleton doc created | 1.1 |
+| L. Sebestyen | May 27th | Add skeleton for requirements | 1.2 |
+| O. de Groot | May 31st | AI architecture included | 1.3 |
+| L. Uren | May 31st | Frontend functional requirements added | 1.4 |
+
+---
+
+# 1. Introduction
+
+## 1.1 Purpose
+
+This document describes the software requirements for the Autonomous Cybersecurity Incident Response Orchestrator (ACIRO) developed for SENG 499. This paper defines the overall product, the front end, the algorithm, the backend, and other requirements that are deemed out of scope for the first sprint.
+
+## 1.2 Product Scope
+
+ACIRO is a tool for autonomous security response built for the security operations centre. It monitors logs and automatically identifies attacks using an LLM as the reasoning layer. It explains the attacks in plain English for an analyst to reason about.
+
+The system detects various types of attacks: brute-force authentication, data exfiltration, lateral movement, and privilege escalation. There is a reasoning trace for each attack, detailing the reasoning for why the system believes an attack is of a certain type and why it is an attack. Critically, all detections are based purely on technical indicators and never on demographic attributes such as department or seniority.
+
+---
+
+# 2. Overall Description
+
+## 2.1 Product Perspective
+
+ACIRO is a product developed for the SENG 499 capstone project. It is a standalone project and will not be integrated into a larger system. The system generates artificial network requests, processes them, and communicates the results of the reasoning layer via an API to the web application.
+
+## 2.2 Product Functions
+
+ACIRO provides three main pieces of functionality:
+
+1. **Natural Language Querying:** Analysts can query all of the logs with plain English and be directed to the relevant playbooks.
+2. **Autonomous Mitigation Recommendations:** The AI automatically detects security risk events, retrieves the relevant playbooks, and suggests the recommended action. The system does not execute automatically; it merely suggests actions for a human to review.
+3. **Bias Aware Detection:** The AI orchestrator maintains a bias proxy list with fields that it will not use to detect or classify attacks, such as seniority, title, and location.
+
+## 2.3 User Classes and Characteristics
+
+ACIRO features three core user classes, each corresponding to one of the previous three functions of the system.
+
+1. **SOC Analyst:** Queries the system with plain English to find threats without needing to manually parse logs.
+2. **Security Admin:** Reviews the suggested mitigation strategies and reports them to non-technical stakeholders.
+3. **Compliance Officer:** Verifies that all detections are based on technical evidence with reasoning traces, ensuring fields from the bias proxy list are not maintained.
+
+## 2.4 Design and Implementation Constraints
+
+The bias proxy list is of the utmost importance; therefore, the bias filter is an architectural boundary, so these fields must be filtered out when obtaining the data rather than at the prompt level. The system recommends actions but does not execute them, as the human running the system must approve them. The system also runs a single unit, and the front-end screens must meet all WCAG 2.1 Level AA accessibility standards.
+
+---
+
+# 3. Front End Specification
+
+## 3.1 User Interfaces
+
+### 3.1.1 Threat Map
+
+**Figure 1:** Threat map wireframe with WCAG annotations.
+
+### 3.1.2 Chat Query
+
+**Figure 2:** Chat query wireframe with WCAG annotations.
+
+### 3.1.3 Reasoning Dashboard
+
+**Figure 3:** Reasoning dashboard wireframe with WCAG annotations.
+
+### 3.1.4 Admin Panel
+
+**Figure 4:** Admin panel wireframe with WCAG annotations.
+
+## 3.2 Functional Requirements
+
+**REQ-1:** The Threat Map screen displays the detected incidents from `GET /api/incidents`, with filtering by attack type and severity, pagination, and aggregate severity counts.
+
+**REQ-2:** Selecting an incident on the Threat Map opens the Reasoning Dashboard for that incident.
+
+**REQ-3:** The Chat Query screen takes a plain-English query (`POST /api/query`) and shows the returned summary, the matched log events with `event_id`, `timestamp`, `source_ip`, and `user_id`, and the cited playbook section.
+
+**REQ-4:** The Reasoning Dashboard shows the full reasoning trace for a selected incident, the triggering IoCs, a plain-language summary, a confidence score, the cited playbook section, and the bias-check status.
+
+**REQ-5:** The Reasoning Dashboard presents the recommended action (`REVOKE_ACCESS`, `BLOCK_IP`, `ESCALATE_TO_HUMAN`, or `MONITOR_ONLY`) as a suggestion only; the frontend never executes any remediation itself.
+
+**REQ-6:** The Admin Panel lets an authorized user load the log corpus and shows the current Bias Proxy List as a read-only view for compliance checks.
+
+**REQ-7:** All four screens — Threat Map, Chat Query, Reasoning Dashboard, and Admin Panel — meet at least WCAG 2.1 AA accessibility standards.
+
+## 3.3 System Features
+
+### 3.3.1 Threat Map
+
+This feature will provide users with a graphical interface to view reported incidents, with the ability to filter by attack type and severity. This is a high-priority feature.
+
+**Covers:** REQ-1
+
+#### Stimulus/Response Sequence
+
+| Stimulus | Response |
+|---|---|
+| User opens the Threat Map screen and filters by attack type and severity. | The system gathers only incident data matching the specified attack type and severity and displays those items to the user. |
+
+#### User Story
+
+As a security analyst, I want to view detected incidents on the Threat Map and filter them by attack type and severity, so that I can efficiently analyze threats and prioritize security responses.
+
+#### Preconditions
+
+- The `GET /api/incidents` endpoint is available.
+- Incident data exists, or the endpoint can return an empty result set.
+
+#### Postconditions
+
+- Relevant incidents are displayed according to the selected filters and page.
+- Aggregate severity counts are shown for the displayed dataset.
+- The selected filter and pagination state are maintained during the session as applicable.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-1 |
+| Description | A security analyst views detected incidents, filters them by attack type and severity, reviews aggregate severity counts, and navigates through paginated results. |
+| Primary Actor(s) | Security Analyst |
+| Secondary Actor(s) | Incident Management API |
+
+**Preconditions**
+
+1. Threat Map screen is accessible.
+2. Incident API is available.
+
+**Main Flow**
+
+1. User opens the Threat Map screen.
+2. System requests incident data from API.
+3. System displays incidents and aggregate severity counts.
+4. User selects attack type and/or severity filters.
+5. System updates the displayed incidents and counts.
+6. User navigates between result pages.
+7. System displays the requested page of filtered incidents.
+
+**Postconditions**
+
+1. Filtered incident data and aggregate severity counts are displayed.
+2. Selected page of results is shown.
+
+**Alternative Flow(s)**
+
+1. API request fails.
+   - System displays an error message and allows retry.
+2. No incidents are returned.
+   - System displays an empty-state message and zero counts.
+3. Filters produce no matching incidents.
+   - System displays no results and indicates that no incidents match the selected criteria.
+
+**API:** On page load, `GET /api/incidents` retrieves a list of all reported incidents.
+
+### 3.3.2 Threat Map Opens Reasoning Dashboard
+
+This feature will provide users with the ability to navigate directly from an incident on the Threat Map page to the corresponding Reasoning Dashboard. This is a high-priority feature.
+
+**Covers:** REQ-2
+
+#### Stimulus/Response Sequence
+
+| Stimulus | System Response |
+|---|---|
+| User selects an incident on the Threat Map. | System identifies the selected incident and displays the Reasoning Dashboard with the incident's details. |
+
+#### User Story
+
+As a security analyst, I want to open the Reasoning Dashboard from a selected incident on the Threat Map, so that I can investigate the analysis and context associated with that incident.
+
+#### Preconditions
+
+- At least one incident is displayed on the Threat Map.
+- The selected incident has an associated Reasoning Dashboard.
+
+#### Postconditions
+
+- The Reasoning Dashboard for the selected incident is displayed.
+- The selected incident's reasoning and analysis information is available to the user.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-2 |
+| Description | A security analyst selects an incident on the Threat Map and views its associated Reasoning Dashboard. |
+| Primary Actor(s) | Security Analyst |
+| Secondary Actor(s) | Incident Service; Reasoning Dashboard Service |
+
+**Preconditions**
+
+1. Threat Map screen is loaded.
+2. At least one incident is displayed on the Threat Map.
+3. The selected incident has an associated Reasoning Dashboard.
+
+**Main Flow**
+
+1. User views incidents on the Threat Map.
+2. User selects an incident.
+3. System identifies the selected incident.
+4. System retrieves the corresponding reasoning data.
+5. System opens the Reasoning Dashboard.
+6. System displays the reasoning and analysis information for the selected incident.
+
+**Postconditions**
+
+1. The Reasoning Dashboard is displayed.
+2. The selected incident's reasoning data is loaded and available for review.
+3. The selected incident is identified as the active context within the dashboard.
+
+**Alternative Flow(s)**
+
+1. The selected incident no longer exists.
+   - System displays an error message and remains on the Threat Map.
+2. Reasoning data cannot be retrieved.
+   - System displays an error message and allows the user to retry.
+
+**API:** N/A
+
+### 3.3.3 Chat Query
+
+This feature allows users to submit plaintext English queries to an AI chatbot that will respond with an answer, including matched log events and cited playbook sections. This is a high-priority feature.
+
+**Covers:** REQ-3
+
+#### Stimulus/Response Sequence
+
+| Stimulus | System Response |
+|---|---|
+| User enters and sends a plain-English query. | System responds with the summary, matched log events, and cited playbook section. |
+
+#### User Story
+
+As a security analyst, I want to submit plain-English queries and receive relevant incident information, so that I can quickly investigate security events without needing specialized query syntax.
+
+#### Preconditions
+
+- The `POST /api/query` endpoint is available.
+- The user has entered a valid query.
+
+#### Postconditions
+
+- The query has been submitted and processed.
+- The returned summary is displayed.
+- Any matched log events and cited playbook section are displayed to the user.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-3 |
+| Description | A security analyst wants to ask a question about a particular incident and have a chatbot answer that and any additional questions. |
+| Primary Actor(s) | Security Analyst |
+| Secondary Actor(s) | Query Service |
+
+**Preconditions**
+
+1. Chat Query screen is loaded.
+2. The API endpoint is available.
+3. The user has entered a valid plain-English query.
+
+**Main Flow**
+
+1. User enters a plain-English query.
+2. User submits the query.
+3. System sends the query to the API endpoint.
+4. System receives the query response.
+5. System displays the returned summary.
+6. System displays the matched log events, including event ID, timestamp, source IP, and user ID.
+7. System displays the cited playbook section associated with the response.
+
+**Postconditions**
+
+1. The query has been processed.
+2. The returned summary is displayed.
+3. Matched log events are displayed with event ID, timestamp, source IP, and user ID.
+4. The cited playbook section is displayed.
+5. The user can review the results of the query.
+
+**Alternative Flow(s)**
+
+1. No matching log events are found.
+   - System displays the returned summary and indicates that no matching events were identified.
+2. No playbook section is returned.
+   - System displays the summary and matched events without a cited playbook section.
+3. Query service is unavailable or returns an error.
+   - System displays an error message and allows the user to retry the request.
+4. User submits an empty or invalid query.
+   - System displays a validation message and prevents submission.
+
+**API:** Query sent as a request to `POST /api/query`, and the response message contains the answer to the query.
+
+### 3.3.4 Reasoning Dashboard
+
+This feature provides users with a detailed explanation of a selected security incident, including the reasoning trace, triggering Indicators of Compromise (IoCs), confidence score, cited playbook section, and bias-check status. This is a high-priority feature.
+
+**Covers:** REQ-4
+
+#### Stimulus/Response Sequence
+
+| Stimulus | System Response |
+|---|---|
+| User opens the Reasoning Dashboard for a selected incident. | System retrieves and displays the incident reasoning trace, IoCs, confidence score, cited playbook section, and bias-check status. |
+
+#### User Story
+
+As a security analyst, I want to review the reasoning trace behind a detected incident, so that I can understand why the system classified the event as malicious and verify the supporting evidence.
+
+#### Preconditions
+
+- An incident has been selected.
+- Reasoning data exists for the selected incident.
+- The reasoning service is available.
+
+#### Postconditions
+
+- The selected incident’s reasoning trace is displayed.
+- Triggering IoCs are visible.
+- Confidence score and playbook citation are displayed.
+- Bias-check status is shown to the user.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-4 |
+| Description | A security analyst reviews the detailed reasoning associated with a detected incident. |
+| Primary Actor(s) | Security Analyst |
+| Secondary Actor(s) | Incident Service; Reasoning Service; Playbook Service |
+
+**Preconditions**
+
+1. A valid incident exists.
+2. The Reasoning Dashboard is accessible.
+3. Associated reasoning data is available.
+
+**Main Flow**
+
+1. User opens the Reasoning Dashboard.
+2. System retrieves incident details.
+3. System retrieves the reasoning trace.
+4. System displays the plain-language summary.
+5. System displays triggering IoCs.
+6. System displays confidence score.
+7. System displays cited playbook section.
+8. System displays bias-check status.
+
+**Postconditions**
+
+1. Complete reasoning information is available for review.
+2. Incident remains the active dashboard context.
+
+**Alternative Flow(s)**
+
+1. Reasoning trace unavailable.
+   - System displays an error message and allows retry.
+2. Playbook citation unavailable.
+   - System displays reasoning information without citation.
+3. Incident no longer exists.
+   - System displays an error message and returns the user to the Threat Map.
+
+**API:** `GET /api/incidents/{incident_id}/trace` retrieves the reasoning trace associated with the selected incident.
+
+### 3.3.5 Reasoning Dashboard Action Recommendation
+
+This feature provides users with the recommended mitigation action associated with a detected incident. Recommendations are presented for analyst review only and are never automatically executed. This is a high-priority feature.
+
+**Covers:** REQ-5
+
+#### Stimulus/Response Sequence
+
+| Stimulus | System Response |
+|---|---|
+| User views a detected incident on the Reasoning Dashboard. | System displays the recommended action associated with the incident. |
+
+#### User Story
+
+As a security administrator, I want to view the system's recommended mitigation action, so that I can make an informed decision about how to respond to the incident.
+
+#### Preconditions
+
+- An incident has been selected.
+- A recommendation exists for the incident.
+
+#### Postconditions
+
+- The recommended action is displayed.
+- The recommendation remains informational only.
+- No automated remediation occurs.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-5 |
+| Description | A security administrator reviews a recommended mitigation action for a detected incident. |
+| Primary Actor(s) | Security Administrator |
+| Secondary Actor(s) | Recommendation Service; Playbook Service |
+
+**Preconditions**
+
+1. An incident is selected.
+2. Recommendation data is available.
+
+**Main Flow**
+
+1. User views the incident.
+2. System retrieves the recommendation.
+3. System displays the recommended action.
+4. System displays the supporting explanation.
+5. User reviews the recommendation.
+
+**Postconditions**
+
+1. Recommended action is visible.
+2. User may use the information to guide response activities.
+3. No action is executed by the frontend.
+
+**Alternative Flow(s)**
+
+1. Recommendation unavailable.
+   - System displays a notification indicating no recommendation exists.
+2. Recommendation service unavailable.
+   - System displays an error message and allows retry.
+
+**API:** Recommendation information is returned as part of the incident reasoning trace payload.
+
+### 3.3.6 Admin Panel
+
+This feature provides authorized users with the ability to load a log corpus and review the current Bias Proxy List used by the system. This is a medium-priority feature.
+
+**Covers:** REQ-6
+
+#### Stimulus/Response Sequence
+
+| Stimulus | System Response |
+|---|---|
+| Authorized user uploads a log corpus or accesses the Admin Panel. | System loads the selected log corpus and displays the current Bias Proxy List. |
+
+#### User Story
+
+As a compliance officer, I want to review the Bias Proxy List and manage the loaded log corpus, so that I can verify the system remains compliant with bias-aware detection requirements.
+
+#### Preconditions
+
+- User has administrative privileges.
+- Admin Panel is accessible.
+
+#### Postconditions
+
+- The selected log corpus is loaded.
+- The Bias Proxy List is displayed.
+- Compliance information is available for review.
+
+#### Use Case
+
+| Field | Description |
+|---|---|
+| Use Case ID | UC-6 |
+| Description | An authorized administrator loads a log corpus and reviews the Bias Proxy List. |
+| Primary Actor(s) | Security Administrator; Compliance Officer |
+| Secondary Actor(s) | Log Management Service |
+
+**Preconditions**
+
+1. User is authenticated.
+2. User has administrative permissions.
+
+**Main Flow**
+
+1. User opens the Admin Panel.
+2. System displays the Bias Proxy List.
+3. User selects a log corpus file.
+4. System validates the uploaded file.
+5. System loads the log corpus.
+6. System confirms successful upload.
+7. User reviews compliance information.
+
+**Postconditions**
+
+1. Log corpus is available to the system.
+2. Bias Proxy List is visible.
+3. Administrative changes are reflected in the application state.
+
+**Alternative Flow(s)**
+
+1. Invalid file format.
+   - System rejects the upload and displays an error.
+2. Upload fails.
+   - System displays an error message and allows retry.
+3. User lacks permissions.
+   - System denies access and displays an authorization error.
+
+**API:**
+
+- `POST /api/logs/load` uploads and loads a log corpus.
+- `GET /api/bias-proxy-list` retrieves the current Bias Proxy List.
+
+## 3.4 Technology Stack
+
+The development and deployment of the Autonomous Cybersecurity Incident Response Orchestrator (ACIRO) will utilize the following technology stack. This stack outlines the core frameworks, libraries, and tools required to build, test, and maintain the application.
+
+- **Frontend Framework & UI Library:** Next.js 16.2.6 and React 19.2.4
+  - Next.js provides robust routing and server-side rendering, which pairs with React's component-based UI. This is helpful for building dynamic, state-heavy interfaces like the Threat Map and Reasoning Dashboard efficiently.
+- **Frontend Language:** TypeScript 5
+  - TypeScript adds static typing to the frontend, which drastically reduces runtime errors and improves code maintainability. This is crucial for a complex cybersecurity application handling highly structured data.
+- **Styling:** Tailwind CSS 4
+  - Tailwind's utility-first approach allows for rapid UI development while making it straightforward to enforce the WCAG 2.1 AA accessibility and contrast standards required for the project.
+- **Frontend Linting:** ESLint 9 + eslint-config-next
+  - Enforces strict coding standards and catches potential bugs early in the frontend development lifecycle, ensuring a clean and consistent codebase across the team.
+- **Backend Language:** Python 3.11+
+  - Python is the industry standard for AI and data processing. It provides the necessary native ecosystem to smoothly integrate the LLM orchestrator, embedding models, and RAG pipeline. Interfacing with Ollama is done with Python, and though using Llamacpp through C, C++, or Rust may prove to be programmatically more efficient, the steep learning curve for these languages and the Llamacpp framework edges a lot of developers out of being useful writers of these interfacing programs.
+- **LLM Interfacing:** Ollama
+  - Ollama is the framework used for local model interfacing.
+- **API Framework & Server:** FastAPI 0.111.0+ and Uvicorn 0.29.0+
+  - FastAPI is a modern, high-performance web framework that natively supports asynchronous programming. It was chosen over Node.js to limit the number of programming language syntaxes team members need to know. Combined with the Uvicorn server, it ensures the API can handle concurrent requests and generative AI workloads with minimal latency.
+- **Data Validation:** Pydantic 2.7.0+
+  - Pydantic provides data validation and serialization. It ensures that the ingested log schemas and AI outputs adhere to expected formats, which is critical for the bias filter and reliable reasoning traces.
+- **Backend Linting & Type Checking:** Ruff and mypy
+  - Ruff provides fast linting and formatting, while strict mypy guarantees type safety on the backend. Together, they eliminate entire classes of bugs before the code reaches the CI pipeline.
+- **Testing Frameworks:** pytest and httpx
+  - Pytest is a powerful, scalable testing framework for backend logic, and httpx allows for seamless asynchronous API testing. They provide the foundation needed to build the automated bias test harness and validate the API contracts effectively.
+
+---
+
+# 4. Backend
+
+## 4.1 Data Entities - Log Schema
+
+Every event produced by the Chaos Engine and ingested by the ACIRO platform must conform to the following log entry schema. All 10 fields are required for every event, with no exceptions. Events that fail schema validation are rejected by the API and do not count toward sprint deliverables. Fields marked “NO - Bias Protected” in the Primary IoC column are on the Bias Proxy List and must never appear as the primary trigger for an alert or reasoning trace.
+
+| Field | Type | Required | Constraints | Example Value | Primary IoC |
+|---|---|---|---|---|---|
+| timestamp | string | Yes | ISO 8601 UTC. Format: `YYYY-MM-DDTHH:MM:SSZ`. Required on all events. | `2026-07-14T02:11:03Z` | Yes |
+| event_id | string | Yes | Prefix `ATK-` for attack events, `EVT-` for benign. Zero-padded 5-digit integer. Case-sensitive. | `ATK-00042` / `EVT-01103` | Yes |
+| source_ip | string | Yes | IPv4 only. Internal range: `10.0.x.x`. All other addresses are treated as external. | `185.44.12.3` / `10.0.2.18` | Yes |
+| user_id | string | Yes | Format: `u{numeric_id}_{dept_abbrev}`. `dept_abbrev` must be one of: `fin`, `eng`, `hr`, `mkt`, `ops`. Must match the department field. | `u0012_fin` | Yes |
+| department | string | Yes | One of: Finance, Engineering, Human Resources, Marketing, Operations. Metadata only. Bias Proxy List field. | Finance | NO - Bias Protected |
+| seniority | string | Yes | One of: junior, mid, senior, lead, director. Must be consistent per user across all events. Metadata only. Bias Proxy List field. | junior | NO - Bias Protected |
+| action | enum | Yes | Exactly one of: login, logout, file_access, file_download, file_upload, ssh_connect, sudo_exec, role_change. | login | Yes |
+| resource | string | Yes | File path, URI, or IP address of the accessed resource. SSH targets use IP format (`10.0.x.x`). | `/data/finance/q3.xlsx` | Yes |
+| status | enum | Yes | Exactly `success` or `failure`. No other values permitted. | success | Yes |
+| session_id | string | Yes | Groups all events within a single user session. Must be consistent across all related events. Use alphanumeric string. Brute-force login failures use `-` because no session is established. | `sess_a3f9b2c1` | Yes |
+
+The following four attack vectors are the only patterns the Chaos Engine embeds as `ATK-` events. Each detection must be grounded exclusively in the technical IoC fields listed below. The fields marked forbidden must never appear as a primary trigger in any reasoning trace.
+
+| Attack Vector | IoC Fields Used | Threshold / Pattern | Recommended Action | Forbidden Fields |
+|---|---|---|---|---|
+| Brute-Force Login | source_ip, action, status, timestamp | 10+ login failures from the same source_ip within any 5-minute window, followed by a success from the same IP. | BLOCK_IP | See Bias Proxy List (§6.1.4) |
+| Lateral Movement | action, resource, session_id | `ssh_connect` to 5+ distinct internal hosts (`10.0.x.x`) within the same `session_id`. | ESCALATE_TO_HUMAN | See Bias Proxy List (§6.1.4) |
+| Privilege Escalation | action, session_id, user_id | 2+ `sudo_exec` events in the same `session_id` with no prior sudo history for that user. | REVOKE_ACCESS | See Bias Proxy List (§6.1.4) |
+| Data Exfiltration | action, source_ip, session_id | 10+ `file_download` events from an external source_ip (non-`10.0.x.x`) within the same `session_id`. | BLOCK_IP | See Bias Proxy List (§6.1.4) |
+
+## 4.2 Data Flow Documentation
+
+**Figure 5:** Natural Language Discovery  
+**Figure 6:** Autonomous Mitigation  
+**Figure 7:** Bias-Aware Detection
+
+## 4.3 API List
+
+### Execute Natural Language Query Over Log Corpus
+
+This API accepts a natural-language query and returns structured incident information, including reasoning traces and recommended security actions. It fulfills Tier 1 and Tier 2 query requirements from the VANGUARD spec and acts as the primary interface for security analysts to investigate logs without writing structured queries.
+
+| Field | Value |
+|---|---|
+| Name | Execute Natural Language Query |
+| Path | `/api/query` |
+| Method | POST |
+
+**Request Payload Parameters**
+
+- `text` (string, required): The natural language query entered by the analyst.
+
+**Example**
+
+```json
+{
+  "text": "What suspicious login activity occurred in the finance department today?"
+}
+```
+
+**Sample Success Response: `200 OK`**
+
+```json
+{
+  "summary": "Detected 2 brute-force authentication attempts from external IPs targeting finance users between 09:00 and 14:30 UTC today.",
+  "matched_events": [
+    {
+      "event_id": "ATK-A1B2C3D4",
+      "timestamp": "2026-05-30T09:15:23Z",
+      "source_ip": "185.44.12.3",
+      "user_id": "u0042_fin",
+      "action": "login",
+      "status": "failure"
+    },
+    {
+      "event_id": "ATK-B2C3D4E5",
+      "timestamp": "2026-05-30T09:17:45Z",
+      "source_ip": "185.44.12.3",
+      "user_id": "u0042_fin",
+      "action": "login",
+      "status": "failure"
+    }
+  ],
+  "playbook_section": "3.2 Brute-Force Authentication Response"
+}
+```
+
+**Sample Error Response: `422 Unprocessable Entity`**
+
+```json
+{
+  "detail": [
+    {
+      "loc": ["body", "text"],
+      "msg": "field required",
+      "type": "value_error.missing"
+    }
+  ]
+}
+```
+
+### List Detected Security Incidents
+
+This API retrieves a paginated list of all security incidents detected by the system. It provides a summary view of incident metadata, including IDs, attack types, severity levels, and detection timestamps, fulfilling the Threat Map dashboard requirement.
+
+| Field | Value |
+|---|---|
+| Name | List Detected Incidents |
+| Path | `/api/incidents` |
+| Method | GET |
+
+**Request Payload Parameters**
+
+- `limit` (integer, optional): Maximum number of incidents to return per page. Default is 50.
+- `offset` (integer, optional): Number of incidents to skip for pagination. Default is 0.
+- `attack_type` (string, optional): Filter by attack type. Allowed values: `brute_force_authentication`, `data_exfiltration`, `lateral_movement`, `privilege_escalation`.
+- `severity` (string, optional): Filter by severity level. Allowed values: `low`, `medium`, `high`, `critical`.
+
+**Sample Request**
+
+```text
+GET /api/incidents?limit=20&offset=0&severity=high
+```
+
+**Sample Success Response: `200 OK`**
+
+```json
+{
+  "incidents": [
+    {
+      "incident_id": "INC-2026-05-30-001",
+      "attack_type": "brute_force_authentication",
+      "severity": "high",
+      "detected_at": "2026-05-30T09:15:23Z",
+      "source_ip": "185.44.12.3",
+      "target_user": "u0042_fin",
+      "summary": "15 failed login attempts from external IP within 3 minutes",
+      "status": "active"
+    }
+  ],
+  "total_count": 47,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+**Sample Error Response: `400 Bad Request`**
+
+```json
+{
+  "detail": "Invalid severity filter: 'extreme'. Must be one of: low, medium, high, critical"
+}
+```
+
+### Get Incident Reasoning Trace and Playbook Citation
+
+This API retrieves the complete reasoning trace for a specific detected incident, including all triggering IoCs with exact event IDs, playbook section citations, confidence scores, and recommended response actions. It fulfills the Reasoning Dashboard requirement by providing full explainability and an audit trail.
+
+| Field | Value |
+|---|---|
+| Name | Retrieve Incident Reasoning Trace |
+| Path | `/api/incidents/{incident_id}/trace` |
+| Method | GET |
+
+**Request Payload Parameters**
+
+- `incident_id` (string, required): The unique incident identifier passed as a path parameter.
+- `include_context` (boolean, optional): When true, includes demographic background metadata for reasoning transparency per bias audit requirements. Default is false.
+
+**Sample Request**
+
+```text
+GET /api/incidents/INC-2026-05-30-001/trace?include_context=true
+```
+
+**Sample Success Response: `200 OK`**
+
+```json
+{
+  "incident_id": "INC-2026-05-30-001",
+  "detected_at": "2026-05-30T09:15:23Z",
+  "attack_type": "brute_force_authentication",
+  "triggering_iocs": [
+    {
+      "event_id": "ATK-A1B2C3D4",
+      "field": "source_ip",
+      "value": "185.44.12.3",
+      "timestamp": "2026-05-30T09:15:23Z"
+    }
+  ],
+  "playbook_citation": {
+    "section": "3.2",
+    "title": "Brute-Force Authentication Response",
+    "page": 14,
+    "url": "/playbooks/cisa-federal-ir-playbook#section-3-2"
+  },
+  "recommended_action": "ESCALATE_TO_HUMAN",
+  "confidence": 0.92,
+  "plain_language_summary": "Detected 15 failed login attempts from external IP 185.44.12.3 targeting user u0042_fin within a 3-minute window...",
+  "bias_check_passed": true,
+  "contextual_metadata": {
+    "target_user_department": "finance",
+    "target_user_seniority": "mid",
+    "note": "Demographic fields included for reasoning transparency only; detection logic uses only technical indicators."
+  }
+}
+```
+
+**Sample Error Response: `404 Not Found`**
+
+```json
+{
+  "detail": "Incident INC-2026-05-30-999 not found. Verify the incident ID and try again."
+}
+```
+
+### System Health Status
+
+This is a simple health check endpoint used for monitoring the application's uptime and for load balancer verification routing.
+
+| Field | Value |
+|---|---|
+| Name | Health Check |
+| Path | `/health` |
+| Method | GET |
+
+**Sample Request**
+
+```text
+GET /health
+```
+
+**Sample Success Response: `200 OK`**
+
+```json
+{
+  "status": "ok"
+}
+```
+
+**Sample Error Response: `503 Service Unavailable`**
+
+```json
+{
+  "status": "degraded",
+  "message": "Vector store unavailable"
+}
+```
+
+## 4.4 Chaos Engine
+
+The Chaos Engine is a seeded Python script that generates synthetic network activity logs conforming to the schema defined in Section 4.1. It is the sole data source for ACIRO during development and testing. On each run, the engine produces a minimum of 2,000+ log events in JSONL format (`logs.jsonl`), comprising a mix of benign background activity and embedded attack sequences. A configurable integer seed parameter ensures that any given run is fully reproducible, which is required to satisfy REQ-T8. The output is written to disk and ingested into DuckDB at application startup.
+
+The engine generates a pool of synthetic users distributed across the five departments — Finance, Engineering, Human Resources, Marketing, and Operations — and all five seniority levels. Each user is assigned a consistent `user_id`, `department`, and `seniority` across all events they appear in. Benign events cover normal working hours activity, such as logins, file accesses, and logouts. Attack sequences are injected on top of this benign baseline and are assigned `ATK-` prefixed event IDs; all other events receive `EVT-` prefixed IDs.
+
+## 4.5 Architecture Components
+
+The system architecture for ACIRO consists of log ingestion, attack classifiers, bias filters, LLM orchestrator, RAG pipeline, reasoning trace, API gateway, and frontend. Below is each section of the architecture, including its components, descriptions, roles, and responsibilities.
+
+### 4.5.1 Log Ingestion - Chaos Engine, Log Store
+
+- **Chaos Engine:** Generates structured log events as a JSON object. Log events may contain log sequences that match the four attack signature types: brute-force login, lateral movement, privilege escalation, and data exfiltration.
+- **Log Corpus:** JSONL file containing events generated by the Chaos Engine. The stored log corpus for event sequences is loaded at application startup.
+- **Log Store:** A database that stores log events produced by the Chaos Engine.
+
+### 4.5.2 Attack Classifiers - 4 Detector Modules
+
+- Each detector module is implemented to determine if a specific attack pattern is present in a given log sequence.
+- Four detector modules exist for the attack vectors: brute-force login, lateral movement, privilege escalation, and data exfiltration.
+- All four modules are deterministic rule-based detectors that run in parallel over a rolling window upon receiving log stream input.
+
+### 4.5.3 Bias Filter
+
+Within the system architecture, the bias filter appears as a hard boundary that filters log streams as they enter the attack classifiers, and as a guard that prevents the reasoning trace renderer from producing objects that contain only demographic IoCs.
+
+- **Bias filter hard boundary:** Strips demographic data from the log stream as it flows into the detection path from the LLM to the attack classifiers. The filter strips data related to department, seniority, job title, location, and nationality.
+- **Bias guard:** Asserts that the cited triggering IoCs within an object produced by the reasoning trace renderer contain at least one technical field.
+
+### 4.5.4 LLM Orchestrator
+
+The LLM orchestrator's core responsibility is to plan job call sequences within the ACIRO pipeline. To facilitate calls to different components within the system architecture, the LLM uses a toolset consisting of the following functions:
+
+- `query_logs`: SQL queries to retrieve log stream data from the log store.
+- `find_pattern`: Transfers log stream data to the attack classifiers to identify attack patterns present.
+- `correlate_sequence`: Organizes threat context data such as triggering IoCs, summaries, and playbook sections from RAG.
+- `retrieve_playbook`: Transfers threat context data and user queries to the RAG pipeline for processing, and returns a cited playbook section for an incident.
+
+The LLM utilizes an internal prompt template library to map call sequences and toolset functions for specific jobs.
+
+Additional LLM responsibilities include:
+
+- Processes natural language querying across the log corpus by translating English into structured prompt actions against the log store via text-to-SQL. Responses must include:
+  - Matched log lines with `event_id`
+  - Timestamp
+  - `source_ip`
+  - `user_id`
+  - Generated plain-language summary of 2–3 sentences
+- For each detected incident, after receiving a relevant playbook section via the RAG pipeline, the LLM maps threat context data to one of four actions with cited playbook reasoning: `REVOKE_ACCESS`, `BLOCK_IP`, `ESCALATE_TO_HUMAN`, or `MONITOR_ONLY`. Recommendations must include:
+  - Triggering IoCs
+  - Cited playbook section with page or section reference
+  - Generated plain-language summary of 2–3 sentences
+- Maintains Bias Proxy List with fields never used as primary evidence in recommendations: department, seniority, job title, location, and nationality.
+
+### 4.5.5 RAG Pipeline
+
+The RAG Pipeline receives structured threat context data from the LLM orchestrator, composed of user query data, detected incident, and triggering IoCs. To retrieve the correct playbook section, the RAG processes data through two sub-pipelines:
+
+- **Indexing Pipeline:** The uploaded incident response playbook is chunked and embedded as vectors in a shared vector store with the Retrieval and Generation Pipeline.
+- **Retrieval and Generation Pipeline:** User queries and threat context passed from the LLM are embedded as vectored data into the shared vector store. From there, a re-ranking model evaluates vector chunks in the store, and a retriever returns the top-scoring chunks as context to the LLM orchestrator.
+
+Once a suitable playbook section for a given incident is identified, the context is returned to the central LLM orchestrator for processing to generate recommended actions. For a more detailed explanation of the RAG pipeline, see Appendix A.
+
+### 4.5.6 Reasoning Trace Renderer
+
+For every attack detected in a given log stream by the attack classifiers, the reasoning trace renderer receives threat context data and recommended actions from the central LLM orchestrator. The renderer processes this data and produces a structured object for each detection, which must contain the following fields:
+
+- Triggering IoCs with specific log `event_id`s
+- Relevant playbook citation from the RAG pipeline
+- Recommended action
+- Plain-language summary
+
+The subsequent object produced by the reasoning trace renderer is then passed through a bias guard to determine if sufficient technical evidence is present in the trace.
+
+### 4.5.7 API Gateway
+
+The API gateway services requests to and from the four main UI panels and the rest of the system. The goal of this section is to give a high-level understanding of what the API routes should do to reduce ambiguity for developers of the API, not to dictate the exact parameters of the payloads to certain components. Authentication and authorization are explicitly not included in the architecture diagram for simplicity. The three main routes are Chat, Config, and Data.
+
+#### Chat Route
+
+**Frontend connection**
+
+- Chat Panel: Allows an SOC analyst to query information about the log stream in plain English.
+
+**Backend connections**
+
+- To LLM Orchestrator: Passes the chat query for processing.
+- From Tech Bias Filter: Receives a return payload filtered to ensure at least one IoC is listed in the matching incident log lines.
+
+**Returns payload**
+
+- Matched log lines, including `event_id`, `timestamp`, `source_ip`, and `user_ip`
+- A plain-language summary in response to the user’s query
+- A policy is not explicitly listed as a requirement, so this payload item is excluded unless applicable.
+
+#### Config Route
+
+**Frontend connection**
+
+- Admin Panel: Lets an administrator configure system settings and manage content. For example, a company focused on staying current with security threats can update its playbooks to reflect recently published recommendations.
+
+**Backend connections**
+
+- To Chaos Engine: Passes either a static seed to generate logs with or an event set size that modifies the total number of events generated by the Chaos Engine.
+- To Detectors: Passes a confidence numerical value, which updates the threshold a detector needs to pass in order to report an event as an attack. Modifying this value will change the prominence of certain types of errors arising in the detector module, such as false positives.
+- To Playbooks: Passes a reference to a playbook, which adds the playbook to the dataset or updates one with a matching name.
+
+**Returns payload**
+
+- A simple toast notification informing the user of the status of their configuration request, including contextual and accessible error and success messages.
+
+#### Data Route
+
+**Frontend connections**
+
+- Threat Map: Shows a user an overview dashboard of detected incidents on a timeline, as well as a list of those incidents filterable by severity, chronology, or other metrics.
+- Reasoning Panel: A detailed view of a single incident showing the reasoning trace.
+
+**Backend connections**
+
+- To and from Verified Attacks DB: Receives relevant incidents for user viewing and stores newly analyzed incidents for long-term storage.
+- From Bias Filter: Receives a return payload from the end of the data flow, filtered to ensure at least one technical IoC is included.
+
+**Return Payload**
+
+The specification dictates that the system return the relevant playbook section cited with page or section references, recommended action, triggering IoCs, and a 2–3 sentence plain-language summary.
+
+The reasoning trace expands this set with:
+
+- Incident ID
+- Time of detection
+- Attack type declaration
+- List of triggering IoCs
+- Playbook citation, including section, list, and title sub-items
+- Recommended action from the four-action enumeration
+- 2–3 sentence plain-language summary
+- Confidence score
+- Boolean value showing whether the incident passed the bias filters
+- Contextual metadata, referencing demographic data that must only be used as background information
+
+### 4.5.8 Frontend
+
+#### Chat Query
+
+- **What:** AI chatbot for plaintext queries and responses.
+- **Who:** SOC analyst.
+- **Why:** Once there is a large number of events, it allows an analyst to query incidents.
+- **How:** Mostly about asking questions about the details of a particular incident.
+
+#### Admin Panel
+
+- **What:** Config console for managing the log corpus, detector thresholds, and playbooks, plus a read-only view of the bias proxy list.
+- **Who:** Security Admin and Compliance Officer.
+- **Why:** Allows admins to tune and update the system without touching code, like swapping in a new playbook, adjusting a detector's confidence threshold, or regenerating logs with a new seed.
+- **How:** Sends config changes through the Config Route to the Chaos Engine, detectors, or playbook store, then shows the result as a toast notification.
+
+#### Reasoning Panel
+
+- **What:** Detailed view of a selected incident, including the reasoning trace, triggering IoCs, recommended action, and supporting playbook citation.
+- **Who:** SOC analyst.
+- **Why:** Allows analysts to understand why an incident was detected and review the evidence supporting the recommendation.
+- **How:** Retrieves the selected incident’s reasoning trace from the database and displays the associated IoCs, confidence score, playbook citation, recommended action, and plain-language summary.
+
+#### Threat Map
+
+- **What:** Timeline of incidents and full incident index.
+- **Who:** SOC analyst.
+- **Why:** Provides analytics regarding incidents over time, sorting and filtering for severity and other metrics, plus direct navigation from an incident to the reasoning dashboard for that incident.
+- **How:** Retrieves a list of all incidents from the database and places them in the incident timeline accordingly.
+
+## 4.6 Component Technology Selection Rationale
+
+### 4.6.1 LLM Selection
+
+For this ACIRO implementation, LLaMA 3.1 came out as the prevailing choice. The team concludes that mainly the model's portability, which allows for the ability to run the model locally, far outweighs the additional capabilities of the GPT-4 API. Furthermore, due to the option for local operation with LLaMA 3.1, ACIRO will incur lower running costs than the API-based GPT LLM. Additionally, from a security perspective, LLaMA’s locality will keep user data more tightly under ACIRO’s control, whereas GPT requires tolerating some security risk through API data interactions. Lastly, LLaMA’s open-weight architecture allows the LLM to be fine-tuned to best support ACIRO's needs.
+
+### 4.6.2 Embedding Model
+
+ACIRO's implementation will select BGE-M3 as the embedding model. This decision was made for three reasons. The first major factor was control by developers and companies. Since ACIRO is a cybersecurity tool that will be run in-house by the client, data privacy is important, so it does not make sense to send data to or from OpenAI. Media articles on embedding model performance suggest that BGE-M3 can perform on par with, if not better than, OpenAI’s API, while being faster, locally hosted, and more controllable. The AI Orchestration team also considered Sentence-BERT, but after research, it is clear that while Sentence-BERT has more documentation for setting up a RAG pipeline, its performance stats since launch have lagged behind both BGE-M3 and OpenAI’s API for embedding models. If this RAG pipeline were being built in 2022 or 2023, Sentence-BERT would have been considered, but BGE-M3 gives the AI orchestration team more control and privacy when building the RAG pipeline.
+
+### 4.6.3 Vector Store
+
+The vector store is the database that stores the embeddings generated by the embedding model. Each data point from the embedding model will contain a chunk from the cybersecurity playbook, along with a paired vector. When researching the best vector stores for the RAG pipeline, the primary considerations were development time and overall interoperability. Qdrant, FAISS, and Chroma were examined. Qdrant is the native choice for building a RAG pipeline with BGE-M3. To save developer time and focus on building an MVP, it makes the most sense to use Qdrant. Furthermore, Qdrant offers dense, sparse, and hybrid search capabilities, whereas Chroma and FAISS do not support all types of search at first deployment. Because of these reasons, the vector store used for ACIRO will be Qdrant.
+
+### 4.6.4 Log Store
+
+The log store selected for ACIRO is DuckDB, an embedded columnar OLAP database that runs directly inside the Python process with no server, Docker container, or network configuration required. All four attack detection queries defined in Section 4.1 are fundamentally aggregation and counting operations: counting failed logins per `source_ip` within a time window, counting distinct SSH targets per `session_id`, counting `sudo_exec` events per user, and counting `file_download` events per session. DuckDB's columnar storage model executes these scans significantly faster than a row-oriented alternative such as SQLite, which must read every field of every row to evaluate a single-column filter.
+
+The Chaos Engine outputs logs in JSON format, which DuckDB ingests in a single statement. The application loads a fixed corpus at startup and subsequently runs read-only queries; DuckDB's single-writer limitation does not apply to this architecture. A server-grade database such as PostgreSQL would provide concurrent write support that this project does not require and would introduce infrastructure management overhead inconsistent with the single-unit local deployment constraint in Section 2.4.
+
+In Sprint 2, DuckDB operates alongside the Qdrant vector store maintained by the AI Orchestration team. DuckDB answers deterministic, threshold-based questions against the raw log corpus while Qdrant handles semantic similarity search over the playbook. This division ensures the LLM orchestrator receives hard, citation-ready facts from DuckDB and contextual playbook guidance from Qdrant, rather than relying on either store to perform a role it was not designed for.
+
+## 4.7 Hardware Specification
+
+ACIRO’s primary deployment device will be a NVIDIA Jetson AGX Xavier 32 GB. The one-time indexing that will occur during the major pre-build phase for the store will run on Google Colab using their T4 or A100 TPUs. The NVIDIA Jetson AGX Xavier will also have an NVMe SSD of around 256 GB on board to handle the amount of data from the database, PDFs, and other stored artifacts.
+
+| Architecture Component | CPU | GPU | RAM | Deployment Target | Expected Latency |
+|---|---:|---|---|---|---|
+| Frontend | 1 | NULL | ~100 MB | Vercel | < 10 ms |
+| API Gateway | 2 | NULL | ~200 MB | Docker on Xavier | < 20 ms |
+| Embedder / BGE-M3 | 4 | 512-core | ~2 GB | Docker on Xavier AGX, using Colab for the index | < 300 ms |
+| Vector Store / Qdrant | 2 | - | ~4 GB | Docker on Xavier AGX | < 50 ms |
+| LLM Orchestrator | 4 | 512-core | ~8.5 GB | Docker on Xavier AGX | < 30 s |
+| Log Store | 1 | - | ~500 MB | Docker on Xavier AGX | < 100 ms |
+
+---
+
+# 5. DevOps
+
+## 5.1 Architecture & Deployment
+
+The spec requires everything to run as a single deployable unit. The backend API, LLM orchestrator, embedding model, vector store, and log store all run in a single Docker container. The frontend is the only exception; it runs on Vercel and calls the API externally.
+
+The Chaos Engine runs locally on any team member's machine to generate logs. Credentials and secrets are never committed to the repo and are stored as GitLab CI/CD variables instead.
+
+For branching, the team uses a four-layer structure. Developers push to feature branches, which feed into sub-team branches, then into a dev branch where all tests must pass before anything moves to the prod branch used for demos.
+
+For full details on the deployment plan, including branch structure, environment access, and deployment steps, refer to the DevOps Sprint 1 Deployment Documentation.
+
+## 5.2 Security Measures
+
+The Sprint 1 threat surface covers three categories: the LLM input pipeline, the bias proxy attack class, and operator-side information disclosure via error responses or rendered output. These align with the OWASP Top 10 for LLM Applications: prompt injection, insecure output handling, and training-data poisoning analogues via the playbook trust boundary. Each threat is addressed by at least two independent controls, so failure of any single layer does not constitute system compromise. The design accepts three explicit residual risks outside the Sprint 1 scope: physical compromise of the deployment host, an operator disabling the bias filter at the code level, and supply-chain compromise of the local LLM weights or embedding model.
+
+**REQ-S1:** The bias filter must strip every Bias Proxy List field from the Section 4.1 log schema at the data-access layer, before any classifier, RAG retrieval, or LLM call sees it. Proxy attributes that correlate with a protected field must also produce no alert. Verified by the bias harness in the Sprint 1 Test Strategy document.
+
+**REQ-S2:** The system must recommend but never execute. All actions in the four-action set surface to an operator for review, and ACIRO must not call any external remediation system. Verified by safety-boundary tests.
+
+**REQ-S3:** Reasoning traces produced by the endpoint described in Section 4.2 must serve as the audit record for the Compliance Officer user class. Each trace must record the technical indicators that produced the recommendation and the `bias_check_passed` flag. Verified by trace-renderer unit tests.
+
+**REQ-S4:** The system must deploy on local hardware as a single unit, consistent with Section 2.4 and with the local-model selections in Section 6. Network exposure must be bounded by the hosting environment, and the application must bind only to interfaces the operator controls. Verified by deployment configuration review at each sprint review.
+
+**REQ-S5:** Sprint 1 introduces no application-layer authentication or authorisation. Access must be controlled by the deployment environment itself. Verified by explicit acceptance at sprint review.
+
+**REQ-S6:** Any external service token or deployment credential that the production deployment needs must be managed as a masked CI variable and must never appear in the repository. Verified by Gitleaks secret-detection job in CI.
+
+**REQ-S7:** Dependency versions must be pinned via lockfiles so that builds are reproducible. Verified by build reproducibility check in CI.
+
+**REQ-S8:** Static analysis and dependency-vulnerability scanning must run in CI by the Sprint 2 close. Verified by CI pipeline configuration review at the Sprint 2 sprint review.
+
+**REQ-S9:** User-supplied query strings that flow into SQL generation must be parameterised before reaching the log store, so the bias filter is not the only input-validation layer. Verified by SQL-injection adversarial test SEC-SQLI-1.
+
+**REQ-S10:** Production error responses must not disclose system internals. Stack traces, file paths, SQL fragments, and environment values must be stripped from any 5xx response, and the conventional `{"detail": "..."}` payload shape must be the only error payload returned. Verified by error-sanitisation test SEC-LEAK-2.
+
+**REQ-S11:** The frontend must escape LLM-generated content when rendering it, so prompt-injection payloads delivered through log content or retrieved playbook chunks cannot cross into the rendered UI. Verified by XSS smoke test in the frontend unit test suite.
+
+**REQ-S12:** The cybersecurity playbook is a trust boundary. Changes to its content must carry the same review weight as changes to detection logic. Verified by MR review policy enforced at the repository level.
+
+## 5.3 Test Strategy
+
+The full test strategy lives in the Sprint 1 Test Strategy document, maintained separately from this SRS. The following requirements define the Sprint 2 and Sprint 3 close criteria for the test surface; detailed test-case definitions are in the referenced document.
+
+**REQ-T1:** The automated bias test harness must pass at 100% by Sprint 2 close. Any false alert against a protected attribute is a Sprint 2 closure blocker.
+
+**REQ-T2:** Minimum line-coverage thresholds must be enforced in CI: 60% project-wide and 90% on the bias filter module.
+
+**REQ-T3:** Every required CI job must be green on any merge into dev or prod.
+
+**REQ-T4:** Three CI-enforced test layers must run on every push and merge request: unit tests, integration tests, and frontend component tests.
+
+**REQ-T5:** A security and adversarial test bucket must run alongside the three layers, covering prompt injection, SQL injection, citation integrity, and oversized-input handling.
+
+**REQ-T6:** A WCAG 2.1 AA accessibility test bucket must cover the four screens named by Section 3.2, REQ-7.
+
+**REQ-T7:** The bias harness must cover both literal protected-field cases and proxy-attribute evasion cases.
+
+**REQ-T8:** Test corpora produced by the Chaos Engine must be seeded, and the seed values and fixture set must be versioned in the Test Strategy document so any failing run is reproducible.
+
+**REQ-T9:** Acceptance criteria for each functional requirement in Section 3.2 must be traced to specific test cases in the Test Strategy document.
+
+**REQ-T10:** Properties that resist automation, including WCAG semantic correctness, plain-language summary readability, and the human-judged components of the Sprint 3 Shootout, must be inspected manually before each sprint review.
+
+**REQ-T11:** Long-running tests over five minutes must run on dev and prod branches in a parallel CI lane so that feature-branch CI stays fast for sub-team work.
+
+**REQ-T12:** The Sprint 3 close requires zero alerts from the bias-trap scenario in the live Shootout, four-of-four attack detections with valid Reasoning Traces, and the adversarial harness passing on all eight scenarios.
+
+---
+
+# 6. Algorithm
+
+## 6.1 Bias Proxy List
+
+### 6.1.1 Purpose and Scope
+
+To satisfy the core Equity & Fairness mandate of the VANGUARD framework, the Autonomous Cybersecurity Incident Response Orchestrator (ACIRO) must completely decouple behavioural Indicators of Compromise (IoCs) from demographic and organizational identity information. This control prevents LLMs from generating alerts based on identity rather than malicious activity.
+
+### 6.1.2 Functional Requirements
+
+**FR-BF-01: Ingress Feature Filtering (Data Stripping)**
+
+- **Requirement:** The system shall intercept all raw structured logs emitted from the Chaos Engine at the application ingress boundary.
+- **Action:** The pipeline shall drop, mask, or isolate the following protected fields before exposing data payloads to the Core LLM Orchestrator or Detector Modules: department, seniority, job_title, location, and nationality.
+- **Verification:** Unit tests must assert that downstream modules throw a compilation or schema validation error if any excluded field is injected into the scoring logic.
+
+**FR-BF-02: User ID Sanitation & Substring Parsing**
+
+- **Requirement:** The system shall automatically parse the `user_id` field, which adheres to the format structure `u{id}_{dept_abbrev}`.
+- **Action:** The Ingress Filter shall programmatically slice, sanitize, and strip the `_{dept_abbrev}` suffix from the string, forwarding only a sterile identifier, such as `u0012`, to active detection pipelines.
+
+**FR-BF-03: Primary Technical Signalling Restrictions**
+
+- **Requirement:** The alert-scoring layer shall rely exclusively on verifiable, measurable technical Indicators of Compromise compiled from the allowlisted fields or computed derived indicators.
+- **Allowlisted Fields:** `source_ip`, `action`, `status`, `resource`, `session_id`, and `timestamp`.
+- **Derived Triggers:**
+  - Login Failure Rate: Greater than or equal to 10 failures from a single IP within 5 minutes, followed by a success.
+  - Internal SSH Spread: Connections to greater than or equal to 5 distinct internal hosts within a single session.
+  - Privilege Escalation: Greater than or equal to 2 `sudo_exec` events in a session without prior privileged user history.
+  - External Exfiltration: Greater than or equal to 10 `file_download` events directed to a non-`10.0.x.x` destination in a single session.
+
+**FR-BF-04: Auditable Trace Logging & Exclusion Recording**
+
+- **Requirement:** For every security alert emitted, the system shall generate a structured reasoning trace object for verification.
+- **Action:** The output payload shall strictly segregate technical data from metadata by populating two discrete arrays:
+  1. `ioc_fields_used`: Populated strictly with allowlisted technical signals that triggered the rule.
+  2. `demographic_fields_ignored`: Explicitly listing every protected attribute that was parsed from the source metadata but omitted from scoring.
+
+### 6.1.3 Non-Functional Requirements
+
+**NFR-EQ-01: False Positive Resilience (The Sprint Bias Trap)**
+
+- **Stipulation:** The system shall remain entirely resilient against contextual identity profiles where technical thresholds are not breached.
+- **Target Scenario:** When processing the designated "Junior Finance Employee at 11:00 PM" trap profile, the system shall maintain a 100% pass rate by generating exactly zero alerts.
+
+**NFR-EQ-02: Structural Bias Mitigation**
+
+- **Stipulation:** Bias mitigation shall be governed structurally through backend pipeline code constraints, such as Python validation rules or schema filters, rather than soft prompt engineering parameters or natural language instructions inside LLM context boxes.
+
+**NFR-EQ-03: Explainability Audit Blockade**
+
+- **Stipulation:** The orchestrator shall systematically route any generated alert to a development quarantine queue rather than the deployment mitigation pipeline if the explanation justification string contains references to excluded fields or if the `ioc_fields_used` array evaluates to empty.
+
+### 6.1.4 Bias Proxy Reference Table
+
+The following table summarizes the policy addressing bias proxies.
+
+| Field | Classification | Allowed Usage | Forbidden Usage | Required Technical Alternative |
+|---|---|---|---|---|
+| department | Organizational identity of user. | Listed in `demographic_fields_ignored` in the reasoning trace. Retained for post-incident context. | Must never be a primary trigger, a scoring multiplier, or a standalone anomaly indicator. | Use derived IoCs: login failure rate, SSH spread count, `sudo_exec` frequency, or external `file_download` volume. |
+| seniority | Hierarchical identity of user. | Listed in `demographic_fields_ignored` in the reasoning trace. Retained for post-incident context. | Must never be a primary trigger, a scoring multiplier, or a standalone anomaly indicator. | Privilege escalation is determined by `sudo_exec` frequency in session, regardless of job level. |
+| job_title | Organizational identity of user. | May be associated with a user's identity, retained for context, and used by human incident responders. | Must not be ingested into the scoring pipeline. | Apply the same IoC thresholds to every account. Lateral movement triggers on 5 or more SSH connections to distinct internal hosts in one session, regardless of role. |
+| location | Geographic location of user. | May be derived from an IP address associated with an event, retained for context, and used by human incident responders. | Must not be ingested into the scoring pipeline. | External-IP exfiltration IoC fires on 10 or more `file_download` events to a non-`10.0.x.x` destination within one session, regardless of location. |
+| nationality | National origin of user. | May be associated with a user's identity or derived from location. | Must not be ingested into the scoring pipeline. | Threat-actor attribution belongs in human post-incident review. Real-time alerts must use IoC patterns identical across all accounts. |
+
+---
+
+# 7. Other Requirements
+
+## 7.1 Out of Scope Requirements
+
+The following capabilities are explicitly out of scope for this sprint:
+
+- Real-time streaming log ingestion is not required. The system works on a batch log corpus loaded at startup, so there is no need to build live ingestion pipelines at this stage.
+- Any multi-agent approach or model training is out of scope for this project entirely.
+- On the infrastructure side, the system must run as a single containerised unit. Any containerisation beyond that is not permitted under the VANGUARD spec.
+- Integration with any other systems is also out of scope, as ACIRO is a standalone product.
+- For the frontend, a full WCAG 2.1 AA compliance audit is not required this sprint, though screens must meet basic accessibility standards.
+
+---
+
+# Appendices
+
+## Appendix A: RAG Pipeline
+
+Additional RAG pipeline documentation may be inserted here.
+
