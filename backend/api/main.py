@@ -1,6 +1,7 @@
 from fastapi import FastAPI
-from backend.api.routes.query import router as query_router
-from backend.api.routes.incidents import router as incidents_router
+from backend.api.routes.chat import router as chat_router
+from backend.api.routes.data import router as data_router
+from backend.api.routes.config import router as config_router
 
 app = FastAPI(
     title="ACIRO API",
@@ -8,8 +9,9 @@ app = FastAPI(
     description="Autonomous Cybersecurity Incident Response Orchestrator",
 )
 
-app.include_router(query_router, prefix="/api")
-app.include_router(incidents_router, prefix="/api")
+app.include_router(chat_router, prefix="/api/chat")
+app.include_router(data_router, prefix="/api/data")
+app.include_router(config_router, prefix="/api/config")
 
 
 @app.get("/health")
