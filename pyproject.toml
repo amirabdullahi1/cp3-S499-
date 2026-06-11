@@ -13,6 +13,9 @@ where = ["."]
 include = ["backend*"]
 
 [project.optional-dependencies]
+embeddings = [
+    "sentence-transformers>=3.0",
+]
 dev = [
     "ruff>=0.4.0",
     "mypy>=1.10.0",
