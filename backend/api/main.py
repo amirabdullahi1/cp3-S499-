@@ -9,7 +9,8 @@ from backend.api.models import HealthStateResponse
 from backend.api.routes.chat import router as chat_router
 from backend.api.routes.config import router as config_router
 from backend.api.routes.data import router as data_router
-from backend.log_store.init_db import initialize_log_store
+from backend.chaos_engine.chaos_engine import generate_corpus
+from backend.log_store.loader import insert_events
 
 logger = logging.getLogger("aciro.api")
 
@@ -29,7 +30,8 @@ async def lifespan(app: FastAPI):
     # Initialize the log store (DuckDB) so the incident and query endpoints have
     # data. POST /query keyword-searches DuckDB directly (no embedding model),
     # so the server binds in seconds.
-    initialize_log_store(force_regen=False)
+    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    insert_events(corpus)
     yield
 
 
