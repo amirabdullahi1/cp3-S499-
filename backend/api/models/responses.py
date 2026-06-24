@@ -49,6 +49,19 @@ class ChaosConfigurationResponse(BaseModel):
     status: str
     message: str
 
+# --- POST /logs/load -------------------------------------------------------
+
+class RejectionReason(BaseModel):
+    event_id: str
+    reason: str
+
+class LogLoadingResponse(BaseModel):
+    load_id: str
+    events_received: int
+    events_stored: int
+    events_rejected: int
+    corpus_size: int
+    rejection_reasons: Optional[list[RejectionReason]] = None
 
 # --- GET /incidents -------------------------------------------------------
 
