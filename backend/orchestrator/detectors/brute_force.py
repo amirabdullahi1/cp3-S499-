@@ -4,6 +4,8 @@
 from datetime import datetime, timedelta
 from collections import defaultdict
 
+from .privilege_escalation import Detection
+
 THRESHOLD = 10
 WINDOW = timedelta(minutes=5)
 WINDOW_MINUTES = 5
@@ -49,6 +51,10 @@ def detect_brute_force(logs: list[dict]) -> list[dict]:
                 incidents.append({
                     "attack_type": "brute_force",
                     "recommended_action": "BLOCK_IP",
+                    "source_ip": ip,
+                    "user_ids": sorted({
+                        e["user_id"] for e in window_events if e.get("user_id")
+                    }),
                     "triggering_iocs": [
                         f"{len(window_events)} failed logins from {ip}",
                         f"Within a {WINDOW_MINUTES}-minute window",
@@ -66,3 +72,35 @@ def detect_brute_force(logs: list[dict]) -> list[dict]:
                 last_incident_end = parse_timestamp(window_events[-1]["timestamp"])
 
     return incidents
+
+
+def detect_brute_force_detections(logs: list[dict]) -> list[Detection]:
+    """
+    Adapter: run the brute-force detector and convert its dict incidents into
+    ``Detection`` objects that the reasoning-trace system understands.
+
+    Use ``attack_type="brute_force_authentication"`` when passing these to
+    ``build_reasoning_trace`` so they match the playbook citation table.
+
+    Args:
+        logs: List of log event dicts (schema: event_id, source_ip, user_id,
+            action, status, timestamp, session_id, ...).
+
+    Returns:
+        List of Detection objects, one per brute-force incident.
+    """
+    detections: list[Detection] = []
+    for incident in detect_brute_force(logs):
+        user_ids = incident.get("user_ids") or []
+        # Brute force can target one account or spray many; only name a single
+        # user when the incident is unambiguous.
+        user_id = user_ids[0] if len(user_ids) == 1 else "multiple"
+        detections.append(Detection(
+            user_id=user_id,
+            # Brute force is IP-centric; key the "session" on the source IP.
+            session_id=incident["source_ip"],
+            triggering_event_ids=incident["event_ids_cited"],
+            confidence=0.95,  # Deterministic threshold rule -> high confidence
+            source_ip=incident["source_ip"],
+        ))
+    return detections

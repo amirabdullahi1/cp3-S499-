@@ -18,6 +18,9 @@ class Detection:
     session_id: str
     triggering_event_ids: list[str]
     confidence: float
+    # Optional: set by IP-centric detectors (e.g. brute force) so the
+    # reasoning trace can cite the source IP. None for session-centric vectors.
+    source_ip: str | None = None
 
 
 def detect_privilege_escalation(logs: list[dict[str, Any]]) -> list[Detection]:

@@ -79,7 +79,15 @@ def build_reasoning_trace(
         ReasoningTrace with IoCs, playbook citation, summary, action, confidence
     """
     if incident_id is None:
-        incident_id = f"INC-{attack_type}-{detection.session_id[:8]}"
+        if detection.source_ip:
+            # An IP can attack across multiple windows, so the IP alone isn't
+            # unique. The first triggering event id (globally unique) pins each
+            # window to its own incident.
+            seq = detection.triggering_event_ids[0] if detection.triggering_event_ids else "0000"
+            incident_id = f"INC-{attack_type}-{detection.source_ip}-{seq}"
+        else:
+            # Session-centric vectors: the full session id is already unique.
+            incident_id = f"INC-{attack_type}-{detection.session_id}"
 
     # Get playbook citation
     playbook = PLAYBOOK_CITATIONS.get(
@@ -130,10 +138,12 @@ def _build_summary(
             f"across the network."
         )
     elif attack_type == "brute_force_authentication":
+        source = detection.source_ip or "an unknown source"
         return (
-            f"Detected repeated failed login attempts followed by a successful login "
-            f"from source {detection.triggering_event_ids[0]}, consistent with a "
-            f"brute-force authentication attack."
+            f"Detected {len(detection.triggering_event_ids)} failed login attempts "
+            f"from {source} within a short time window, consistent with a "
+            f"brute-force authentication attack. Access from this source should be "
+            f"blocked pending review."
         )
     elif attack_type == "data_exfiltration":
         return (
