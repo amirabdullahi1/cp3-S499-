@@ -1,39 +1,43 @@
 from .requests import (
     QueryRequest,
-    ChaosEngineConfig,
-    DetectorConfig,
-    PlaybookConfig,
+    ChaosConfigurationRequest,
+    UpdateDetectorConfidenceThresholdRequest,
+    AddUpdateSecurityPlaybookRequest,
 )
 from .responses import (
     MatchedLogEvent,
     IncidentResponse,
     QueryResponse,
-    ConfigResponse,
+    UpdateDetectorConfidenceThresholdResponse,
+    AddUpdateSecurityPlaybookResponse,
+    HealthStateResponse,
     IncidentListItem,
     IncidentListResponse,
     IocItem,
     PlaybookCitation,
     ContextualMetadata,
-    TraceResponse,
+    TracingCitingResponse,
     BiasProxyListResponse,
 )
 
 __all__ = [
     # requests
     "QueryRequest",
-    "ChaosEngineConfig",
-    "DetectorConfig",
-    "PlaybookConfig",
+    "ChaosConfigurationRequest",
+    "UpdateDetectorConfidenceThresholdRequest",
+    "AddUpdateSecurityPlaybookRequest",
     # responses
     "MatchedLogEvent",
     "IncidentResponse",
     "QueryResponse",
-    "ConfigResponse",
+    "UpdateDetectorConfidenceThresholdResponse",
+    "AddUpdateSecurityPlaybookResponse",
+    "HealthStateResponse",
     "IncidentListItem",
     "IncidentListResponse",
     "IocItem",
     "PlaybookCitation",
     "ContextualMetadata",
-    "TraceResponse",
+    "TracingCitingResponse",
     "BiasProxyListResponse",
 ]

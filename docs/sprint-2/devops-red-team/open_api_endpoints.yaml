@@ -1,0 +1,500 @@
+### 2.5.1 OpenAPI Specification (endpoints)
+paths:
+  /incidents: # AI orchestration team - reasoning engine / detectors
+    get:
+      summary: Detected security incident listing 
+      parameters: 
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+        - name: attack_type
+          in: query
+          schema:
+            type: string
+            enum: [
+              "brute_force_authentication", 
+              "data_exfiltration", 
+              "lateral_movement", 
+              "privilege_escalation"
+            ]
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [
+              "low", 
+              "medium", 
+              "high", 
+              "critical"
+            ]
+      responses:
+        '200':
+          description: Detected security incident listing listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentListResponse'
+        '400':
+          description: Detected security incident listing erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentListingError'
+
+
+  /query: # AI orchestration team - X --> X sql processing within orchestrator
+    post:
+      summary: Natural language query over log corpus
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+      responses:
+        '200':
+          description: Query answered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '422':
+          description: Querying erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryingError'
+
+
+  /incidents/{incident_id}/trace: # AI orchestration team - reasoning_trace_renderer / rag
+    get:
+      summary: Incident reasoning trace and playbook citation 
+      parameters: 
+        - name: incident_id 
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: include_context
+          in: query
+          schema: 
+            type: boolean
+      responses: 
+        '200':
+          description: Reasoning traced and playbook cited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TracingCitingResponse' 
+        '404':
+          description: Incident reaoning and/or playbook citing erred 
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TracingCitingError'
+
+
+  /logs/load: # Data & Sim - corpus Owen taking care of this
+    post:
+      summary: Log load
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogLoadingRequest'         # request body schema for loading generated logs into the corpus (corpus = database/collection of logs ie. the log store)
+      responses:
+        '200':
+          description: Logs loaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogLoadingResponse'      # response for successful log loading into corpus
+        '422':
+          description: Log loading erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogLoadingError'         # response for failed log loading into corpus
+            
+
+
+  /bias-proxy-list: # AI orchestration - bias filter
+    get:
+      summary: "Bias proxy listing"
+      responses:
+        '200':
+          description: Bias proxies listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BiasProxyListingResponse'
+        '404':
+          description: Bias proxy listing erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BiasProxyListingError'
+        
+
+  /health: # dev ops - sanity check (low priority)
+    get:
+      summary: Health state
+      responses:
+        '200':
+          description: Health stated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStateResponse'
+        '503':
+          description: Health stating erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatingError'
+
+
+  /chaos-engine: # Data & Sim - Jacob taking care of
+    post:
+      summary: Configure chaos engine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChaosConfigurationRequest'
+      responses:
+        '200':
+          description: Chaos engine configured 
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChaosConfigurationResponse'
+        '422':
+          description: Chaos engine configuration erred 
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChaosConfigurationError'
+        
+  
+  /detectors: # Frontend and AI orchestration - how to respond to threshold update
+    post:
+      summary: Update detector confidence threshold
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDetectorConfidenceThresholdRequest'
+      responses:
+        '200':
+          description: Detector confidence threshold updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateDetectorConfidenceThresholdResponse'
+        '422':
+          description: Detector confidence threshold updating erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateDetectorConfidenceThresholdError'      
+
+
+  /playbooks: # Frontend and AI orchestration - how to respond to playbook update
+    post:
+      summary: Add or update a security playbook
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddUpdateSecurityPlaybookRequest'
+      responses:
+        '200':
+          description: Security playbook added or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddUpdateSecurityPlaybookResponse'
+        '422':
+          description: Security playbook adding or updating erred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddUpdateSecurityPlaybookError'
+
+
+components:
+  schemas:
+    IncidentListResponse:
+      type: object
+      required: [incidents, total_count, limit, offset]
+      properties:
+        incidents: 
+          type: array
+          items: 
+            type: object
+            required: [incident_id, attack_type, severity, detected_at, source_ip, target_user, summary, status]
+            properties:
+              incident_id: {type: string}
+              attack_type: {type: string}
+              severity: {type: string}
+              detected_at: {type: string}
+              source_ip: {type: string}
+              target_user: {type: string}
+              summary: {type: string}
+              status: {type: string}
+        total_count: {type: integer}
+        limit: {type: integer}
+        offset: {type: integer}
+    IncidentListingError:
+      type: object
+      required: [detail]
+      properties: 
+        detail: {type: string}
+    QueryRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string}
+    QueryResponse:
+      type: object
+      required: [summary, matched_events, playbook_section]
+      properties:
+        summary: {type: string}
+        matched_events:
+          type: array
+          items:
+            type: object
+            required: [event_id, timestamp, source_ip, user_id]
+            properties:
+              event_id: {type: string}
+              timestamp: {type: string}
+              source_ip: {type: string}
+              user_id: {type: string}
+        playbook_section: 
+          type: string
+          nullable: true
+    QueryingError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                  type: array
+                  items: {type: string}
+              msg: {type: string}
+              type: {type: string}
+      nullable: true
+    TracingCitingResponse:
+      type: object
+      required: [incident_id, detected_at, attack_type, triggering_iocs, playbook_citation, recommended_action, confidence, plain_language_summary, bias_check_passed, contextual_metadata]
+      properties: 
+        incident_id: {type: string}
+        detected_at: {type: string}
+        attack_type: {type: string}
+        triggering_iocs: 
+          type: array
+          items:
+            type: object
+            required: [event_id, field, value, timestamp]
+            properties:
+              event_id: {type: string}
+              field: {type: string}
+              value: {type: string}
+              timestamp: {type: string}
+        playbook_citation: 
+          type: object
+          required: [section, title, page, url]
+          properties:
+            section: {type: string}
+            title: {type: string}
+            page: {type: integer}
+            url: {type: string}
+        recommended_action: {type: string}
+        confidence: {type: number}
+        plain_language_summary: {type: string}
+        bias_check_passed: {type: boolean}
+        contextual_metadata: 
+          type: object
+          required: [ target_user_department, target_user_seniority, note]
+          properties:
+            target_user_department: {type: string}
+            target_user_seniority: {type: string}
+            note: {type: string}
+    TracingCitingError:
+      type: object
+      required: [detail]
+      properties: 
+        detail: {type: string}
+    HealthStateResponse:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string}
+    HealthStatingError:
+      type: object
+      required: [status, message]
+      properties:
+        status: {type: string}
+        message: {type: string}
+    LogLoadingRequest:
+      type: object
+      required: [events]
+      properties:
+        events: 
+          type: array
+          items: 
+            type: object
+            required: [timestamp, event_id, source_ip, user_id, department, seniority, action, resource, status, session_id]
+            properties:
+              timestamp: {type: string}
+              event_id: {type: string}
+              source_ip: {type: string}
+              user_id: {type: string}
+              department: {type: string}
+              seniority: {type: string}
+              action: {type: string, enum: [login, logout, file_access, file_download, file_upload, ssh_connect, sudo_exec, role_change]}
+              resource: {type: string}
+              status: {type: string, enum: [success, failure]}
+              session_id: {type: string}
+    LogLoadingResponse:
+      type: object
+      required: [load_id, events_received, events_stored, events_rejected, corpus_size]
+      properties:
+        load_id: {type: string}             # unique identifier for the log loading operation
+        events_received: {type: integer}    # number of events received in the request
+        events_stored: {type: integer}      # number of events successfully stored in the corpus
+        events_rejected: {type: integer}    # number of events that failed to be stored  
+        corpus_size: {type: integer}        # total number of events in the corpus after the loading operation
+        rejection_reasons:
+          type: array
+          nullable: true                    # list of reasons for rejected events, if any
+          items:
+            type: object
+            required: [event_id, reason]
+            properties:
+              event_id: {type: string}       # unique identifier of the event that was rejected
+              reason: {type: string}         # reason for rejection (e.g., "missing required field", "invalid timestamp format")
+    LogLoadingError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                  type: array
+                  items: {type: string}
+              msg: {type: string}
+              type: {type: string}
+    BiasProxyListingResponse:
+      type: object
+      required: [department, seniority, job_title, location, nationality]
+      properties:
+        department: {type: string}
+        seniority: {type: string}
+        job_title: {type: string}
+        location: {type: string}
+        nationality: {type: string}
+    BiasProxyListingError:
+      type: object
+      required: [detail]
+      properties: 
+        detail: {type: string}
+    ChaosConfigurationRequest:
+      type: object
+      required: [configuration, seed, event_set_size]
+      properties:
+        configuration: {type: string}
+        seed: {type: string}
+        event_set_size: {type: string}
+    ChaosConfigurationResponse:
+      type: object 
+      required: [status, message]
+      properties:
+        status: {type: string}
+        message: {type: string}
+    ChaosConfigurationError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                  type: array
+                  items: {type: string}
+              msg: {type: string}
+              type: {type: string}
+    UpdateDetectorConfidenceThresholdRequest:
+      type: object
+      required: [confidence_threshold]
+      properties:
+        confidence_threshold: 
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+    UpdateDetectorConfidenceThresholdResponse:
+      type: object 
+      required: [status, message]
+      properties:
+        status: {type: string}
+        message: {type: string}
+    UpdateDetectorConfidenceThresholdError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                  type: array
+                  items: {type: string}
+              msg: {type: string}
+              type: {type: string}
+    AddUpdateSecurityPlaybookRequest:
+      type: object
+      required: [name, content]
+      properties:
+        name: {type: string}
+        content: {type: string}
+    AddUpdateSecurityPlaybookResponse:
+      type: object 
+      required: [status, message]
+      properties:
+        status: {type: string}
+        message: {type: string}
+    AddUpdateSecurityPlaybookError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                  type: array
+                  items: {type: string}
+              msg: {type: string}
+              type: {type: string}
+

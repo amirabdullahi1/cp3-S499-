@@ -7,19 +7,20 @@ class QueryRequest(BaseModel):
     text: str
 
 
-class ChaosEngineConfig(BaseModel):
+class ChaosConfigurationRequest(BaseModel):
     """Chaos Engine configuration from Admin Panel"""
-    seed: Optional[int] = None
-    event_set_size: Optional[int] = None
+    configuration: str
+    seed: str
+    event_set_size: str
 
 
-class DetectorConfig(BaseModel):
+class UpdateDetectorConfidenceThresholdRequest(BaseModel):
     """Detector configuration from Admin Panel"""
     # Bounds per the OpenAPI spec (UpdateDetectorConfidenceThresholdRequest).
     confidence_threshold: float = Field(ge=0.0, le=1.0)
 
 
-class PlaybookConfig(BaseModel):
+class AddUpdateSecurityPlaybookRequest(BaseModel):
     """Playbook configuration from Admin Panel"""
     name: str
     content: dict

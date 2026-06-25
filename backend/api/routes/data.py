@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Query
 from backend.api.models import (
     BiasProxyListResponse,
     IncidentListResponse,
-    TraceResponse,
+    TracingCitingResponse,
 )
 from backend.orchestrator.engine import get_incident_trace, list_incidents
 
@@ -59,7 +59,7 @@ async def list_incidents_endpoint(
     )
 
 
-@router.get("/incidents/{incident_id}/trace", response_model=TraceResponse)
+@router.get("/incidents/{incident_id}/trace", response_model=TracingCitingResponse)
 async def get_trace(incident_id: str, include_context: bool = True) -> dict:
     """
     Return the full reasoning trace and playbook citation for an incident.

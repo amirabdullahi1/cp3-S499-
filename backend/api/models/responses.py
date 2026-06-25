@@ -7,7 +7,7 @@ class MatchedLogEvent(BaseModel):
     event_id: str
     timestamp: str
     source_ip: str
-    user_ip: Optional[str] = None
+    user_id: str
 
 
 class IncidentResponse(BaseModel):
@@ -31,11 +31,23 @@ class QueryResponse(BaseModel):
     playbook_section: Optional[str] = None
 
 
-class ConfigResponse(BaseModel):
-    """Toast notification for Config route requests"""
-    status: Literal["success", "error"]
+class UpdateDetectorConfidenceThresholdResponse(BaseModel):
+    status: str
     message: str
-    error_details: Optional[str] = None
+
+
+class AddUpdateSecurityPlaybookResponse(BaseModel):
+    status: str
+    message: str
+
+
+class HealthStateResponse(BaseModel):
+    status: str
+
+
+class ChaosConfigurationResponse(BaseModel):
+    status: str
+    message: str
 
 
 # --- GET /incidents -------------------------------------------------------
@@ -80,7 +92,7 @@ class ContextualMetadata(BaseModel):
     note: str
 
 
-class TraceResponse(BaseModel):
+class TracingCitingResponse(BaseModel):
     incident_id: str
     detected_at: str
     attack_type: str
