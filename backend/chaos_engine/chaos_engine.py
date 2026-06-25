@@ -37,6 +37,7 @@ import json
 import random
 import argparse
 import ipaddress
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
@@ -926,12 +927,18 @@ IOC_DOCUMENTATION = {
 # ---------------------------------------------------------------------------
 
 def main():
+    # Resolve paths relative to this script's location to ensure portability
+    script_dir = Path(__file__).resolve().parent
+    project_root = script_dir.parent.parent
+
     parser = argparse.ArgumentParser(description="ACIRO Chaos Engine v1")
     parser.add_argument("--count", type=int, default=2000, help="Total log events to generate (default: 2000)")
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducibility")
-    parser.add_argument("--output", type=str, default="logs.jsonl", help="Output file path (default: logs.jsonl)")
-    parser.add_argument("--ioc-doc", type=str, default="../../docs/sprint-1/data-simulation/ioc_documentation.json", help="IoC documentation output file")
-    parser.add_argument("--ground-truth", type=str, default="ground_truth.json", help="Ground truth output file")
+    parser.add_argument("--output", type=str, default=str(script_dir / "logs.jsonl"), help="Output file path")
+    parser.add_argument("--ioc-doc", type=str, 
+                        default=str(project_root / "docs" / "sprint-1" / "data-simulation" / "ioc_documentation.json"), 
+                        help="IoC documentation output file")
+    parser.add_argument("--ground-truth", type=str, default=str(script_dir / "ground_truth.json"), help="Ground truth output file")
     parser.add_argument("--no-validate", action="store_true", help="Skip schema validation")
     args = parser.parse_args()
 
