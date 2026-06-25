@@ -1,20 +1,39 @@
-from .requests import QueryRequest, UpdateThresholdRequest
+from .requests import (
+    QueryRequest,
+    ChaosEngineConfig,
+    DetectorConfig,
+    PlaybookConfig,
+)
 from .responses import (
-    BiasProxyListResponse,
-    IncidentListResponse,
+    MatchedLogEvent,
     IncidentResponse,
     QueryResponse,
+    ConfigResponse,
+    IncidentListItem,
+    IncidentListResponse,
+    IocItem,
+    PlaybookCitation,
+    ContextualMetadata,
     TraceResponse,
-    UpdateThresholdResponse,
+    BiasProxyListResponse,
 )
 
 __all__ = [
+    # requests
     "QueryRequest",
-    "UpdateThresholdRequest",
+    "ChaosEngineConfig",
+    "DetectorConfig",
+    "PlaybookConfig",
+    # responses
+    "MatchedLogEvent",
     "IncidentResponse",
     "QueryResponse",
+    "ConfigResponse",
+    "IncidentListItem",
     "IncidentListResponse",
+    "IocItem",
+    "PlaybookCitation",
+    "ContextualMetadata",
     "TraceResponse",
     "BiasProxyListResponse",
-    "UpdateThresholdResponse",
 ]

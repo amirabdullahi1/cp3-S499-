@@ -1,5 +1,13 @@
 from pydantic import BaseModel
-from typing import Literal
+from typing import Literal, Optional
+
+
+class MatchedLogEvent(BaseModel):
+    """Log event matched by the Chat query"""
+    event_id: str
+    timestamp: str
+    source_ip: str
+    user_ip: Optional[str] = None
 
 
 class IncidentResponse(BaseModel):
@@ -17,9 +25,17 @@ class IncidentResponse(BaseModel):
 
 
 class QueryResponse(BaseModel):
+    """Response from Chat route - plain language query over log corpus"""
     summary: str
-    matched_events: list[dict]
-    playbook_section: str | None = None
+    matched_events: list[MatchedLogEvent]
+    playbook_section: Optional[str] = None
+
+
+class ConfigResponse(BaseModel):
+    """Toast notification for Config route requests"""
+    status: Literal["success", "error"]
+    message: str
+    error_details: Optional[str] = None
 
 
 # --- GET /incidents -------------------------------------------------------
@@ -85,10 +101,3 @@ class BiasProxyListResponse(BaseModel):
     job_title: str
     location: str
     nationality: str
-
-
-# --- POST /detectors ------------------------------------------------------
-
-class UpdateThresholdResponse(BaseModel):
-    status: str
-    message: str
