@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from backend.api.models.requests import ChaosEngineConfig, DetectorConfig, PlaybookConfig
 from backend.api.models.responses import ConfigResponse
+from backend.orchestrator.engine import set_confidence_threshold
 
 router = APIRouter()
 
@@ -42,12 +43,11 @@ async def configure_detectors(config: DetectorConfig) -> ConfigResponse:
     
     Returns:
         Toast notification with status and message for the admin
-    
-    Not implemented in Sprint 1 — returns success stub.
     """
+    set_confidence_threshold(config.confidence_threshold)
     return ConfigResponse(
         status="success",
-        message="Detector configuration updated",
+        message=f"Detector confidence threshold set to {config.confidence_threshold}",
     )
 
 

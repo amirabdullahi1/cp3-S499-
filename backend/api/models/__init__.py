@@ -1,4 +1,39 @@
-from .requests import QueryRequest
-from .responses import IncidentResponse, QueryResponse
+from .requests import (
+    QueryRequest,
+    ChaosEngineConfig,
+    DetectorConfig,
+    PlaybookConfig,
+)
+from .responses import (
+    MatchedLogEvent,
+    IncidentResponse,
+    QueryResponse,
+    ConfigResponse,
+    IncidentListItem,
+    IncidentListResponse,
+    IocItem,
+    PlaybookCitation,
+    ContextualMetadata,
+    TraceResponse,
+    BiasProxyListResponse,
+)
 
-__all__ = ["QueryRequest", "IncidentResponse", "QueryResponse"]
+__all__ = [
+    # requests
+    "QueryRequest",
+    "ChaosEngineConfig",
+    "DetectorConfig",
+    "PlaybookConfig",
+    # responses
+    "MatchedLogEvent",
+    "IncidentResponse",
+    "QueryResponse",
+    "ConfigResponse",
+    "IncidentListItem",
+    "IncidentListResponse",
+    "IocItem",
+    "PlaybookCitation",
+    "ContextualMetadata",
+    "TraceResponse",
+    "BiasProxyListResponse",
+]

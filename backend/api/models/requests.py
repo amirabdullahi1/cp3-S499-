@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional, Literal
+from pydantic import BaseModel, Field
+from typing import Optional
 
 
 class QueryRequest(BaseModel):
@@ -15,7 +15,8 @@ class ChaosEngineConfig(BaseModel):
 
 class DetectorConfig(BaseModel):
     """Detector configuration from Admin Panel"""
-    confidence_threshold: float
+    # Bounds per the OpenAPI spec (UpdateDetectorConfidenceThresholdRequest).
+    confidence_threshold: float = Field(ge=0.0, le=1.0)
 
 
 class PlaybookConfig(BaseModel):

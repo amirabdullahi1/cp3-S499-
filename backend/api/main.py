@@ -9,9 +9,13 @@ app = FastAPI(
     description="Autonomous Cybersecurity Incident Response Orchestrator",
 )
 
-app.include_router(chat_router, prefix="/api/chat")
-app.include_router(data_router, prefix="/api/data")
-app.include_router(config_router, prefix="/api/config")
+# Routers are organized by frontend panel (chat / data / config) but mounted on
+# a flat /api base so the public paths match the OpenAPI spec
+# (e.g. /api/incidents, /api/query, /api/detectors) — the source of truth for
+# route names.
+app.include_router(chat_router, prefix="/api")
+app.include_router(data_router, prefix="/api")
+app.include_router(config_router, prefix="/api")
 
 
 @app.get("/health")
