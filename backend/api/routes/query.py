@@ -1,14 +1,20 @@
-from fastapi import APIRouter
-from backend.api.models import QueryRequest
+from fastapi import APIRouter, Depends
+
+from backend.api.deps import get_policy_store
+from backend.api.models import QueryRequest, QueryResponse
+from backend.rag.store import PolicyStore
 
 router = APIRouter()
 
 
-@router.post("/query")
-async def query(req: QueryRequest) -> dict:
+@router.post("/query", response_model=QueryResponse)
+async def query(
+    req: QueryRequest,
+    store: PolicyStore = Depends(get_policy_store),
+) -> QueryResponse:
     """
-    Accept a natural language query over the log corpus.
-    Returns a structured incident response with reasoning trace.
-    Not implemented in Sprint 1 — returns stub.
+    Natural-language query over the log corpus. Retrieves matching log-session
+    chunks from the RAG policy store, flattens them into per-event rows, and
+    attaches the most relevant playbook section.
     """
-    return {"status": "not_implemented"}
+    return QueryResponse(**store.query_logs(req.text))

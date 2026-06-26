@@ -1,5 +1,6 @@
-from pydantic import BaseModel
 from typing import Literal
+
+from pydantic import BaseModel
 
 
 class IncidentResponse(BaseModel):
@@ -16,7 +17,19 @@ class IncidentResponse(BaseModel):
     summary: str
 
 
+class MatchedEvent(BaseModel):
+    event_id: str
+    timestamp: str
+    source_ip: str
+    user_id: str
+
+
 class QueryResponse(BaseModel):
     summary: str
-    matched_events: list[dict]
+    matched_events: list[MatchedEvent]
     playbook_section: str | None = None
+
+
+class PlaybookResponse(BaseModel):
+    status: str
+    message: str

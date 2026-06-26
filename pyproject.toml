@@ -16,6 +16,9 @@ include = ["backend*"]
 embeddings = [
     "sentence-transformers>=3.0",
 ]
+rag = [
+    "qdrant-client>=1.9",
+]
 dev = [
     "ruff>=0.4.0",
     "mypy>=1.10.0",
