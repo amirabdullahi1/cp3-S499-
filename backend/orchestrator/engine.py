@@ -1,0 +1,212 @@
+"""
+Reasoning Engine
+
+Ties the detectors, the reasoning-trace renderer, and the log corpus together
+into the data that backs the incident API endpoints:
+
+- ``list_incidents()``      -> GET /incidents
+- ``get_incident_trace()``  -> GET /incidents/{incident_id}/trace
+- ``set_confidence_threshold()`` -> POST /detectors
+
+Detections are computed once over the cached corpus and indexed by incident id.
+A global confidence threshold filters which detections surface as incidents.
+"""
+
+from functools import lru_cache
+from typing import Any, Callable
+
+from backend.log_store import get_corpus, get_event_index
+
+from .detectors.privilege_escalation import Detection
+from .detectors import (
+    detect_brute_force_detections,
+    detect_privilege_escalation,
+)
+from .reasoning_trace import (
+    PLAYBOOK_CITATIONS,
+    ReasoningTrace,
+    build_reasoning_trace,
+)
+
+# attack_type -> detector returning Detection objects.
+DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
+    "brute_force_authentication": detect_brute_force_detections,
+    "privilege_escalation": detect_privilege_escalation,
+}
+
+# Per-attack-type severity. Placeholder heuristic until a scoring model exists;
+# privilege escalation grants root, so it outranks a (blockable) brute force.
+SEVERITY_BY_TYPE: dict[str, str] = {
+    "privilege_escalation": "critical",
+    "brute_force_authentication": "high",
+}
+
+# The single discriminating field that makes each triggering event an IoC.
+IOC_FIELD_BY_TYPE: dict[str, str] = {
+    "brute_force_authentication": "status",
+    "privilege_escalation": "action",
+}
+
+# Global detector confidence threshold (0.0-1.0). Detections below this are
+# suppressed. Updated via POST /detectors.
+_confidence_threshold: float = 0.0
+
+
+def set_confidence_threshold(value: float) -> None:
+    """Update the global detector confidence threshold."""
+    global _confidence_threshold
+    _confidence_threshold = value
+
+
+def get_confidence_threshold() -> float:
+    return _confidence_threshold
+
+
+class Incident:
+    """A detection joined with its reasoning trace and summary metadata."""
+
+    def __init__(self, detection: Detection, attack_type: str, trace: ReasoningTrace):
+        self.detection = detection
+        self.attack_type = attack_type
+        self.trace = trace
+
+    @property
+    def incident_id(self) -> str:
+        return self.trace.incident_id
+
+    @property
+    def confidence(self) -> float:
+        return self.trace.confidence
+
+    def _triggering_events(self) -> list[dict[str, Any]]:
+        index = get_event_index()
+        events = [
+            index[eid] for eid in self.detection.triggering_event_ids if eid in index
+        ]
+        return sorted(events, key=lambda e: e["timestamp"])
+
+    @property
+    def detected_at(self) -> str:
+        events = self._triggering_events()
+        return events[0]["timestamp"] if events else ""
+
+    @property
+    def source_ip(self) -> str:
+        if self.detection.source_ip:
+            return self.detection.source_ip
+        events = self._triggering_events()
+        return events[0]["source_ip"] if events else "unknown"
+
+    def summary_row(self) -> dict[str, Any]:
+        """Shape matching IncidentListResponse.incidents[]."""
+        return {
+            "incident_id": self.incident_id,
+            "attack_type": self.attack_type,
+            "severity": SEVERITY_BY_TYPE.get(self.attack_type, "medium"),
+            "detected_at": self.detected_at,
+            "source_ip": self.source_ip,
+            "target_user": self.detection.user_id,
+            "summary": self.trace.plain_language_summary,
+            "status": "open",
+        }
+
+    def trace_response(self, include_context: bool = True) -> dict[str, Any]:
+        """Shape matching TracingCitingResponse."""
+        events = self._triggering_events()
+        ioc_field = IOC_FIELD_BY_TYPE.get(self.attack_type, "action")
+        triggering_iocs = [
+            {
+                "event_id": e["event_id"],
+                "field": ioc_field,
+                "value": str(e.get(ioc_field, "")),
+                "timestamp": e["timestamp"],
+            }
+            for e in events
+        ]
+
+        citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
+        playbook_citation = {
+            "section": citation.get("section", "TBD"),
+            "title": citation.get("title", f"{self.attack_type} Response"),
+            # TODO: page/url are mocked until the RAG pipeline returns real refs.
+            "page": 0,
+            "url": citation.get("reference", "Playbook TBD"),
+        }
+
+        first = events[0] if events else {}
+        contextual_metadata = {
+            "target_user_department": first.get("department", "unknown"),
+            "target_user_seniority": first.get("seniority", "unknown"),
+            "note": (
+                "Contextual fields are provided for analyst context only and are "
+                "excluded from detection logic to avoid bias."
+            ),
+        }
+
+        return {
+            "incident_id": self.incident_id,
+            "detected_at": self.detected_at,
+            "attack_type": self.attack_type,
+            "triggering_iocs": triggering_iocs,
+            "playbook_citation": playbook_citation,
+            "recommended_action": self.trace.recommended_action,
+            "confidence": self.trace.confidence,
+            "plain_language_summary": self.trace.plain_language_summary,
+            "bias_check_passed": self.trace.bias_check_passed,
+            "contextual_metadata": contextual_metadata if include_context else {},
+        }
+
+
+@lru_cache(maxsize=1)
+def _all_incidents() -> list[Incident]:
+    """Run every detector over the corpus and build incidents (unfiltered)."""
+    corpus = get_corpus()
+    incidents: list[Incident] = []
+    for attack_type, detector in DETECTORS.items():
+        for detection in detector(corpus):
+            trace = build_reasoning_trace(detection, attack_type, corpus)
+            incidents.append(Incident(detection, attack_type, trace))
+    incidents.sort(key=lambda inc: inc.detected_at)
+    return incidents
+
+
+def _visible_incidents(attack_type: str | None, severity: str | None) -> list[Incident]:
+    incidents = [
+        inc for inc in _all_incidents() if inc.confidence >= _confidence_threshold
+    ]
+    if attack_type:
+        incidents = [inc for inc in incidents if inc.attack_type == attack_type]
+    if severity:
+        incidents = [
+            inc
+            for inc in incidents
+            if SEVERITY_BY_TYPE.get(inc.attack_type, "medium") == severity
+        ]
+    return incidents
+
+
+def list_incidents(
+    limit: int = 50,
+    offset: int = 0,
+    attack_type: str | None = None,
+    severity: str | None = None,
+) -> dict[str, Any]:
+    """Return a paginated incident listing (IncidentListResponse shape)."""
+    incidents = _visible_incidents(attack_type, severity)
+    page = incidents[offset : offset + limit]
+    return {
+        "incidents": [inc.summary_row() for inc in page],
+        "total_count": len(incidents),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def get_incident_trace(
+    incident_id: str, include_context: bool = True
+) -> dict[str, Any] | None:
+    """Return the reasoning trace for an incident, or None if not found."""
+    for inc in _all_incidents():
+        if inc.incident_id == incident_id and inc.confidence >= _confidence_threshold:
+            return inc.trace_response(include_context=include_context)
+    return None

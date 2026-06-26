@@ -1,13 +1,13 @@
-"""Tests for the RAG policy store and its HTTP endpoints.
+"""Tests for the RAG policy store (backend/rag/store.py).
 
 Uses a dummy embedder + the in-memory backend so CI needs neither
 sentence-transformers nor a running Qdrant.
+
+HTTP-level coverage for /query and /playbooks lives with the team's
+chat.py / config.py routes; it returns once the store is wired into those
+handlers (see store.query_logs / store.ingest_playbook / get_playbook_citation).
 """
 
-from fastapi.testclient import TestClient
-
-from backend.api.deps import get_policy_store
-from backend.api.main import app
 from backend.orchestrator.embedding_pipeline import (
     EventBatch,
     chunk_batch,
@@ -46,11 +46,6 @@ def make_event(i: int, sess: str = "sess_aaaa0001") -> dict:
 
 def make_store() -> PolicyStore:
     return PolicyStore(embedder=DummyEmbedder(), backend=InMemoryBackend())
-
-
-def client_with(store: PolicyStore) -> TestClient:
-    app.dependency_overrides[get_policy_store] = lambda: store
-    return TestClient(app)
 
 
 # --- unit: helpers ---------------------------------------------------------
@@ -115,54 +110,3 @@ def test_ingest_playbook_then_citation():
     assert citation is not None
     assert citation["section"] == "Section 3.2 Privilege Escalation"
     assert citation["page"] is None and citation["url"] is None
-
-
-# --- HTTP endpoints --------------------------------------------------------
-
-def test_post_playbooks_endpoint():
-    store = make_store()
-    client = client_with(store)
-    try:
-        resp = client.post(
-            "/api/playbooks",
-            json={"name": "IR Playbook", "content": "# Intro\n\nDo the thing."},
-        )
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["status"] == "ok"
-        assert "IR Playbook" in body["message"]
-    finally:
-        app.dependency_overrides.clear()
-
-
-def test_post_query_endpoint():
-    store = make_store()
-    store.ingest_log_records(
-        embed_chunks(
-            chunk_batch(EventBatch(events=[make_event(i) for i in range(2)])),
-            DummyEmbedder(),
-        )
-    )
-    client = client_with(store)
-    try:
-        resp = client.post("/api/query", json={"text": "show logins"})
-        assert resp.status_code == 200
-        body = resp.json()
-        assert set(body) == {"summary", "matched_events", "playbook_section"}
-        assert body["matched_events"][0]["user_id"] == "u0012"
-        # response conforms to the typed MatchedEvent schema
-        assert set(body["matched_events"][0]) == {
-            "event_id", "timestamp", "source_ip", "user_id",
-        }
-    finally:
-        app.dependency_overrides.clear()
-
-
-def test_post_query_missing_text_is_422():
-    client = client_with(make_store())
-    try:
-        resp = client.post("/api/query", json={})
-        assert resp.status_code == 422
-        assert "detail" in resp.json()
-    finally:
-        app.dependency_overrides.clear()
