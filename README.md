@@ -106,10 +106,10 @@ If your team's folder doesn't exist by end of day, ping DevOps & Red Team and no
 
 | Deliverable | Owner | Where |
 |---|---|---|
-| Initial Org Chart + Rotation Map | All sub-teams | External docs (Rotation Map PDF) |
-| SRS Documentation | All sub-teams | TBD — likely `docs/sprint-1/srs.md` |
-| Chaos Engine v1 | Data & Simulation | [backend/chaos_engine/](backend/chaos_engine/) |
-| Figma Wireframes | Frontend & Security UX | Figma (link in `docs/sprint-1/frontend-security-ux/`) |
-| Architecture Diagram | AI Orchestration | `docs/sprint-1/ai-orchestration/architecture.md` (to write) |
-| Bias Proxy List | AI Orchestration | `docs/sprint-1/ai-orchestration/bias-proxy-list.md` (to write) |
+| Initial Org Chart + Rotation Map | All sub-teams | [/docs/sprint-1/InitialOrgChart.pdf](/docs/sprint-1/InitialOrgChart.pdf) + [/docs/sprint-1/ThreeSprintRotationPlan.pdf](/docs/sprint-1/ThreeSprintRotationPlan.pdf)|
+| SRS Documentation | All sub-teams | [/docs/sprint-1/SENG499_ACIRO_SRS.pdf.pdf](/docs/sprint-1/SENG499_ACIRO_SRS.pdf.pdf) |
+| Chaos Engine v1 | Data & Simulation | [/backend/chaos_engine/](/backend/chaos_engine/) |
+| Figma Wireframes | Frontend & Security UX | [Figma Wireframes](https://www.figma.com/design/S2nRnSXrqevMbFdbKYielW/ACIRO?node-id=0-1&p=f&t=YCuLZ4LvWljDeN2a-0) (sign in to Figma to view all) |
+| Architecture Diagram | AI Orchestration | [/docs/sprint-1/ai-orchestration/Architecture_Diagram.pdf](/docs/sprint-1/ai-orchestration/Architecture_Diagram.pdf) |
+| Bias Proxy List | AI Orchestration | [/docs/sprint-1/ai-orchestration/bias_proxy_list.md](/docs/sprint-1/ai-orchestration/bias_proxy_list.md) |
 | CI/CD pipeline + deployment docs | DevOps & Red Team | [.gitlab-ci.yml](.gitlab-ci.yml) + [infra/README.md](infra/README.md) |

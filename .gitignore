@@ -26,6 +26,13 @@ htmlcov/
 # vector store (built at runtime from playbook PDF)
 backend/rag/vector_store/
 
+# ── Data & Simulation Outputs ─────────────────────────
+backend/chaos_engine/logs.json
+backend/chaos_engine/logs.jsonl
+backend/chaos_engine/ground_truth.json
+backend/chaos_engine/ioc_documentation.json
+backend/chaos_engine/corpus/
+
 # ── Next.js / Frontend ────────────────────────────────
 frontend/.next/
 frontend/out/
