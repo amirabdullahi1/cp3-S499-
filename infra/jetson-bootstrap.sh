@@ -65,14 +65,14 @@ case "${UBU_VER}" in
     ;;
 esac
 
-echo ">> [1/7] Creating unprivileged user '${ACIRO_USER}' (no sudo, no admin groups)"
+echo ">> [1/9] Creating unprivileged user '${ACIRO_USER}' (no sudo, no admin groups)"
 if ! id "${ACIRO_USER}" &>/dev/null; then
   useradd --create-home --shell /bin/bash "${ACIRO_USER}"
 else
   echo "   user already exists, skipping"
 fi
 
-echo ">> [2/7] Installing the team's SSH key (key-only login for this account)"
+echo ">> [2/9] Installing the team's SSH key (key-only login for this account)"
 ACIRO_HOME="$(getent passwd "${ACIRO_USER}" | cut -d: -f6)"
 install -d -m 700 -o "${ACIRO_USER}" -g "${ACIRO_USER}" "${ACIRO_HOME}/.ssh"
 AUTH_KEYS="${ACIRO_HOME}/.ssh/authorized_keys"
@@ -81,17 +81,18 @@ grep -qF "${ACIRO_PUBKEY}" "${AUTH_KEYS}" || echo "${ACIRO_PUBKEY}" >> "${AUTH_K
 chown "${ACIRO_USER}:${ACIRO_USER}" "${AUTH_KEYS}"
 chmod 600 "${AUTH_KEYS}"
 
-echo ">> [3/7] Installing rootless container packages"
+echo ">> [3/9] Installing rootless container packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 # podman with the helpers rootless containers need: uidmap provides
 # newuidmap/newgidmap, slirp4netns and fuse-overlayfs handle userspace
 # networking and storage, dbus-user-session lets systemd --user run.
 apt-get install -y \
+  openssh-server \
   podman uidmap slirp4netns fuse-overlayfs \
   dbus-user-session curl ca-certificates gnupg
 
-echo ">> [4/7] Granting subordinate UID/GID ranges (required for rootless)"
+echo ">> [4/9] Granting subordinate UID/GID ranges (required for rootless)"
 # useradd may already have added ranges. Only add ours if none exist,
 # so re-running the script does not stack duplicate entries.
 if ! grep -q "^${ACIRO_USER}:" /etc/subuid; then
@@ -101,10 +102,10 @@ if ! grep -q "^${ACIRO_USER}:" /etc/subgid; then
   usermod --add-subgids "${SUBID_START}-$((SUBID_START + SUBID_SIZE - 1))" "${ACIRO_USER}"
 fi
 
-echo ">> [5/7] Enabling linger so the container survives logout and reboot"
+echo ">> [5/9] Enabling linger so the container survives logout and reboot"
 loginctl enable-linger "${ACIRO_USER}"
 
-echo ">> [6/7] GPU access for rootless containers (optional)"
+echo ">> [6/9] GPU access for rootless containers (optional)"
 # Only relevant if the board has the NVIDIA stack. If not, ACIRO still
 # runs on CPU and this whole block is skipped.
 if [[ -e /etc/nv_tegra_release ]] || command -v nvidia-smi &>/dev/null; then
@@ -137,7 +138,7 @@ else
   echo "   No NVIDIA stack detected; skipping GPU setup (CPU-only is fine)"
 fi
 
-echo ">> [7/7] Joining the project VPN so the VPS can reach this board"
+echo ">> [7/9] Joining the project VPN so the VPS can reach this board"
 # Tailscale dials out to our Headscale control server. It uses NAT
 # traversal, so no inbound ports are opened on the club's network.
 # tailscaled runs as a system service; the teardown below removes it.
@@ -149,7 +150,8 @@ if [[ -n "${HEADSCALE_URL}" && -n "${TS_AUTHKEY}" ]]; then
     --login-server "${HEADSCALE_URL}" \
     --authkey "${TS_AUTHKEY}" \
     --hostname "aciro-jetson" \
-    --accept-routes
+    --accept-routes \
+    --force-reauth
   echo "   Joined. Tailnet IP:"
   tailscale ip -4 || true
 else
@@ -158,6 +160,43 @@ else
   echo "     curl -fsSL https://tailscale.com/install.sh | sh"
   echo "     tailscale up --login-server <URL> --authkey <KEY> --hostname aciro-jetson"
 fi
+
+echo ">> [8/9] Building ACIRO container images (rootless, as ${ACIRO_USER})"
+# The project source is expected alongside this script in infra/.
+# Resolve it relative to the script's own location so the bootstrap
+# works whether invoked from the repo root or from infra/.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+
+# Copy the project into the aciro user's home so builds happen in
+# their namespace. The containers are built rootless — no daemon needed.
+ACIRO_PROJECT="${ACIRO_HOME}/aciro"
+cp -r "${PROJECT_DIR}" "${ACIRO_PROJECT}"
+chown -R "${ACIRO_USER}:${ACIRO_USER}" "${ACIRO_PROJECT}"
+
+# Build both images as the unprivileged user.
+# machinectl shell sets up the full user session (XDG_RUNTIME_DIR, dbus)
+# that rootless podman needs, unlike plain su or sudo -u.
+machinectl shell "${ACIRO_USER}@" /bin/bash -c "
+  cd ~/aciro && \
+  podman build -t aciro-backend -f Containerfile . && \
+  podman build -t aciro-frontend -f frontend/Containerfile frontend/
+"
+
+echo ">> [9/9] Installing systemd user services (auto-start on boot)"
+SYSTEMD_USER_DIR="${ACIRO_HOME}/.config/systemd/user"
+install -d -m 755 -o "${ACIRO_USER}" -g "${ACIRO_USER}" "${SYSTEMD_USER_DIR}"
+install -m 644 -o "${ACIRO_USER}" -g "${ACIRO_USER}" \
+  "${SCRIPT_DIR}/aciro-backend.service" "${SYSTEMD_USER_DIR}/"
+install -m 644 -o "${ACIRO_USER}" -g "${ACIRO_USER}" \
+  "${SCRIPT_DIR}/aciro-frontend.service" "${SYSTEMD_USER_DIR}/"
+
+# Enable and start via machinectl so systemd --user is available
+machinectl shell "${ACIRO_USER}@" /bin/bash -c "
+  systemctl --user daemon-reload && \
+  systemctl --user enable --now aciro-backend && \
+  systemctl --user enable --now aciro-frontend
+"
 
 echo ">> Done."
 cat <<EOF
@@ -170,8 +209,16 @@ The '${ACIRO_USER}' account:
   - is reachable only with the team's SSH key
   - runs containers rootless, on boot, under its own UID
 
+Services running:
+  - aciro-backend  → http://localhost:8000  (FastAPI)
+  - aciro-frontend → http://localhost:3000  (Next.js)
+
 The team connects with:   ssh ${ACIRO_USER}@<tailnet-ip-or-host>
 and never needs sudo again.
+
+Check service status:
+  ssh ${ACIRO_USER}@<host> systemctl --user status aciro-backend aciro-frontend
+  curl http://<tailnet-ip>:8000/health
 
 To confirm GPU devices are registered for rootless use (optional):
   nvidia-ctk cdi list

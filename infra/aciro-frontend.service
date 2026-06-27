@@ -1,0 +1,15 @@
+[Unit]
+Description=ACIRO Frontend (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/podman rm -f aciro-frontend
+ExecStart=/usr/bin/podman run --name aciro-frontend -p 3000:3000 aciro-frontend
+ExecStop=/usr/bin/podman stop aciro-frontend
+
+[Install]
+WantedBy=default.target
