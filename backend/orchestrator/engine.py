@@ -15,7 +15,7 @@ A global confidence threshold filters which detections surface as incidents.
 from functools import lru_cache
 from typing import Any, Callable
 
-from backend.log_store import get_corpus, get_event_index
+from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
 
 from .detectors.privilege_escalation import Detection
 from .detectors import (

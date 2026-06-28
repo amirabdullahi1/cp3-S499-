@@ -10,11 +10,13 @@ optional LLM endpoint.
 import shutil
 import subprocess
 import sys
+import json
 from pathlib import Path
 from typing import Literal, Optional
 
 import duckdb
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from backend.log_store.loader import insert_events
 from pydantic import BaseModel
 
 from backend.api.models.requests import (
@@ -69,26 +71,24 @@ async def configure_chaos_engine(
 ) -> ChaosConfigurationResponse:
     """Regenerate the synthetic corpus and re-ingest it into the log store."""
     try:
-        seed_ok = bool(config.seed) and config.seed.lstrip("-").isdigit()
-        seed_val = int(config.seed) if seed_ok else 42
-        count_val = (
-            int(config.event_set_size)
-            if config.event_set_size and config.event_set_size.isdigit()
-            else 2000
-        )
-        subprocess.run(
-            [sys.executable, str(CHAOS_ENGINE_SCRIPT), "--seed", str(seed_val),
-             "--count", str(count_val)],
-            check=True, capture_output=True, text=True,
-        )
-        conn = duckdb.connect(str(DB_FILE))
-        try:
-            conn.execute(
-                "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
-            )
-        finally:
-            conn.close()
+        # Validate and parse inputs
+        seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
+        
+        # 1. Run chaos engine -> produce logs.jsonl
+        subprocess.run([
+            sys.executable, 
+            str(CHAOS_ENGINE_SCRIPT), 
+            "--seed", str(seed_val), 
+            "--count", str(count_val)
+        ], check=True, capture_output=True, text=True)
+        
+        # 2. Reads logs.jsonl and inserts into DuckDB via /logs/load endpoint logic
+        with open(LOGS_JSONL.as_posix(), "r") as f:
+            events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
+        
+        insert_events(events)   # from loader.py, writes dicts to DuckDB
+            
         return ChaosConfigurationResponse(
             status="success",
             message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
@@ -101,7 +101,6 @@ async def configure_chaos_engine(
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
-
 
 @router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
 async def configure_detectors(

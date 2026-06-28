@@ -44,6 +44,7 @@ class AddUpdateSecurityPlaybookResponse(BaseModel):
 class HealthStateResponse(BaseModel):
     status: str
 
+# --- POST /chaos-engine -------------------------------------------------------
 
 class ChaosConfigurationResponse(BaseModel):
     status: str
