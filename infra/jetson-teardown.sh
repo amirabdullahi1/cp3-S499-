@@ -33,10 +33,10 @@ echo "========================================================"
 echo ""
 echo "This will PERMANENTLY remove:"
 echo "  - User '${ACIRO_USER}' and home directory (${ACIRO_HOME})"
-echo "  - All rootless containers and images owned by ${ACIRO_USER}"
-echo "  - Systemd user services (aciro-backend, aciro-frontend)"
+echo "  - Docker containers and images for ACIRO"
+echo "  - Systemd services (aciro-backend, aciro-frontend)"
 echo "  - Tailscale VPN connection"
-echo "  - NVIDIA container toolkit apt source and CDI spec"
+echo "  - NVIDIA container toolkit apt source"
 echo ""
 read -rp "Are you sure? Type 'yes' to continue: " CONFIRM
 if [[ "${CONFIRM}" != "yes" ]]; then
@@ -47,32 +47,19 @@ fi
 echo ""
 
 # ---- Stop services and containers -----------------------------------
-echo ">> [1/5] Stopping services and containers"
-# Stop systemd user services if running
-machinectl shell "${ACIRO_USER}@" /bin/bash -c "
-  systemctl --user disable --now aciro-backend 2>/dev/null || true
-  systemctl --user disable --now aciro-frontend 2>/dev/null || true
-" 2>/dev/null || true
+echo ">> [1/6] Stopping services and removing containers"
+systemctl disable --now aciro-backend 2>/dev/null || true
+systemctl disable --now aciro-frontend 2>/dev/null || true
+rm -f /etc/systemd/system/aciro-backend.service
+rm -f /etc/systemd/system/aciro-frontend.service
+systemctl daemon-reload
 
-# Stop and remove all containers, then wipe all images
-machinectl shell "${ACIRO_USER}@" /bin/bash -c "
-  podman stop -a 2>/dev/null || true
-  podman rm -af 2>/dev/null || true
-  podman rmi -af 2>/dev/null || true
-" 2>/dev/null || true
-
-# ---- Terminate user session -------------------------------------------
-echo ">> [2/6] Disabling linger and killing all user processes"
-loginctl disable-linger "${ACIRO_USER}" 2>/dev/null || true
-loginctl terminate-user "${ACIRO_USER}" 2>/dev/null || true
-# Give systemd a moment to tear down the user slice
-sleep 2
-# Kill anything that survived (conmon, pasta, etc.)
-pkill -9 -u "${ACIRO_USER}" 2>/dev/null || true
-sleep 1
+docker stop aciro-backend aciro-frontend 2>/dev/null || true
+docker rm -f aciro-backend aciro-frontend 2>/dev/null || true
+docker rmi aciro-backend aciro-frontend 2>/dev/null || true
 
 # ---- Remove Tailscale ------------------------------------------------
-echo ">> [3/6] Removing Tailscale VPN"
+echo ">> [2/6] Removing Tailscale VPN"
 if command -v tailscale &>/dev/null; then
   tailscale down 2>/dev/null || true
   apt-get purge -y tailscale 2>/dev/null || true
@@ -80,22 +67,27 @@ if command -v tailscale &>/dev/null; then
 fi
 
 # ---- Remove NVIDIA container toolkit source --------------------------
-echo ">> [4/6] Cleaning up NVIDIA container toolkit artifacts"
+echo ">> [3/6] Cleaning up NVIDIA container toolkit artifacts"
 rm -f /etc/apt/sources.list.d/nvidia-container-toolkit.list
 rm -f /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
-rm -f /etc/cdi/nvidia.yaml
 
 # ---- Remove user -----------------------------------------------------
-echo ">> [5/6] Removing user '${ACIRO_USER}' and home directory"
+echo ">> [4/6] Removing user '${ACIRO_USER}' and home directory"
+# Kill any running processes first
+pkill -9 -u "${ACIRO_USER}" 2>/dev/null || true
+sleep 1
 userdel --remove "${ACIRO_USER}"
 if id "${ACIRO_USER}" &>/dev/null; then
   echo "   WARN: userdel failed — forcing removal"
   userdel --force --remove "${ACIRO_USER}" 2>/dev/null || true
 fi
 
-# Clean up subuid/subgid entries
-sed -i "/^${ACIRO_USER}:/d" /etc/subuid 2>/dev/null || true
-sed -i "/^${ACIRO_USER}:/d" /etc/subgid 2>/dev/null || true
+# ---- Optionally remove Docker itself ---------------------------------
+echo ">> [5/6] Docker cleanup"
+echo "   Docker daemon left in place (other projects may use it)."
+echo "   To remove Docker entirely:"
+echo "     sudo apt-get purge -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin"
+echo "     sudo rm -rf /var/lib/docker /var/lib/containerd"
 
 # ---- Verify ----------------------------------------------------------
 echo ">> [6/6] Verifying cleanup"
@@ -106,6 +98,10 @@ if id "${ACIRO_USER}" &>/dev/null; then
 fi
 if [[ -d "${ACIRO_HOME}" ]]; then
   echo "   FAIL: home directory ${ACIRO_HOME} still exists"
+  FAILED=1
+fi
+if systemctl is-enabled aciro-backend &>/dev/null; then
+  echo "   FAIL: aciro-backend service still enabled"
   FAILED=1
 fi
 if [[ "${FAILED}" -eq 0 ]]; then

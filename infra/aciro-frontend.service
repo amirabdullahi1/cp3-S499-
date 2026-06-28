@@ -1,15 +1,15 @@
 [Unit]
 Description=ACIRO Frontend (Next.js)
-After=network-online.target
-Wants=network-online.target
+After=docker.service network-online.target
+Requires=docker.service
 
 [Service]
 Type=simple
 Restart=always
 RestartSec=5
-ExecStartPre=-/usr/bin/podman rm -f aciro-frontend
-ExecStart=/usr/bin/podman run --name aciro-frontend -p 3000:3000 aciro-frontend
-ExecStop=/usr/bin/podman stop aciro-frontend
+ExecStartPre=-/usr/bin/docker rm -f aciro-frontend
+ExecStart=/usr/bin/docker run --name aciro-frontend -p 3000:3000 aciro-frontend
+ExecStop=/usr/bin/docker stop aciro-frontend
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
