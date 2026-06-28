@@ -17,7 +17,6 @@ def teardown_db():
     corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
     insert_events(corpus)
 
-
 def test_chaos_engine_api_integration():
     """
     True integration test for the /chaos-engine endpoint.
