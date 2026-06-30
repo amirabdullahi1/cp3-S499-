@@ -59,3 +59,5 @@ deploy-prod:
     - backend-test
     - frontend
 
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
