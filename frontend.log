@@ -1,0 +1,48 @@
+
+> frontend@0.1.0 dev
+> next dev
+
+⚠ Port 3000 is in use by an unknown process, using available port 3001 instead.
+▲ Next.js 16.2.6 (Turbopack)
+- Local:         http://localhost:3001
+- Network:       http://10.0.0.200:3001
+✓ Ready in 414ms
+
+ GET /chat 200 in 405ms (next.js: 172ms, application-code: 233ms)
+ GET /chat 200 in 97ms (next.js: 14ms, application-code: 83ms)
+ GET /admin 200 in 54ms (next.js: 22ms, application-code: 32ms)
+ GET /chat 200 in 24ms (next.js: 4ms, application-code: 20ms)
+ GET /threat-map 200 in 63ms (next.js: 41ms, application-code: 22ms)
+ GET /chat 200 in 42ms (next.js: 6ms, application-code: 36ms)
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
+ GET /admin 200 in 33ms (next.js: 4ms, application-code: 30ms)
+ GET /admin 200 in 79ms (next.js: 6ms, application-code: 73ms)
+ GET /chat 200 in 49ms (next.js: 7ms, application-code: 42ms)
+ GET /chat 200 in 62ms (next.js: 5ms, application-code: 58ms)
+ GET /admin 200 in 42ms (next.js: 6ms, application-code: 37ms)
+ GET /chat 200 in 46ms (next.js: 5ms, application-code: 40ms)
+ GET /admin 200 in 62ms (next.js: 5ms, application-code: 56ms)
+ GET /chat 200 in 45ms (next.js: 6ms, application-code: 39ms)
+Failed to proxy http://localhost:8000/api/query Error: socket hang up
+    at ignore-listed frames {
+  code: 'ECONNRESET'
+}
+Error: socket hang up
+    at ignore-listed frames {
+  code: 'ECONNRESET'
+}
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
+ GET /admin 200 in 28ms (next.js: 4ms, application-code: 24ms)
+ GET /chat 200 in 46ms (next.js: 8ms, application-code: 38ms)
+Failed to proxy http://localhost:8000/api/query Error: socket hang up
+    at ignore-listed frames {
+  code: 'ECONNRESET'
+}
+Error: socket hang up
+    at ignore-listed frames {
+  code: 'ECONNRESET'
+}
+[browser] API request failed, using mock data for postQuery: HTTP 500 (file:///home/ewg/Downloads/4th/Summer/Seng 499/cp3/frontend/.next/dev/static/chunks/node_modules_next_dist_115brz8._.js:2477:13)
