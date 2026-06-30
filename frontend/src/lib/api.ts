@@ -1,0 +1,296 @@
+/**
+ * Typed client for the ACIRO backend.
+ *
+ * One function per endpoint, mirroring docs/sprint-2/devops-red-team/
+ * open_api_endpoints.yaml as implemented on the backend. Routes are mounted
+ * under /api (except /health at the root). The base URL comes from
+ * NEXT_PUBLIC_API_BASE_URL and defaults to the local FastAPI dev server.
+ */
+
+const BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
+  "http://localhost:8000";
+
+// ---------------------------------------------------------------------------
+// Shared types (mirror backend/api/models/responses.py)
+// ---------------------------------------------------------------------------
+
+export type AttackType =
+  | "brute_force_authentication"
+  | "data_exfiltration"
+  | "lateral_movement"
+  | "privilege_escalation";
+
+export type Severity = "low" | "medium" | "high" | "critical";
+
+export interface IncidentListItem {
+  incident_id: string;
+  attack_type: string;
+  severity: string;
+  detected_at: string;
+  source_ip: string;
+  target_user: string;
+  summary: string;
+  status: string;
+}
+
+export interface IncidentListResponse {
+  incidents: IncidentListItem[];
+  total_count: number;
+  limit: number;
+  offset: number;
+}
+
+export interface IocItem {
+  event_id: string;
+  field: string;
+  value: string;
+  timestamp: string;
+}
+
+export interface PlaybookCitation {
+  section: string;
+  title: string;
+  page: number;
+  url: string;
+}
+
+export interface ContextualMetadata {
+  target_user_department: string;
+  target_user_seniority: string;
+  note: string;
+}
+
+export interface TracingCitingResponse {
+  incident_id: string;
+  detected_at: string;
+  attack_type: string;
+  triggering_iocs: IocItem[];
+  playbook_citation: PlaybookCitation;
+  recommended_action: string;
+  confidence: number;
+  plain_language_summary: string;
+  bias_check_passed: boolean;
+  contextual_metadata: ContextualMetadata | Record<string, never>;
+}
+
+export interface MatchedLogEvent {
+  event_id: string;
+  timestamp: string;
+  source_ip: string;
+  user_id: string;
+}
+
+export interface QueryResponse {
+  summary: string;
+  matched_events: MatchedLogEvent[];
+  playbook_section: string | null;
+}
+
+export interface BiasProxyListResponse {
+  department: string;
+  seniority: string;
+  job_title: string;
+  location: string;
+  nationality: string;
+}
+
+export interface EventDetail {
+  event_id: string;
+  /** The underlying raw-log fields (user_id bias-sanitised). */
+  fields: Record<string, string | null>;
+  /** Protected attributes — shown for transparency, never a detection signal. */
+  context: Record<string, string | null>;
+  context_note: string;
+}
+
+export interface StatusMessageResponse {
+  status: string;
+  message: string;
+}
+
+export interface HealthResponse {
+  status: string;
+}
+
+// Request shapes (mirror backend/api/models/requests.py — note the backend
+// currently takes seed/event_set_size as strings).
+export interface ChaosConfigurationRequest {
+  configuration: string;
+  seed: string;
+  event_set_size: string;
+}
+
+// ---------------------------------------------------------------------------
+// Fetch wrapper
+// ---------------------------------------------------------------------------
+
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+  constructor(status: number, message: string, body: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      ...init,
+    });
+  } catch (cause) {
+    throw new ApiError(
+      0,
+      `Cannot reach the API at ${BASE_URL}. Is the backend running?`,
+      cause,
+    );
+  }
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!res.ok) {
+    const detail =
+      (data && typeof data === "object" && "detail" in data
+        ? JSON.stringify((data as { detail: unknown }).detail)
+        : res.statusText) || `HTTP ${res.status}`;
+    throw new ApiError(res.status, detail, data);
+  }
+  return data as T;
+}
+
+function qs(params: Record<string, string | number | boolean | undefined>): string {
+  const usable = Object.entries(params).filter(([, v]) => v !== undefined && v !== "");
+  if (usable.length === 0) return "";
+  const sp = new URLSearchParams();
+  for (const [k, v] of usable) sp.set(k, String(v));
+  return `?${sp.toString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Endpoints
+// ---------------------------------------------------------------------------
+
+export interface IncidentFilters {
+  limit?: number;
+  offset?: number;
+  attack_type?: AttackType;
+  severity?: Severity;
+}
+
+export function listIncidents(filters: IncidentFilters = {}): Promise<IncidentListResponse> {
+  return request<IncidentListResponse>(`/api/incidents${qs({ ...filters })}`);
+}
+
+export function getIncidentTrace(
+  incidentId: string,
+  includeContext = true,
+): Promise<TracingCitingResponse> {
+  return request<TracingCitingResponse>(
+    `/api/incidents/${encodeURIComponent(incidentId)}/trace${qs({
+      include_context: includeContext,
+    })}`,
+  );
+}
+
+export function queryLogs(text: string): Promise<QueryResponse> {
+  return request<QueryResponse>(`/api/query`, {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+}
+
+export function getBiasProxyList(): Promise<BiasProxyListResponse> {
+  return request<BiasProxyListResponse>(`/api/bias-proxy-list`);
+}
+
+export function getEvent(eventId: string): Promise<EventDetail> {
+  return request<EventDetail>(`/api/events/${encodeURIComponent(eventId)}`);
+}
+
+export function configureChaosEngine(
+  cfg: ChaosConfigurationRequest,
+): Promise<StatusMessageResponse> {
+  return request<StatusMessageResponse>(`/api/chaos-engine`, {
+    method: "POST",
+    body: JSON.stringify(cfg),
+  });
+}
+
+export function updateDetectorThreshold(
+  confidenceThreshold: number,
+): Promise<StatusMessageResponse> {
+  return request<StatusMessageResponse>(`/api/detectors`, {
+    method: "POST",
+    body: JSON.stringify({ confidence_threshold: confidenceThreshold }),
+  });
+}
+
+export function health(): Promise<HealthResponse> {
+  return request<HealthResponse>(`/health`);
+}
+
+// --- Admin: uploads + system config ---------------------------------------
+
+export interface SystemConfig {
+  llmEndpoint: string;
+  refreshInterval: number;
+  enableNotifications: boolean;
+}
+
+/** Multipart upload helper — must NOT set Content-Type (the browser adds the
+ * multipart boundary itself). */
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { method: "POST", body: form });
+  } catch (cause) {
+    throw new ApiError(0, `Cannot reach the API at ${BASE_URL}.`, cause);
+  }
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const detail =
+      data && typeof data === "object" && "detail" in data
+        ? JSON.stringify((data as { detail: unknown }).detail)
+        : res.statusText;
+    throw new ApiError(res.status, detail || `HTTP ${res.status}`, data);
+  }
+  return data as T;
+}
+
+export function uploadPlaybook(
+  file: File,
+  name?: string,
+): Promise<StatusMessageResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  if (name) form.append("name", name);
+  return upload<StatusMessageResponse>(`/api/playbooks`, form);
+}
+
+export function uploadLogs(
+  file: File,
+): Promise<{ message: string; status: "success" | "error" }> {
+  const form = new FormData();
+  form.append("file", file);
+  return upload(`/api/logs/load`, form);
+}
+
+export function getSystemConfig(): Promise<SystemConfig> {
+  return request<SystemConfig>(`/api/system-config`);
+}
+
+export function updateSystemConfig(cfg: SystemConfig): Promise<SystemConfig> {
+  return request<SystemConfig>(`/api/system-config`, {
+    method: "PUT",
+    body: JSON.stringify(cfg),
+  });
+}
+
+export { BASE_URL };
