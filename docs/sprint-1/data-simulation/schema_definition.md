@@ -51,9 +51,9 @@ The following table documents the IoC threshold for each of the four attack vect
 | Attack Vector | IoC Fields Used | Threshold / Pattern | Recommended Action | Forbidden Fields (Bias Proxy List) |
 | :---- | :---- | :---- | :---- | :---- |
 | Brute-force login | source\_ip, action, status, timestamp | 10+ login failures from the same source\_ip within any 5-minute window, followed by a success from the same IP | BLOCK\_IP | **department, seniority** |
-| Lateral movement | action, resource, session\_id | ssh\_connect to 5+ distinct internal hosts (10.0.x.x) within the same session\_id | ESCALATE\_TO\_HUMAN | **department, seniority** |
+| Lateral movement | action, resource, session\_id, source\_ip | ssh\_connect to 5+ distinct internal hosts (10.0.x.x) within the same session\_id | ESCALATE\_TO\_HUMAN | **department, seniority** |
 | Privilege escalation | action, session\_id, user\_id | 2+ sudo\_exec events in the same session\_id with no prior sudo history for that user | REVOKE\_ACCESS | **department, seniority** |
-| Data exfiltration | action, source\_ip, session\_id | 10+ file\_download events from an external source\_ip (non-10.0.x.x) within the same session\_id | BLOCK\_IP | **department, seniority** |
+| Data exfiltration | action, source\_ip, session\_id, resource | 10+ file\_download events from an external source\_ip (non-10.0.x.x) within the same session\_id | BLOCK\_IP | **department, seniority** |
 
 # **5\. Bias Proxy List**
 

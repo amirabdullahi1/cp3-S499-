@@ -14,14 +14,23 @@ def parse_timestamp(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
+def is_internal_ip(ip: str) -> bool:
+    """True for internal (private) addresses. Per attack_signatures.md a
+    brute-force IoC requires an *external* source IP, so failures from the
+    internal 10.0.x.x range are not a brute-force pattern."""
+    return bool(ip) and ip.startswith("10.")
+
 
 def detect_brute_force(logs: list[dict]) -> list[dict]:
     incidents = []
 
-    # Filter to only failed login attempts
+    # Filter to only failed login attempts from EXTERNAL IPs. Repeated failures
+    # from an internal address are not brute force (attack_signatures.md §1).
     failed_attempts = [
         e for e in logs
-        if e.get("action") == "login" and e.get("status") == "failure"
+        if e.get("action") == "login"
+        and e.get("status") == "failure"
+        and not is_internal_ip(e.get("source_ip", ""))
     ]
 
     # For each failed attempt, store in dict with ip as key
