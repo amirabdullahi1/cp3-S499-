@@ -1,5 +1,6 @@
 # ── Python ────────────────────────────────────────────
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -39,7 +40,14 @@ frontend/.env.production.local
 .DS_Store
 Thumbs.db
 
+# ── Logs ──────────────────────────────────────────────
+*.log
+
+# ── Build cache ───────────────────────────────────────
+*.tsbuildinfo
+
 # ── IDE ───────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
+.context/
