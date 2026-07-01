@@ -7,6 +7,7 @@ chat query), JSONL log loading, and an in-memory system config that holds the
 optional LLM endpoint.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -40,9 +41,13 @@ PLAYBOOKS_DIR.mkdir(parents=True, exist_ok=True)
 PLAYBOOKS_EXTRACTED_DIR.mkdir(parents=True, exist_ok=True)
 
 # In-memory system config (Sprint 2). The LLM endpoint is read by the chat route
-# to optionally generate a narrative summary.
+# to optionally generate a narrative summary. It seeds from ACIRO_LLM_ENDPOINT so
+# launching with e.g. ACIRO_LLM_ENDPOINT=http://localhost:11434 turns Ollama on
+# and survives a reload; the Admin panel can override it at runtime. Note this is
+# process memory only -- a full restart resets to whatever the env var provides.
+_DEFAULT_LLM_ENDPOINT = "https://api.example.com/v1"
 _system_config: dict[str, object] = {
-    "llmEndpoint": "https://api.example.com/v1",
+    "llmEndpoint": os.environ.get("ACIRO_LLM_ENDPOINT") or _DEFAULT_LLM_ENDPOINT,
     "refreshInterval": 30,
     "enableNotifications": True,
 }
@@ -50,6 +55,16 @@ _system_config: dict[str, object] = {
 
 def get_llm_endpoint() -> str:
     return str(_system_config.get("llmEndpoint", ""))
+
+
+def _sync_llm_endpoint() -> None:
+    """Mirror the configured endpoint into the env var the orchestrator agent
+    reads (``ACIRO_LLM_ENDPOINT``), so the Admin panel controls the agent's LLM
+    without the orchestrator importing the API layer."""
+    os.environ["ACIRO_LLM_ENDPOINT"] = get_llm_endpoint()
+
+
+_sync_llm_endpoint()
 
 
 class SystemConfig(BaseModel):
@@ -185,4 +200,5 @@ async def get_system_config() -> SystemConfig:
 @router.put("/system-config", response_model=SystemConfig)
 async def update_system_config(config: SystemConfig) -> SystemConfig:
     _system_config.update(config.model_dump())
+    _sync_llm_endpoint()
     return SystemConfig(**_system_config)  # type: ignore[arg-type]
