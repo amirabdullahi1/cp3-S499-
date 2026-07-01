@@ -54,3 +54,14 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# ── Next.js generated ─────────────────────────────────
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# ── Local dev/test scratch (screenshots, Playwright MCP, smoke artifacts) ──
+.playwright-mcp/
+/*.png
+/scratch_wireframes/
+backend/playbooks/Smoke.pdf
+backend/playbooks_extracted/Smoke.txt

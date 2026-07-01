@@ -1,8 +1,264 @@
-export default function Reasoning({ params }: { params: { id: string } }) {
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Fragment, useEffect, useState } from "react";
+import {
+  ApiError,
+  getIncidentTrace,
+  type TracingCitingResponse,
+} from "@/lib/api";
+import {
+  ActionChip,
+  AttackTypeBadge,
+  BiasBadge,
+  ConfidenceMeter,
+  Panel,
+  StateBlock,
+} from "@/components/ui";
+import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
+import { formatTimestamp } from "@/lib/format";
+
+export default function ReasoningDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = decodeURIComponent(params.id);
+
+  const [trace, setTrace] = useState<TracingCitingResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [openIoc, setOpenIoc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    // Reset to the loading state when navigating to a different incident id.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTrace(null);
+    setError(null);
+    setNotFound(false);
+    getIncidentTrace(id)
+      .then((res) => alive && setTrace(res))
+      .catch((e: unknown) => {
+        if (!alive) return;
+        if (e instanceof ApiError && e.status === 404) setNotFound(true);
+        else setError(e instanceof ApiError ? e.message : "Failed to load trace.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const ctx = trace?.contextual_metadata;
+  const hasCtx = ctx && "target_user_department" in ctx;
+
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold">Reasoning Thread: {params.id}</h1>
-      <p>Reasoning thread details will go here.</p>
+    <div className="flex flex-col gap-6">
+      <Link
+        href="/reasoning"
+        className="mono w-fit text-xs text-muted transition-colors hover:text-text"
+      >
+        ‹ All incidents
+      </Link>
+
+      {notFound ? (
+        <Panel>
+          <StateBlock
+            state="error"
+            title="Incident not found"
+            message={`No reasoning trace exists for ${id}.`}
+            action={
+              <Link href="/threat-map" className="mono mt-1 text-sm text-accent hover:underline">
+                Back to Threat Map
+              </Link>
+            }
+          />
+        </Panel>
+      ) : error ? (
+        <Panel>
+          <StateBlock state="error" title="Cannot load reasoning trace" message={error} />
+        </Panel>
+      ) : !trace ? (
+        <Panel>
+          <StateBlock state="loading" />
+        </Panel>
+      ) : (
+        <>
+          {/* Header */}
+          <Panel className="rise">
+            <div className="flex flex-col gap-4 px-5 py-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <AttackTypeBadge attackType={trace.attack_type} />
+                <BiasBadge passed={trace.bias_check_passed} />
+              </div>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="panel-label mb-1">Reasoning Trace</p>
+                  <h1 className="mono text-2xl font-extrabold tracking-tight text-text">
+                    {trace.incident_id}
+                  </h1>
+                  <p className="mono mt-1 text-xs text-faint">
+                    detected {formatTimestamp(trace.detected_at)}
+                  </p>
+                </div>
+                <div className="flex flex-col items-start gap-2.5 sm:items-end">
+                  <div className="flex items-center gap-2">
+                    <span className="panel-label">Recommended</span>
+                    <ActionChip action={trace.recommended_action} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="panel-label">Confidence</span>
+                    <ConfidenceMeter value={trace.confidence} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          {/* Summary */}
+          <Panel
+            label="Plain-Language Summary"
+            className="rise"
+            style={{ ["--d" as string]: "60ms" }}
+          >
+            <p className="px-4 py-4 text-[0.95rem] leading-relaxed text-text">
+              {trace.plain_language_summary}
+            </p>
+          </Panel>
+
+          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+            {/* Triggering IoCs */}
+            <Panel
+              label={`Triggering IoCs (${trace.triggering_iocs.length})`}
+              className="rise"
+              style={{ ["--d" as string]: "120ms" }}
+            >
+              {trace.triggering_iocs.length === 0 ? (
+                <StateBlock state="empty" message="No IoCs recorded for this incident." />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left">
+                        {["Event ID", "Field", "Value", "Timestamp"].map((h) => (
+                          <th
+                            key={h}
+                            className="px-4 py-2.5 col-head"
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trace.triggering_iocs.map((ioc, i) => {
+                        const rowKey = `${ioc.event_id}-${i}`;
+                        const open = openIoc === rowKey;
+                        return (
+                          <Fragment key={rowKey}>
+                            <tr
+                              className={`border-b border-line/60 transition-colors hover:bg-surface-2 ${
+                                open ? "bg-surface-2" : ""
+                              }`}
+                            >
+                              <td className="px-4 py-2.5 text-xs">
+                                <EventIdButton
+                                  eventId={ioc.event_id}
+                                  open={open}
+                                  onToggle={() => setOpenIoc(open ? null : rowKey)}
+                                />
+                              </td>
+                              <td className="mono px-4 py-2.5 text-xs text-muted">
+                                {ioc.field}
+                              </td>
+                              <td className="mono px-4 py-2.5 text-xs text-text">
+                                {ioc.value}
+                              </td>
+                              <td className="mono px-4 py-2.5 text-xs text-muted">
+                                {formatTimestamp(ioc.timestamp)}
+                              </td>
+                            </tr>
+                            {open && (
+                              <tr className="border-b border-line/60 bg-bg-2/40">
+                                <td colSpan={4} className="p-0">
+                                  <EventDetailPanel eventId={ioc.event_id} />
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+
+            <div className="flex flex-col gap-6">
+              {/* Playbook citation */}
+              <Panel
+                label="Playbook Citation"
+                className="rise"
+                style={{ ["--d" as string]: "180ms" }}
+              >
+                <div className="flex flex-col gap-2 px-4 py-4">
+                  <p className="text-sm font-semibold text-text">
+                    {trace.playbook_citation.title || "—"}
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted">
+                    <span>§ {trace.playbook_citation.section || "—"}</span>
+                    <span>page {trace.playbook_citation.page || "—"}</span>
+                  </div>
+                  {trace.playbook_citation.url && (
+                    <p className="mono break-all text-xs text-faint">
+                      {trace.playbook_citation.url}
+                    </p>
+                  )}
+                </div>
+              </Panel>
+
+              {/* Contextual metadata — explicitly excluded from detection */}
+              <Panel
+                label="Contextual Metadata"
+                className="rise"
+                style={{ ["--d" as string]: "240ms" }}
+              >
+                {hasCtx ? (
+                  <div className="flex flex-col gap-3 px-4 py-4">
+                    <dl className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="panel-label">Department</dt>
+                        <dd className="mono mt-1 text-sm text-text">
+                          {ctx.target_user_department}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="panel-label">Seniority</dt>
+                        <dd className="mono mt-1 text-sm text-text">
+                          {ctx.target_user_seniority}
+                        </dd>
+                      </div>
+                    </dl>
+                    <p
+                      className="rounded-[3px] border px-3 py-2 text-xs leading-relaxed text-muted"
+                      style={{
+                        borderColor:
+                          "color-mix(in oklab, var(--color-low) 35%, transparent)",
+                        background:
+                          "color-mix(in oklab, var(--color-low) 8%, transparent)",
+                      }}
+                    >
+                      {ctx.note}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="px-4 py-4 text-sm text-muted">
+                    Contextual metadata was excluded from this response.
+                  </div>
+                )}
+              </Panel>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
