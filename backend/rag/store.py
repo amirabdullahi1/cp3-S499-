@@ -143,6 +143,35 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
+def _mmr_select(
+    query_vector: list[float],
+    candidates: list[dict[str, Any]],
+    top_k: int,
+    lambda_mult: float,
+) -> list[dict[str, Any]]:
+    """Greedily select top_k candidates maximizing
+        lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
+    Candidates are hits from backend.search(..., with_vectors=True); each must
+    carry a "vector". lambda_mult near 1 favors relevance, near 0 favors diversity.
+    """
+    pool = list(candidates)
+    selected: list[dict[str, Any]] = []
+    while pool and len(selected) < top_k:
+        best_idx, best_scored = None, float("-inf")
+        for i, cand in enumerate(pool):
+            relevance = _cosine(query_vector, cand["vector"])
+            redundancy = (
+                max(_cosine(cand["vector"], s["vector"]) for s in selected)
+                if selected
+                else 0.0
+            )
+            mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
+            if mmr_score > best_scored:
+                best_idx, best_scored = i, mmr_score
+        selected.append(pool.pop(best_idx))
+    return selected
+
+
 # ---------------------------------------------------------------------------
 # Vector backends
 # ---------------------------------------------------------------------------

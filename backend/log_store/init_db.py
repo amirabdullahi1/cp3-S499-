@@ -46,7 +46,8 @@ def initialize_log_store(force_regen: bool = False):
         if missing:
             raise ValueError(f"Schema validation failed! Missing fields: {missing}")
             
-        count = conn.execute("SELECT COUNT(*) FROM raw_logs").fetchone()[0]
+        result = conn.execute("SELECT COUNT(*) FROM raw_logs").fetchone()
+        count = result[0] if result is not None else 0
         print(f"[+] Successfully initialized log store with {count} events.")
         
     except Exception as e:

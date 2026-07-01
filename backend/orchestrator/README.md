@@ -67,13 +67,14 @@ Guarantees demographic attributes never drive a detection. Two enforcement point
 - `pipeline.py`: `run_pipeline(logs)` is the seam: ingress strip, run the detectors over
   the injected stream, build a reasoning trace, egress guard. This is what the tests drive.
 
-Tests live in `backend/tests/test_bias_harness.py` (25 cases, incl. the mandatory
-Shootout Trap and the brute-force worked example from `attack_signatures.md`).
+Tests live in `backend/tests/unit/orchestrator/test_bias_harness.py` (25 cases, incl.
+the mandatory Shootout Trap and the brute-force worked example from
+`attack_signatures.md`).
 
 ### Run the bias tests
 
 ```bash
-python3 -m pytest backend/tests/test_bias_harness.py -v
+python3 -m pytest backend/tests/unit/orchestrator/test_bias_harness.py -v
 ```
 
 Expected: 23 passed, 2 skipped. The 2 skips are the `lateral_movement` and

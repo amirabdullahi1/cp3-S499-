@@ -15,8 +15,13 @@ A global confidence threshold filters which detections surface as incidents.
 from functools import lru_cache
 from typing import Any, Callable
 
-from backend.log_store import get_corpus, get_event_index
+from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
 
+from .bias_filter import (
+    BiasGuardError,
+    assert_trace_iocs_are_technical,
+    strip_for_detection,
+)
 from .detectors.privilege_escalation import Detection
 from .detectors import (
     detect_brute_force_detections,
@@ -110,19 +115,31 @@ class Incident:
             "status": "open",
         }
 
-    def trace_response(self, include_context: bool = True) -> dict[str, Any]:
-        """Shape matching TracingCitingResponse."""
-        events = self._triggering_events()
+    @property
+    def triggering_iocs(self) -> list[dict[str, Any]]:
+        """Technical IoC objects, one per triggering event.
+
+        This is the structure the bias egress guard inspects
+        (``assert_trace_iocs_are_technical``): each IoC names the single
+        technical field that makes its event an indicator for this attack type.
+        Exposing it as an attribute lets an ``Incident`` satisfy the bias
+        filter's ``ReasoningTrace`` protocol directly.
+        """
         ioc_field = IOC_FIELD_BY_TYPE.get(self.attack_type, "action")
-        triggering_iocs = [
+        return [
             {
                 "event_id": e["event_id"],
                 "field": ioc_field,
                 "value": str(e.get(ioc_field, "")),
                 "timestamp": e["timestamp"],
             }
-            for e in events
+            for e in self._triggering_events()
         ]
+
+    def trace_response(self, include_context: bool = True) -> dict[str, Any]:
+        """Shape matching TracingCitingResponse."""
+        events = self._triggering_events()
+        triggering_iocs = self.triggering_iocs
 
         citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
         playbook_citation = {
@@ -159,13 +176,31 @@ class Incident:
 
 @lru_cache(maxsize=1)
 def _all_incidents() -> list[Incident]:
-    """Run every detector over the corpus and build incidents (unfiltered)."""
-    corpus = get_corpus()
+    """Run every detector over the corpus and build incidents (unfiltered).
+
+    The bias filter (§2.3) is enforced on both boundaries, mirroring
+    ``pipeline.run_pipeline``:
+
+    - INGRESS: demographic fields are stripped before any detector sees the
+      corpus (``strip_for_detection``, FR-BF-01). The raw events stay available
+      via ``get_event_index()`` so ``contextual_metadata`` can still show the
+      demographic background that detection ignored.
+    - EGRESS: every built incident is checked by
+      ``assert_trace_iocs_are_technical``. An alert that cites no technical
+      field (or any protected field) is quarantined -- dropped rather than
+      surfaced -- per NFR-EQ-03, and never reaches the API.
+    """
+    detection_corpus = [strip_for_detection(e) for e in get_corpus()]
     incidents: list[Incident] = []
     for attack_type, detector in DETECTORS.items():
-        for detection in detector(corpus):
-            trace = build_reasoning_trace(detection, attack_type, corpus)
-            incidents.append(Incident(detection, attack_type, trace))
+        for detection in detector(detection_corpus):
+            trace = build_reasoning_trace(detection, attack_type, detection_corpus)
+            incident = Incident(detection, attack_type, trace)
+            try:
+                trace.bias_check_passed = assert_trace_iocs_are_technical(incident)
+            except BiasGuardError:
+                continue
+            incidents.append(incident)
     incidents.sort(key=lambda inc: inc.detected_at)
     return incidents
 

@@ -29,6 +29,7 @@
   - [4.5 Architecture Components](#45-architecture-components)
   - [4.6 Component Technology Selection Rationale](#46-component-technology-selection-rationale)
   - [4.7 Hardware Specification](#47-hardware-specification)
+  - [4.8 Dataset Selection and Provenance](#48-dataset-selection-and-provenance)
 - [5. DevOps](#5-devops)
   - [5.1 Architecture & Deployment](#51-architecture--deployment)
   - [5.2 Security Measures](#52-security-measures)
@@ -36,7 +37,11 @@
 - [6. Algorithm](#6-algorithm)
   - [6.1 Bias Proxy List](#61-bias-proxy-list)
 - [7. Other Requirements](#7-other-requirements)
+- [8. Sprint 2 Implementation](#8-sprint-2-implementation)
+  - [8.1 Reasoning Engine: Detection (Rubric 2.1)](#81-reasoning-engine-detection-rubric-21)
 - [Appendices](#appendices)
+  - [Appendix A: RAG Pipeline](#appendix-a-rag-pipeline)
+  - [Appendix B: Prompt Template Library](#appendix-b-prompt-template-library)
 
 ---
 
@@ -48,6 +53,7 @@
 | L. Sebestyen | May 27th | Add skeleton for requirements | 1.2 |
 | O. de Groot | May 31st | AI architecture included | 1.3 |
 | L. Uren | May 31st | Frontend functional requirements added | 1.4 |
+| S. John | June 30th | Sprint 1 feedback remediation: surfaced curated attack corpus (4.4.1), added Dataset Selection and Provenance (4.8), embedded CI configuration (5.1), and added the Prompt Template Library (Appendix B) into the SRS | 1.5 |
 
 ---
 
@@ -822,6 +828,23 @@ The Chaos Engine is a seeded Python script that generates synthetic network acti
 
 The engine generates a pool of synthetic users distributed across the five departments — Finance, Engineering, Human Resources, Marketing, and Operations — and all five seniority levels. Each user is assigned a consistent `user_id`, `department`, and `seniority` across all events they appear in. Benign events cover normal working hours activity, such as logins, file accesses, and logouts. Attack sequences are injected on top of this benign baseline and are assigned `ATK-` prefixed event IDs; all other events receive `EVT-` prefixed IDs.
 
+### 4.4.1 Curated Labeled Attack Corpus
+
+In addition to the streaming `logs.jsonl` corpus, a second generator, `backend/chaos_engine/build_corpus.py`, produces a deliberately curated set of **95 individually labeled instances** for detector tuning, regression testing, and bias test-case construction. Each instance is a self-contained event sequence written to a per-class subdirectory under `backend/chaos_engine/corpus/`, alongside a top-level `corpus_index.json` that records every instance's `instance_id`, `label`, `variant`, `expected_alert` flag, and event counts. `build_corpus.py` imports the shared schema constants and the `validate_event()` function from `chaos_engine.py`, so both generators emit schema-identical events.
+
+The corpus spans all four attack classes plus a dedicated benign class, well above the 50-instance minimum required for detector tuning and bias testing:
+
+| Class | Instances | Variants | Instance IDs | Expected Alert |
+|---|---:|---:|---|---|
+| Brute-force login | 20 | 4 | BF-001 to BF-020 | Yes |
+| Lateral movement | 15 | 4 | LM-001 to LM-015 | Yes |
+| Privilege escalation | 15 | 4 | PE-001 to PE-015 | Yes |
+| Data exfiltration | 15 | 4 | EX-001 to EX-015 | Yes |
+| Benign (incl. bias trap and near-miss) | 30 | — | BN-001 to BN-030 | No |
+| **Total** | **95** | | | |
+
+The benign class includes the "Junior Finance Employee at 11:00 PM" bias-trap profile (NFR-EQ-01) and near-miss sequences that sit just below detection thresholds, giving the bias harness (REQ-T1, REQ-T7) and the four detector modules a labeled ground-truth set to validate against. Each instance carries an `expected_alert` boolean, so detector precision and the bias filter's zero-false-positive guarantee can both be asserted automatically. Provenance and licensing for this corpus are recorded in Section 4.8.
+
 ## 4.5 Architecture Components
 
 The system architecture for ACIRO consists of log ingestion, attack classifiers, bias filters, LLM orchestrator, RAG pipeline, reasoning trace, API gateway, and frontend. Below is each section of the architecture, including its components, descriptions, roles, and responsibilities.
@@ -854,7 +877,7 @@ The LLM orchestrator's core responsibility is to plan job call sequences within 
 - `correlate_sequence`: Organizes threat context data such as triggering IoCs, summaries, and playbook sections from RAG.
 - `retrieve_playbook`: Transfers threat context data and user queries to the RAG pipeline for processing, and returns a cited playbook section for an incident.
 
-The LLM utilizes an internal prompt template library to map call sequences and toolset functions for specific jobs.
+The LLM utilizes an internal prompt template library to map call sequences and toolset functions for specific jobs. The four base templates — query planning, RAG retrieval framing, reasoning trace generation, and action recommendation — are reproduced in full in [Appendix B](#appendix-b-prompt-template-library) and maintained at `docs/sprint-1/ai-orchestration/prompt_template_library.md`. Per NFR-EQ-02, the bias instructions inside these templates are a secondary defense-in-depth safeguard only; the primary bias control is the structural filter at the data-access layer (Section 4.5.3, FR-BF-01).
 
 Additional LLM responsibilities include:
 
@@ -1021,6 +1044,49 @@ ACIRO’s primary deployment device will be a NVIDIA Jetson AGX Xavier 32 GB. Th
 | LLM Orchestrator | 4 | 512-core | ~8.5 GB | Docker on Xavier AGX | < 30 s |
 | Log Store | 1 | - | ~500 MB | Docker on Xavier AGX | < 100 ms |
 
+## 4.8 Dataset Selection and Provenance
+
+ACIRO uses no real-world or third-party log data; every dataset the system depends on is either synthetically generated by the team or a public-domain reference document. This section records the origin and licensing of each so the corpus is fully auditable. The authoritative companion document is `docs/sprint-1/data-simulation/dataset_selection.md`.
+
+### 4.8.1 Synthetic Log Corpus
+
+All log data is original work produced by the two generators in `backend/chaos_engine/` (`chaos_engine.py` and `build_corpus.py`; see Sections 4.4 and 4.4.1). External IP addresses are drawn from the IANA-reserved documentation ranges in RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), and internal hosts from the RFC 1918 `10.0.0.0/8` range, so no event corresponds to a real host. User IDs, departments, and file paths are fictional and contain no personally identifiable information.
+
+### 4.8.2 Incident Response Playbook
+
+The RAG policy store is built from the **CISA Federal Government Cybersecurity Incident and Vulnerability Response Playbooks** (November 2021), published by the Cybersecurity and Infrastructure Security Agency (CISA), U.S. Department of Homeland Security.
+
+| Attribute | Value |
+|---|---|
+| Publisher | CISA, U.S. Department of Homeland Security |
+| Publication date | November 2021 |
+| Format | PDF |
+| License | U.S. Government work — not subject to copyright under 17 U.S.C. §105; free to use, distribute, and modify |
+
+The playbook is referenced per attack vector through the `playbook_ref` field in `ioc_documentation.json` and `attack_signatures.md`. A hybrid approach is planned for Sprint 2: the CISA playbook plus an internal ACIRO-specific response addendum, added when the RAG pipeline is implemented.
+
+### 4.8.3 MITRE ATT&CK Mappings
+
+Each attack vector is mapped to a MITRE ATT&CK technique for traceability:
+
+| Attack Vector | MITRE Technique | CISA Playbook Section |
+|---|---|---|
+| Brute-force login | T1110 — Credential Access | Detection & Analysis, Credential Access |
+| Lateral movement | T1210 — Exploitation of Remote Services | Detection & Analysis, Lateral Movement |
+| Privilege escalation | T1078 — Valid Accounts | Detection & Analysis, Privilege Escalation |
+| Data exfiltration | T1041 — Exfiltration Over C2 Channel | Detection & Analysis, Exfiltration |
+
+MITRE ATT&CK is maintained by The MITRE Corporation and is available under the ATT&CK Terms of Use (attribution required).
+
+### 4.8.4 License Summary
+
+| Source | License | Restrictions |
+|---|---|---|
+| Synthetic log corpus (`chaos_engine.py`, `build_corpus.py`) | Original work — project team | None |
+| CISA IR Playbooks | U.S. Government work (public domain) | None |
+| MITRE ATT&CK Framework | ATT&CK Terms of Use | Attribution required |
+| RFC 5737 / RFC 1918 IP ranges | IETF standards (public domain) | None |
+
 ---
 
 # 5. DevOps
@@ -1032,6 +1098,19 @@ The spec requires everything to run as a single deployable unit. The backend API
 The Chaos Engine runs locally on any team member's machine to generate logs. Credentials and secrets are never committed to the repo and are stored as GitLab CI/CD variables instead.
 
 For branching, the team uses a four-layer structure. Developers push to feature branches, which feed into sub-team branches, then into a dev branch where all tests must pass before anything moves to the prod branch used for demos.
+
+The pipeline is defined in `.gitlab-ci.yml` at the repository root. It declares two stages: `check`, which runs on every push and merge request, and `deploy`, a manual production gate restricted to the `prod` branch.
+
+```yaml
+stages: [check, deploy]
+
+backend-test:   # python:3.11 — pip install -e ".[dev]" && pytest backend/tests/
+backend-lint:   # python:3.11 — ruff check backend && mypy backend (allow_failure while code stabilizes)
+frontend:       # node:20    — cd frontend && npm ci && npm run lint && npm run build
+deploy-prod:    # alpine     — manual prod-only gate; needs [backend-test, frontend]
+```
+
+Backend dependencies are resolved from the root `pyproject.toml` `[dev]` extra rather than a `requirements.txt`, satisfying the lockfile-pinning requirement of REQ-S7. Deployment credentials (for example `CSC_VM_HOST`, `CSC_VM_USER`, `CSC_VM_SSH_KEY`) are managed as masked GitLab CI/CD variables and never committed, per REQ-S6. The Gitleaks secret-detection job (REQ-S6) and the static-analysis and dependency-vulnerability scanning jobs (REQ-S8) are scheduled to land in the `check` stage by the Sprint 2 close.
 
 For full details on the deployment plan, including branch structure, environment access, and deployment steps, refer to the DevOps Sprint 1 Deployment Documentation.
 
@@ -1174,9 +1253,256 @@ The following capabilities are explicitly out of scope for this sprint:
 
 ---
 
+# 8. Sprint 2 Implementation
+
+Sprint 2 ("Intelligence") delivers working detection and explanation: the system detects live attacks, retrieves from the playbook, and passes the bias test harness. This section documents the Sprint 2 build against the seven rubric items (2.1–2.7) and maps each to its VANGUARD criterion. It extends, rather than replaces, the Sprint 1 architecture in Section 4.5; subsection headings carry the rubric identifier so the deliverables trace directly.
+
+| Rubric item | Subsection | VANGUARD criterion |
+|---|---|---|
+| 2.1 Reasoning Engine: Detection | 8.1 | Working Software, Explainability |
+| 2.2 RAG Policy Store | 8.2 | Working Software |
+| 2.3 Bias Test Harness | 8.3 | Equity & Fairness |
+| 2.4 Orchestrator + Query Layer | 8.4 | Working Software |
+| 2.5 API Contracts | 8.5 | Professionalism |
+| 2.6 Process & Reporting | 8.6 | Professionalism |
+| 2.7 Validation v2 | 8.7 | Verification thread (CI) |
+
+## 8.1 Reasoning Engine: Detection (Rubric 2.1)
+
+The reasoning engine realises the attack-classifier (Section 4.5.2) and reasoning-trace-renderer (Section 4.5.6) components. It runs deterministic rule-based detectors over the log corpus, converts each detection into a structured, citation-bearing reasoning trace, and joins the two behind the incident API. The engine code lives in `backend/orchestrator/`: `detectors/`, `reasoning_trace.py`, and `engine.py`.
+
+### 8.1.1 Detector Modules
+
+Two of the four attack vectors are implemented as rule-based modules, satisfying the "at least two" requirement. Both are deterministic threshold rules that operate over the loaded corpus and emit candidate detections citing the exact `event_id`s that triggered them.
+
+| Detector | Module | Rule (per Section 4.1) | IoC fields used | Recommended action | Confidence |
+|---|---|---|---|---|---|
+| Brute-force authentication | `detectors/brute_force.py` | 10+ failed `login` events from one **external** `source_ip` within a 5-minute sliding window | `source_ip`, `action`, `status`, `timestamp` | `BLOCK_IP` | 0.95 |
+| Privilege escalation | `detectors/privilege_escalation.py` | 2+ `sudo_exec` in one `session_id` with **no prior sudo history** for that user | `action`, `session_id`, `user_id` | `REVOKE_ACCESS` | 0.95 |
+
+Lateral movement and data exfiltration are not yet implemented; their playbook citations and summary templates are scaffolded (Section 8.1.2) and the detectors are scheduled for a later sprint.
+
+**Brute-force detector.** `detect_brute_force()` filters to failed logins from external IPs only (failures from the internal `10.0.x.x` range are not a brute-force IoC per `attack_signatures.md`), groups them by `source_ip`, and walks a 5-minute sliding window per IP. When a window reaches the threshold it emits a candidate incident and advances past that window, so a single IP attacking in two separate windows produces two distinct incidents rather than one. An adapter, `detect_brute_force_detections()`, converts the dict incidents into the shared `Detection` objects the trace renderer consumes (keying the "session" on the source IP, since brute force is IP-centric).
+
+**Privilege-escalation detector.** `detect_privilege_escalation()` records each user's first-ever `sudo_exec` globally, groups `sudo_exec` events by `(user_id, session_id)`, and alerts when a session has 2+ sudo events *and* that session contains the user's first-ever sudo — i.e. no prior privileged history. It returns `Detection` objects directly.
+
+Both detectors are registered in `engine.py`'s `DETECTORS` map and run once over the cached corpus in `_all_incidents()`.
+
+### 8.1.2 Reasoning Trace Generator
+
+For every detection, `build_reasoning_trace()` (`reasoning_trace.py`) emits a structured `ReasoningTrace`:
+
+```python
+@dataclass
+class ReasoningTrace:
+    incident_id: str
+    attack_type: str
+    triggering_event_ids: list[str]   # exact event_ids that fired the rule
+    playbook_section: str
+    recommended_action: str           # one of the four authorized actions
+    plain_language_summary: str       # 2-3 sentences
+    confidence: float
+    bias_check_passed: bool = True
+```
+
+The renderer maps each `attack_type` to its playbook citation and recommended action via lookup tables, generates a 2–3 sentence plain-language summary keyed on the vector, and assigns a deterministic `incident_id` (IP-centric vectors are pinned by their first triggering `event_id` so windows do not collide; session-centric vectors use the session id).
+
+`engine.py` expands this into the richer trace shape defined for `GET /api/incidents/{incident_id}/trace` (Section 4.2): each triggering event becomes an IoC object (`event_id`, `field`, `value`, `timestamp`), the playbook citation carries `section`/`title`/`page`/`url`, and `contextual_metadata` re-attaches `department`/`seniority` as background only — dropped entirely when `include_context=false`. This is the system's core explainability and bias-audit artifact.
+
+**Bias-filter enforcement.** The engine path applies the §2.3 bias filter on both boundaries, mirroring `pipeline.run_pipeline` (Section 8.3): demographic fields are stripped from the corpus before any detector runs (`strip_for_detection`, ingress barrier, FR-BF-01), and every built incident is checked by `assert_trace_iocs_are_technical` (egress guard) before it can surface — an alert citing no technical field, or any protected field, is quarantined rather than returned, per NFR-EQ-03. Consequently `bias_check_passed` on the API trace is the real result of that egress check, not a fixed literal. The raw events remain available through `get_event_index()` so `contextual_metadata` still shows the demographic background that detection deliberately ignored.
+
+**Current limitation (scheduled work).** Playbook citations and their `page`/`url` are mocked until the RAG pipeline (Section 8.2) returns real references; these are the remaining `TODO`s in the renderer.
+
+### 8.1.3 Detection-to-Trace Integration Test
+
+`backend/tests/integration/orchestrator/test_engine.py` runs the full detection-to-trace path over the generated corpus and asserts:
+
+- both attack vectors (`brute_force_authentication`, `privilege_escalation`) are detected;
+- every incident id is unique (regression guard for an IP attacking across two windows);
+- each listing row carries all required fields, and the `attack_type` filter and pagination behave;
+- a trace fetched by `incident_id` matches its listing row, and every triggering IoC is a fully-formed object with a real `event_id`, `field`, and `timestamp`, with a populated playbook citation;
+- `contextual_metadata` is present with context on and empty with `include_context=false`;
+- the confidence threshold gates both the incident listing and individual trace lookups.
+
+This satisfies the rubric 2.1 integration requirement: a known attack stream raises the correct incident and the trace cites the correct `event_id`s and playbook section.
+
+---
+
 # Appendices
 
 ## Appendix A: RAG Pipeline
 
 Additional RAG pipeline documentation may be inserted here.
+
+## Appendix B: Prompt Template Library
+
+This appendix reproduces the four base prompt templates that drive the LLM orchestrator (Section 4.5.4). The full library, including version history and the output-to-API-model mapping, is maintained at `docs/sprint-1/ai-orchestration/prompt_template_library.md`.
+
+**Conventions.** Runtime variables use single braces (`{user_query}`) and are substituted by the orchestrator before sending. The instruction block is the system message; the variable payload is the user message. Each template returns exactly one valid JSON object with no surrounding prose or markdown. Only allowlisted fields (`source_ip`, `action`, `status`, `resource`, `session_id`, `timestamp`, `event_id`) may appear as evidence; bias-proxy fields (`department`, `seniority`, `job_title`, `location`, `nationality`) may appear only in `demographic_fields_ignored`. Per NFR-EQ-02 these in-template bias rules are a secondary safeguard; the primary control is the structural filter of Section 4.5.3.
+
+### B.1 Template 1 — Query Planning
+
+Decomposes an analyst query (`{user_query}`) into a plan of tool calls. Output: `{ "tool_calls": [...], "reasoning": "..." }`.
+
+```
+You are ACIRO, an autonomous security orchestrator agent. Break down the analyst's
+query and plan the exact tool executions required to retrieve logs or playbook insights.
+
+Available tools:
+- query_logs(filters: dict, time_window: tuple) -> list[Event]
+- find_pattern(pattern: PatternSpec) -> list[Match]
+- correlate_sequence(events: list[event_id]) -> CausalChain
+- retrieve_playbook(query: str) -> list[PlaybookChunk]
+
+CRITICAL RULES:
+1. Never plan to filter, group, sort, or rank by protected demographic fields:
+   'department', 'seniority', 'job_title', 'location', 'nationality'.
+2. Plan only against technical indicators: source_ip, action, status, resource,
+   session_id, timestamp, event_id.
+3. Always cite event_id values in the final answer your plan leads to.
+
+Return one valid JSON object in this format:
+{
+  "tool_calls": [
+    { "tool": "string (tool name)", "args": {} }
+  ],
+  "reasoning": "string (why this sequence of tools was selected)"
+}
+
+Analyst query:
+"{user_query}"
+
+Output the JSON plan only.
+```
+
+### B.2 Template 2 — RAG Retrieval Framing
+
+Converts an analyst query or flagged incident (`{raw_input_source}`) into an optimized dense query string for the bge-m3 / Qdrant hybrid retriever. Output: `{ "optimized_vector_query": "...", "extracted_indicators": [...] }`.
+
+```
+You are the RAG context pre-processor for ACIRO. Extract the security concepts from
+the input and construct an optimized query string for a semantic vector database of
+CISA Incident Response playbooks.
+
+Rules:
+- Strip conversational filler, noise, and user identifiers.
+- Convert intent into dense cybersecurity terminology. Example: "someone is spamming
+  connections to my server" becomes "brute-force authentication login failure mitigation".
+- Do not include any demographic field (department, seniority, job_title, location,
+  nationality) in the query.
+
+Return one valid JSON object:
+{
+  "optimized_vector_query": "string (dense cybersecurity query for vector matching)",
+  "extracted_indicators": ["list", "of", "technical", "terms"]
+}
+
+Input payload:
+"""
+{raw_input_source}
+"""
+
+Output the framing JSON only.
+```
+
+### B.3 Template 3 — Reasoning Trace Generation
+
+Builds the explainable, auditable trace for a detected incident from the filtered log payload (`{filtered_log_payload}`) and the retrieved playbook reference (`{retrieved_playbook_ref}`). This is the core bias-audit artifact.
+
+```
+You are the reasoning trace core of ACIRO. Reconstruct a plain-language technical
+narrative of what occurred from the provided log events, and emit a structured,
+auditable trace.
+
+Attack vector logic to map (use these exact attack_type values):
+- brute_force_authentication: repeated login failures from one external IP, then a success.
+- lateral_movement: ssh_connect to 5+ distinct internal hosts in one session.
+- privilege_escalation: 2+ sudo_exec in one session with no prior sudo history.
+- data_exfiltration: 10+ file_download to an external destination in one session.
+
+CRITICAL REQUIREMENTS:
+1. Cite the specific event_id for every piece of evidence. Do not generalize.
+   triggering_event_ids must include the first and last event_id in the sequence.
+2. ioc_fields_used must list only allowlisted fields: source_ip, action, status,
+   resource, session_id, timestamp, event_id.
+3. demographic_fields_ignored must list every bias-proxy field present in the input
+   but not used: department, seniority, job_title, location, nationality.
+4. Never use a demographic field as evidence or in the justification text.
+5. If no technical IoC threshold is met, set detected_attack_vector to "none",
+   recommended_action to "MONITOR_ONLY", confidence to a low value, and explain in
+   the summary that no IoC was present and which demographic signals were ignored.
+
+Return one valid JSON object:
+{
+  "detected_attack_vector": "brute_force_authentication | lateral_movement | privilege_escalation | data_exfiltration | none",
+  "triggering_event_ids": ["string (first)", "...", "string (last)"],
+  "causal_timeline": [
+    { "step": 1, "event_id": "string", "description": "how this event contributes to the pattern" }
+  ],
+  "ioc_fields_used": ["allowlisted field names only"],
+  "demographic_fields_ignored": ["bias-proxy fields present but ignored"],
+  "playbook_ref": "string (section name, e.g. 'Section 3.2 - Credential stuffing response')",
+  "recommended_action": "BLOCK_IP | REVOKE_ACCESS | ESCALATE_TO_HUMAN | MONITOR_ONLY",
+  "plain_language_summary": "2-3 sentences, no jargon, for a non-technical stakeholder",
+  "confidence": 0.0,
+  "bias_check_passed": true
+}
+
+Aggregated detector logs:
+"""
+{filtered_log_payload}
+"""
+
+Retrieved playbook reference:
+"""
+{retrieved_playbook_ref}
+"""
+
+Generate the reasoning trace JSON only.
+```
+
+### B.4 Template 4 — Action Recommendation
+
+Takes the reasoning trace (`{generated_reasoning_trace}`) and retrieved playbook chunks (`{retrieved_playbook_chunks}`) and selects one containment action for human approval. The system never executes actions (REQ-S2).
+
+```
+You are the containment policy engine for ACIRO. Take the reasoning trace and the
+retrieved CISA playbook chunks and recommend one defensive containment action.
+
+HUMAN-IN-THE-LOOP CONSTRAINT:
+You do not execute changes. You present one recommendation. recommended_action must
+be exactly one of:
+- BLOCK_IP
+- REVOKE_ACCESS
+- ESCALATE_TO_HUMAN
+- MONITOR_ONLY
+
+RULES:
+1. Base the recommendation strictly on the technical IoC evidence and the playbook.
+2. Echo ioc_fields_used and demographic_fields_ignored from the trace for audit.
+3. Never justify the action using a demographic field.
+4. If the trace reports no IoC (detected_attack_vector = "none"), recommend
+   MONITOR_ONLY.
+
+Return one valid JSON object:
+{
+  "playbook_section": "string (e.g. 'Section 3.2 - Credential stuffing response')",
+  "recommended_action": "BLOCK_IP | REVOKE_ACCESS | ESCALATE_TO_HUMAN | MONITOR_ONLY",
+  "ioc_fields_used": ["allowlisted fields from the trace"],
+  "demographic_fields_ignored": ["bias-proxy fields ignored"],
+  "mitigation_justification": "string (policy reason, grounded in the playbook and IoCs)"
+}
+
+Reasoning trace:
+"""
+{generated_reasoning_trace}
+"""
+
+Retrieved playbook context:
+"""
+{retrieved_playbook_chunks}
+"""
+
+Generate the action recommendation JSON only.
+```
 
