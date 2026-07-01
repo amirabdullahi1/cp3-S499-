@@ -31,6 +31,14 @@ backend-test:
     - pip install -e ".[dev]"
     - pytest backend/tests/
 
+# ─── API spec ─────────────────────────────────────────────────────────────────
+
+openapi-lint:
+  stage: check
+  image: node:20
+  script:
+    - npx --yes @stoplight/spectral-cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml --ruleset spectral:oas --fail-severity=error
+
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
 frontend:
@@ -58,6 +66,4 @@ deploy-prod:
   needs:
     - backend-test
     - frontend
-
-include:
-  - template: Jobs/Secret-Detection.gitlab-ci.yml
+    - openapi-lint

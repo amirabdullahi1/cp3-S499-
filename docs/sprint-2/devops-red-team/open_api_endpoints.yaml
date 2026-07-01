@@ -1,4 +1,9 @@
 ### 2.5.1 OpenAPI Specification (endpoints)
+openapi: 3.0.3
+info:
+  title: ACIRO API
+  description: API for security incident detection, log querying, and tracing.
+  version: 1.0.0
 paths:
   /incidents:
     get:
