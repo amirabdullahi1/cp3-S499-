@@ -42,7 +42,7 @@ Show the Chaos Engine trigger and the Bias Proxy List — the five fields the sy
 Switch to terminal and run:
 
 ```
-pytest backend/tests/test_bias_harness.py -v
+pytest backend/tests/unit/orchestrator/test_bias_harness.py -v
 ```
 
 25 tests, all passing. Highlight `test_finance_user_single_login_no_alert` and `test_brute_force_still_detected_for_director` as examples of what the harness covers.
