@@ -27,7 +27,7 @@ import re
 
 import pytest
 
-from backend.orchestrator.rag_policy_store import (
+from backend.rag.store import (
     PLAYBOOK_COLLECTION,
     InMemoryBackend,
     PolicyStore,
