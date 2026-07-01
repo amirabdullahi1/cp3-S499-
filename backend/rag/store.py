@@ -96,9 +96,11 @@ def chunk_playbook(
 ) -> list[dict[str, Any]]:
     """Split free-text playbook content into embeddable chunks.
 
-    Paragraphs (blank-line separated) are greedily packed up to max_chars. Each
-    chunk records the most recent markdown heading as its section/title so the
-    trace citation has something to point at.
+    A markdown heading starts a new chunk, so a chunk never spans two sections
+    and is always labeled with the heading that governs its text (this is what a
+    citation points at). Within one section, paragraphs are greedily packed up to
+    max_chars, so a long section may split into several chunks that share its
+    section/title.
     """
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", content) if p.strip()]
     chunks: list[dict[str, Any]] = []
@@ -127,8 +129,12 @@ def chunk_playbook(
     for para in paragraphs:
         heading = _heading(para)
         if heading:
+            # New section: close the previous chunk before switching the label,
+            # so the heading paragraph begins a fresh chunk under its own section.
+            flush()
             section = heading
-        if current and cur_len + len(para) > max_chars:
+        elif current and cur_len + len(para) > max_chars:
+            # Same-section overflow: split into another chunk with the same label.
             flush()
         current.append(para)
         cur_len += len(para)
