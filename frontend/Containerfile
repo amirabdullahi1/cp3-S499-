@@ -1,0 +1,29 @@
+# ACIRO Frontend — rootless Podman on Jetson
+# Build:  podman build -t aciro-frontend -f Containerfile .
+# Run:    podman run -d --name aciro-frontend -p 3000:3000 aciro-frontend
+
+FROM node:22-slim AS builder
+
+WORKDIR /app
+
+# Install dependencies first (cache-friendly)
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Copy source and build
+COPY . .
+RUN npm run build
+
+# --- Production stage ---
+FROM node:22-slim
+
+WORKDIR /app
+
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+EXPOSE 3000
+
+ENV HOSTNAME="0.0.0.0"
+CMD ["node", "server.js"]
