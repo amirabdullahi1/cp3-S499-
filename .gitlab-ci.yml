@@ -11,16 +11,9 @@
 #   * Lucas's `frontend/package.json` only defines `dev`, `build`, `start`, `lint` — there's no
 #     `typecheck` or `test` script yet. Add jobs when the scripts exist.
 
-stages: [check, deploy]
+stages: [check, test, deploy]
 
 # ─── Backend ──────────────────────────────────────────────────────────────────
-
-backend-test:
-  stage: check
-  image: python:3.11
-  script:
-    - pip install -e ".[dev]"
-    - pytest backend/tests/
 
 backend-lint:
   stage: check
@@ -30,6 +23,13 @@ backend-lint:
     - pip install -e ".[dev]"
     - ruff check backend
     - mypy backend
+
+backend-test:
+  stage: test
+  image: python:3.11
+  script:
+    - pip install -e ".[dev]"
+    - pytest backend/tests/
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
@@ -59,3 +59,5 @@ deploy-prod:
     - backend-test
     - frontend
 
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
