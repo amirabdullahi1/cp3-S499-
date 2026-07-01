@@ -39,6 +39,14 @@ backend-test:
         coverage_format: cobertura
         path: coverage.xml
 
+# ─── API spec ─────────────────────────────────────────────────────────────────
+
+openapi-lint:
+  stage: check
+  image: node:20
+  script:
+    - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
+
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
 frontend:
@@ -66,6 +74,7 @@ deploy-prod:
   needs:
     - backend-test
     - frontend
+    - openapi-lint
 
 include:
   - template: Jobs/Secret-Detection.gitlab-ci.yml
