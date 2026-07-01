@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.main import app
 
-with patch("backend.api.main.initialize_log_store"):
+with patch("backend.api.main.generate_corpus", return_value=([], [], [])):
     client = TestClient(app)
 
 @patch("backend.api.routes.config.duckdb.connect")
