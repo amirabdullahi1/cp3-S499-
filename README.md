@@ -108,6 +108,7 @@ If your team's folder doesn't exist by end of day, ping DevOps & Red Team and no
 |---|---|---|
 | Initial Org Chart + Rotation Map | All sub-teams | [/docs/sprint-1/InitialOrgChart.pdf](/docs/sprint-1/InitialOrgChart.pdf) + [/docs/sprint-1/ThreeSprintRotationPlan.pdf](/docs/sprint-1/ThreeSprintRotationPlan.pdf)|
 | SRS Documentation | All sub-teams | [/docs/sprint-1/SENG499_ACIRO_SRS.pdf.pdf](/docs/sprint-1/SENG499_ACIRO_SRS.pdf.pdf) |
+| Test Strategy Document | All sub-teams | [/docs/sprint-1/ACIRO_Test_Strategy_v2.md.pdf](/docs/sprint-1/ACIRO_Test_Strategy_v2.md.pdf) |
 | Chaos Engine v1 | Data & Simulation | [/backend/chaos_engine/](/backend/chaos_engine/) |
 | Figma Wireframes | Frontend & Security UX | [Figma Wireframes](https://www.figma.com/design/S2nRnSXrqevMbFdbKYielW/ACIRO?node-id=0-1&p=f&t=YCuLZ4LvWljDeN2a-0) (sign in to Figma to view all) |
 | Architecture Diagram | AI Orchestration | [/docs/sprint-1/ai-orchestration/Architecture_Diagram.pdf](/docs/sprint-1/ai-orchestration/Architecture_Diagram.pdf) |
