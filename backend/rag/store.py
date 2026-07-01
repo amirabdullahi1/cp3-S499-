@@ -183,7 +183,12 @@ class InMemoryBackend:
     ) -> list[dict[str, Any]]:
         store = self._data.get(collection, {})
         hits = [
-            {"id": _id, "score": _cosine(vector, vec), "payload": payload, **({"vector:" vec} if with_vectors else {}),}
+            {
+                "id": _id,
+                "score": _cosine(vector, vec),
+                "payload": payload,
+                **({"vector": vec} if with_vectors else {}),
+            }
             for _id, (vec, payload) in store.items()
         ]
         hits.sort(key=lambda h: h["score"], reverse=True)
@@ -226,13 +231,22 @@ class QdrantBackend:
         self._client.upsert(collection, points)
 
     def search(
-        self, collection: str, vector: list[float], top_k: int, with_vectors: bool = False,
+        self,
+        collection: str,
+        vector: list[float],
+        top_k: int,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]:
         results = self._client.search(
             collection, query_vector=vector, limit=top_k, with_payload=True
         )
         return [
-            {"id": str(h.id), "score": h.score, "payload": h.payload or {}, **({"vector": h.vector} if with_vectors else {}),}
+            {
+                "id": str(h.id),
+                "score": h.score,
+                "payload": h.payload or {},
+                **({"vector": h.vector} if with_vectors else {}),
+            }
             for h in results
         ]
 
@@ -281,33 +295,33 @@ class PolicyStore:
         return len(records)
 
     def retrieve_mmr(
-            self,
-            text: str,
-            top_k: int = 5,
-            collection: str = LOG_COLLECTION,
-            lambda_mult: float = 0.5,
-            fetch_k: int = 20,
-        ) -> list[dict[str, Any]]:
-            """MMR retrieval: diversifies results against the over-fetched candidate
-            pool instead of just returning the top_k nearest neighbors.
+        self,
+        text: str,
+        top_k: int = 5,
+        collection: str = LOG_COLLECTION,
+        lambda_mult: float = 0.5,
+        fetch_k: int = 20,
+    ) -> list[dict[str, Any]]:
+        """MMR retrieval: diversifies results against the over-fetched candidate
+        pool instead of just returning the top_k nearest neighbors.
 
-            fetch_k controls the candidate pool size pulled from the backend before
-            MMR reranks it down to top_k — must be >= top_k, and larger gives MMR
-            more room to trade off relevance for diversity at the cost of an extra
-            embed/search pass.
-            lambda_mult: 1.0 = pure relevance (same ordering as plain top-K),
-            0.0 = pure diversity. 0.5 is a balanced default.
-            """
-            if collection not in (LOG_COLLECTION, PLAYBOOK_COLLECTION):
-                raise ValueError(f"unknown collection: {collection!r}")
-            if fetch_k < top_k:
-                raise ValueError("fetch_k must be >= top_k")
+        fetch_k controls the candidate pool size pulled from the backend before
+        MMR reranks it down to top_k — must be >= top_k, and larger gives MMR
+        more room to trade off relevance for diversity at the cost of an extra
+        embed/search pass.
+        lambda_mult: 1.0 = pure relevance (same ordering as plain top-K),
+        0.0 = pure diversity. 0.5 is a balanced default.
+        """
+        if collection not in (LOG_COLLECTION, PLAYBOOK_COLLECTION):
+            raise ValueError(f"unknown collection: {collection!r}")
+        if fetch_k < top_k:
+            raise ValueError("fetch_k must be >= top_k")
 
-            query_vector = self.embedder.embed([text])[0]
-            candidates = self.backend.search(
-                collection, query_vector, fetch_k, with_vectors=True
-            )
-            return _mmr_select(query_vector, candidates, top_k, lambda_mult)
+        query_vector = self.embedder.embed([text])[0]
+        candidates = self.backend.search(
+            collection, query_vector, fetch_k, with_vectors=True
+        )
+        return _mmr_select(query_vector, candidates, top_k, lambda_mult)
 
     # -- retrieve --------------------------------------------------------
     def _search(
@@ -323,9 +337,9 @@ class PolicyStore:
         lambda_mult: float,
     ) -> list[dict[str, Any]]:
         """Greedily select top_k candidates maximizing:
-            lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
-            candidates: hits from backend.search() each with a vector, (with_vectors) must be set to
-            True, lambda mult close to 1 favors the relevence close to 0 favors diversity
+        lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
+        candidates: hits from backend.search() each with a vector, (with_vectors) must be set to
+        True, lambda mult close to 1 favors the relevence close to 0 favors diversity
         """
         pool = list(candidates)
         selected: list[dict[str, Any]] = []
