@@ -1,8 +1,371 @@
-export default function ThreatMap() {
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ApiError,
+  listIncidents,
+  type AttackType,
+  type IncidentListItem,
+  type Severity,
+} from "@/lib/api";
+import {
+  AttackTypeBadge,
+  PageHeader,
+  Panel,
+  Select,
+  SeverityBadge,
+  StateBlock,
+} from "@/components/ui";
+import {
+  attackLabel,
+  formatTimestamp,
+  severityColor,
+  SEVERITY_ORDER,
+} from "@/lib/format";
+
+const ATTACK_OPTIONS: AttackType[] = [
+  "brute_force_authentication",
+  "data_exfiltration",
+  "lateral_movement",
+  "privilege_escalation",
+];
+const SEVERITY_OPTIONS: Severity[] = ["low", "medium", "high", "critical"];
+
+export default function ThreatMapPage() {
+  // Full set (for severity tallies + timeline) and the filtered table view.
+  const [all, setAll] = useState<IncidentListItem[] | null>(null);
+  const [rows, setRows] = useState<IncidentListItem[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const [attackType, setAttackType] = useState<AttackType | "">("");
+  const [severity, setSeverity] = useState<Severity | "">("");
+
+  // Severity tallies + timeline come from the unfiltered corpus, fetched once.
+  useEffect(() => {
+    let alive = true;
+    listIncidents({ limit: 500 })
+      .then((res) => alive && setAll(res.incidents))
+      .catch(
+        (e: unknown) =>
+          alive &&
+          setError(e instanceof ApiError ? e.message : "Failed to load incidents."),
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Table view honours the active filters (server-side).
+  useEffect(() => {
+    let alive = true;
+    // Reset to the loading state while the filtered view refetches.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRows(null);
+    listIncidents({
+      limit: 200,
+      attack_type: attackType || undefined,
+      severity: severity || undefined,
+    })
+      .then((res) => {
+        if (!alive) return;
+        setRows(res.incidents);
+        setTotal(res.total_count);
+      })
+      .catch(
+        (e: unknown) =>
+          alive &&
+          setError(e instanceof ApiError ? e.message : "Failed to load incidents."),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [attackType, severity]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const i of all ?? []) {
+      const k = i.severity.toLowerCase();
+      if (k in c) c[k] += 1;
+    }
+    return c;
+  }, [all]);
+
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold">Threat Map</h1>
-      <p>Interactive threat map will go here.</p>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        label="Operations / Live"
+        title="Threat Map"
+        right={
+          <p className="mono text-sm text-muted">
+            {all ? `${all.length} incidents detected in corpus` : "loading…"}
+          </p>
+        }
+      />
+
+      {error && (
+        <Panel className="rise" style={{ ["--d" as string]: "40ms" }}>
+          <StateBlock state="error" title="Cannot reach the backend" message={error} />
+        </Panel>
+      )}
+
+      {/* Severity tally cards */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {SEVERITY_ORDER.map((sev, idx) => {
+          const color = severityColor(sev);
+          return (
+            <div
+              key={sev}
+              className="rise panel relative overflow-hidden px-4 py-3.5"
+              style={{ ["--d" as string]: `${80 + idx * 60}ms` }}
+            >
+              <span
+                aria-hidden
+                className="absolute inset-y-0 left-0 w-0.5"
+                style={{ background: color, boxShadow: `0 0 12px 0 ${color}` }}
+              />
+              <p
+                className="font-mono text-[0.625rem] font-semibold uppercase tracking-[0.16em]"
+                style={{ color }}
+              >
+                {sev}
+              </p>
+              <p className="mono mt-1 text-3xl font-extrabold tabular-nums text-text">
+                {all ? counts[sev] : "—"}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Timeline */}
+      <Panel label="Incident Timeline" className="rise" style={{ ["--d" as string]: "320ms" }}>
+        <Timeline incidents={all} />
+      </Panel>
+
+      {/* Incident index */}
+      <Panel
+        label="Incident Index"
+        className="rise"
+        style={{ ["--d" as string]: "380ms" }}
+        right={
+          <span className="mono text-xs text-faint">
+            {rows ? `${total} match${total === 1 ? "" : "es"}` : ""}
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="panel-label">Type</span>
+            <Select
+              aria-label="Filter by attack type"
+              value={attackType}
+              onChange={(e) => setAttackType(e.target.value as AttackType | "")}
+              className="w-48"
+            >
+              <option value="">All</option>
+              {ATTACK_OPTIONS.map((a) => (
+                <option key={a} value={a}>
+                  {attackLabel(a)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="panel-label">Severity</span>
+            <Select
+              aria-label="Filter by severity"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value as Severity | "")}
+              className="w-36"
+            >
+              <option value="">All</option>
+              {SEVERITY_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s[0].toUpperCase() + s.slice(1)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+
+        {rows === null ? (
+          <StateBlock state="loading" />
+        ) : rows.length === 0 ? (
+          <StateBlock
+            state="empty"
+            title="No matching incidents"
+            message="Adjust the filters, or generate a fresh corpus from the Admin panel."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line text-left">
+                  {["Incident ID", "Type", "Severity", "Detected", "Source IP", "Target"].map(
+                    (h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-2.5 col-head"
+                      >
+                        {h}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((inc) => (
+                  <tr
+                    key={inc.incident_id}
+                    className="group border-b border-line/60 transition-colors hover:bg-surface-2"
+                  >
+                    <td className="px-4 py-2.5">
+                      <Link
+                        href={`/reasoning/${encodeURIComponent(inc.incident_id)}`}
+                        className="mono font-medium text-accent hover:underline"
+                      >
+                        {inc.incident_id}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <AttackTypeBadge attackType={inc.attack_type} />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <SeverityBadge severity={inc.severity} />
+                    </td>
+                    <td className="mono px-4 py-2.5 text-xs text-muted">
+                      {formatTimestamp(inc.detected_at)}
+                    </td>
+                    <td className="mono px-4 py-2.5 text-xs text-muted">{inc.source_ip}</td>
+                    <td className="mono px-4 py-2.5 text-xs text-muted">{inc.target_user}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/* --- Timeline ------------------------------------------------------------- */
+
+function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
+  const points = useMemo(() => {
+    if (!incidents || incidents.length === 0) return [];
+    const times = incidents
+      .map((i) => new Date(i.detected_at).getTime())
+      .filter((t) => !Number.isNaN(t));
+    if (times.length === 0) return [];
+    const min = Math.min(...times);
+    const max = Math.max(...times);
+    const span = max - min || 1;
+    return incidents
+      .map((i) => {
+        const t = new Date(i.detected_at).getTime();
+        if (Number.isNaN(t)) return null;
+        return {
+          id: i.incident_id,
+          x: ((t - min) / span) * 100,
+          color: severityColor(i.severity),
+          severity: i.severity,
+          detected_at: i.detected_at,
+        };
+      })
+      .filter(Boolean) as {
+      id: string;
+      x: number;
+      color: string;
+      severity: string;
+      detected_at: string;
+    }[];
+  }, [incidents]);
+
+  if (!incidents) return <StateBlock state="loading" />;
+  if (points.length === 0)
+    return (
+      <div className="px-4 py-8 text-center text-sm text-muted">
+        No timestamped incidents to plot.
+      </div>
+    );
+
+  return (
+    <div className="px-4 pb-6 pt-24">
+      <div className="relative h-12">
+        <div className="absolute inset-x-0 top-1/2 h-px bg-line-bright" />
+        {points.map((p, i) => {
+          // Keep the tooltip inside the card near the edges.
+          const align = p.x < 14 ? "left" : p.x > 86 ? "right" : "center";
+          const tipPos =
+            align === "left"
+              ? "left-0"
+              : align === "right"
+                ? "right-0"
+                : "left-1/2 -translate-x-1/2";
+          return (
+            <Link
+              key={`${p.id}-${i}`}
+              href={`/reasoning/${encodeURIComponent(p.id)}`}
+              aria-label={`${p.id}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
+              className="group absolute top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 hover:z-20"
+              style={{ left: `${p.x}%` }}
+            >
+              {/* Marker */}
+              <span
+                className="block w-0.75 rounded-full transition-transform duration-150 group-hover:scale-y-125"
+                style={{
+                  height: 32,
+                  background: p.color,
+                  boxShadow: `0 0 10px -1px ${p.color}`,
+                }}
+              />
+              {/* Styled, clickable tooltip — revealed on hover/focus */}
+              <span
+                role="tooltip"
+                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos}`}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ background: p.color, boxShadow: `0 0 7px 0 ${p.color}` }}
+                  />
+                  <span className="mono text-xs font-semibold text-accent">{p.id}</span>
+                  <span
+                    className="mono text-[0.625rem] font-semibold uppercase tracking-[0.08em]"
+                    style={{ color: p.color }}
+                  >
+                    {p.severity}
+                  </span>
+                </span>
+                <span className="mono mt-1 block text-[0.6875rem] text-muted">
+                  {formatTimestamp(p.detected_at)}
+                </span>
+                <span className="mt-1.5 block text-[0.6875rem] font-semibold text-accent">
+                  View reasoning trace ›
+                </span>
+                {/* Caret */}
+                <span
+                  aria-hidden
+                  className={`absolute top-full h-2 w-2 -translate-y-1 rotate-45 border-b border-r border-line-bright bg-surface ${
+                    align === "left"
+                      ? "left-3"
+                      : align === "right"
+                        ? "right-3"
+                        : "left-1/2 -translate-x-1/2"
+                  }`}
+                />
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex justify-between font-mono text-[0.625rem] uppercase tracking-[0.14em] text-faint">
+        <span>earliest</span>
+        <span>latest</span>
+      </div>
     </div>
   );
 }

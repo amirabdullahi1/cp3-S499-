@@ -1,11 +1,32 @@
-from fastapi import APIRouter, HTTPException
-from backend.api.models.requests import ChaosConfigurationRequest, UpdateDetectorConfidenceThresholdRequest, AddUpdateSecurityPlaybookRequest
-from backend.api.models.responses import ChaosConfigurationResponse, UpdateDetectorConfidenceThresholdResponse, AddUpdateSecurityPlaybookResponse
-from backend.orchestrator.engine import set_confidence_threshold
+"""
+Admin Panel routes — system configuration and content management.
+
+Combines the working chaos-engine / detector controls with the
+frontend-security-ux additions: PDF playbook upload (+ text extraction for the
+chat query), JSONL log loading, and an in-memory system config that holds the
+optional LLM endpoint.
+"""
+
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal, Optional
+
 import duckdb
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from backend.api.models.requests import (
+    ChaosConfigurationRequest,
+    UpdateDetectorConfidenceThresholdRequest,
+)
+from backend.api.models.responses import (
+    AddUpdateSecurityPlaybookResponse,
+    ChaosConfigurationResponse,
+    UpdateDetectorConfidenceThresholdResponse,
+)
+from backend.orchestrator.engine import set_confidence_threshold
 
 router = APIRouter()
 
@@ -13,60 +34,80 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 CHAOS_ENGINE_SCRIPT = BASE_DIR / "backend" / "chaos_engine" / "chaos_engine.py"
 LOGS_JSONL = BASE_DIR / "backend" / "chaos_engine" / "logs.jsonl"
 DB_FILE = BASE_DIR / "backend" / "log_store" / "aciro.db"
+PLAYBOOKS_DIR = BASE_DIR / "backend" / "playbooks"
+PLAYBOOKS_EXTRACTED_DIR = BASE_DIR / "backend" / "playbooks_extracted"
+PLAYBOOKS_DIR.mkdir(parents=True, exist_ok=True)
+PLAYBOOKS_EXTRACTED_DIR.mkdir(parents=True, exist_ok=True)
+
+# In-memory system config (Sprint 2). The LLM endpoint is read by the chat route
+# to optionally generate a narrative summary.
+_system_config: dict[str, object] = {
+    "llmEndpoint": "https://api.example.com/v1",
+    "refreshInterval": 30,
+    "enableNotifications": True,
+}
+
+
+def get_llm_endpoint() -> str:
+    return str(_system_config.get("llmEndpoint", ""))
+
+
+class SystemConfig(BaseModel):
+    llmEndpoint: str
+    refreshInterval: int
+    enableNotifications: bool
+
+
+class LogUploadResponse(BaseModel):
+    message: str
+    status: Literal["success", "error"]
+
 
 @router.post("/chaos-engine", response_model=ChaosConfigurationResponse)
-async def configure_chaos_engine(config: ChaosConfigurationRequest) -> ChaosConfigurationResponse:
-    """
-    Configure the Chaos Engine with logging parameters from the Admin Panel.
-    
-    The Admin Panel allows administrators to configure system settings and manage content.
-    This endpoint modifies how the Chaos Engine generates test log events.
-    """
+async def configure_chaos_engine(
+    config: ChaosConfigurationRequest,
+) -> ChaosConfigurationResponse:
+    """Regenerate the synthetic corpus and re-ingest it into the log store."""
     try:
-        # Validate and parse inputs
-        seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
-        
-        # 1. Run chaos engine
-        subprocess.run([
-            sys.executable, 
-            str(CHAOS_ENGINE_SCRIPT), 
-            "--seed", str(seed_val), 
-            "--count", str(count_val)
-        ], check=True, capture_output=True, text=True)
-        
-        # 2. Re-ingest into DuckDB
+        seed_ok = bool(config.seed) and config.seed.lstrip("-").isdigit()
+        seed_val = int(config.seed) if seed_ok else 42
+        count_val = (
+            int(config.event_set_size)
+            if config.event_set_size and config.event_set_size.isdigit()
+            else 2000
+        )
+        subprocess.run(
+            [sys.executable, str(CHAOS_ENGINE_SCRIPT), "--seed", str(seed_val),
+             "--count", str(count_val)],
+            check=True, capture_output=True, text=True,
+        )
         conn = duckdb.connect(str(DB_FILE))
         try:
-            conn.execute(f"CREATE OR REPLACE TABLE raw_logs AS SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');")
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+            )
         finally:
             conn.close()
-            
         return ChaosConfigurationResponse(
             status="success",
-            message=f"Chaos engine configured (seed={seed_val}, count={count_val}) and data re-ingested."
+            message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
+                    "and data re-ingested.",
         )
     except subprocess.CalledProcessError as e:
-        raise HTTPException(status_code=422, detail=f"Failed to run chaos engine: {e.stderr}")
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"An error occurred: {str(e)}")
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine: {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
 
 
-@router.post("/detectors")
-async def configure_detectors(config: UpdateDetectorConfidenceThresholdRequest) -> UpdateDetectorConfidenceThresholdResponse:
-    """
-    Update detector confidence threshold from the Admin Panel.
-    
-    Allows administrators to adjust the sensitivity of threat detectors by modifying
-    the confidence threshold required for reporting an event as an attack. Changes
-    the prominence of certain types of errors (e.g., false positives vs false negatives).
-    
-    Args:
-        config: UpdateDetectorConfidenceThresholdRequest with confidence_threshold (0.0-1.0 range)
-    
-    Returns:
-        Toast notification with status and message for the admin
-    """
+@router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
+async def configure_detectors(
+    config: UpdateDetectorConfidenceThresholdRequest,
+) -> UpdateDetectorConfidenceThresholdResponse:
+    """Update the global detector confidence threshold."""
     set_confidence_threshold(config.confidence_threshold)
     return UpdateDetectorConfidenceThresholdResponse(
         status="success",
@@ -74,25 +115,74 @@ async def configure_detectors(config: UpdateDetectorConfidenceThresholdRequest) 
     )
 
 
-@router.post("/playbooks")
-async def configure_playbooks(config: AddUpdateSecurityPlaybookRequest) -> AddUpdateSecurityPlaybookResponse:
-    """
-    Add or update a security playbook in the dataset from the Admin Panel.
-    
-    Allows administrators to keep playbooks current with recently published security
-    recommendations. This endpoint adds a new playbook or updates an existing one
-    with a matching name.
-    
-    Args:
-        config: AddUpdateSecurityPlaybookRequest with playbook name and content
-    
-    Returns:
-        Toast notification with status and message for the admin
-    
-    Not implemented in Sprint 1 — returns success stub.
-    """
-    return AddUpdateSecurityPlaybookResponse(
-        status="success",
-        message=f"Playbook '{config.name}' configured successfully",
-    )
+@router.post("/playbooks", response_model=AddUpdateSecurityPlaybookResponse)
+async def upload_playbook(
+    file: UploadFile = File(...),
+    name: Optional[str] = Form(None),
+) -> AddUpdateSecurityPlaybookResponse:
+    """Upload a PDF playbook, store it, and extract its text for chat citations."""
+    try:
+        stem = (name or "").strip() or Path(file.filename or "playbook").stem
+        safe_name = Path(f"{stem}.pdf").name
+        destination = PLAYBOOKS_DIR / safe_name
+        with open(destination, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
 
+        extracted = ""
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(destination))
+            extracted = "\n".join((page.extract_text() or "") for page in reader.pages)
+        except Exception as e:  # noqa: BLE001 - extraction is best-effort
+            print(f"[playbooks] text extraction skipped: {e}")
+
+        if extracted.strip():
+            (PLAYBOOKS_EXTRACTED_DIR / f"{stem}.txt").write_text(
+                extracted, encoding="utf-8"
+            )
+
+        return AddUpdateSecurityPlaybookResponse(
+            status="success",
+            message=f"Playbook '{stem}' saved as {safe_name}.",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
+
+
+@router.post("/logs/load", response_model=LogUploadResponse)
+async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
+    """Upload a JSONL log corpus and re-ingest it into the log store."""
+    if not (file.filename or "").endswith(".jsonl"):
+        return LogUploadResponse(
+            message="Invalid file type. Please upload a .jsonl file.", status="error"
+        )
+    try:
+        content = await file.read()
+        LOGS_JSONL.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOGS_JSONL, "wb") as f:
+            f.write(content)
+        conn = duckdb.connect(str(DB_FILE))
+        try:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+            )
+        finally:
+            conn.close()
+        return LogUploadResponse(
+            message=f"Loaded {file.filename} ({len(content)} bytes).", status="success"
+        )
+    except Exception as e:  # noqa: BLE001
+        return LogUploadResponse(message=f"Failed to load logs: {e}", status="error")
+
+
+@router.get("/system-config", response_model=SystemConfig)
+async def get_system_config() -> SystemConfig:
+    return SystemConfig(**_system_config)  # type: ignore[arg-type]
+
+
+@router.put("/system-config", response_model=SystemConfig)
+async def update_system_config(config: SystemConfig) -> SystemConfig:
+    _system_config.update(config.model_dump())
+    return SystemConfig(**_system_config)  # type: ignore[arg-type]

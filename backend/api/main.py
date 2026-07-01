@@ -1,16 +1,34 @@
+import logging
+import os
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from backend.api.routes.chat import router as chat_router
-from backend.api.routes.data import router as data_router
-from backend.api.routes.config import router as config_router
-from backend.log_store.init_db import initialize_log_store
+from fastapi.middleware.cors import CORSMiddleware
+
 from backend.api.models import HealthStateResponse
+from backend.api.routes.chat import router as chat_router
+from backend.api.routes.config import router as config_router
+from backend.api.routes.data import router as data_router
+from backend.log_store.init_db import initialize_log_store
+
+logger = logging.getLogger("aciro.api")
+
+# Comma-separated list of allowed browser origins for CORS. Defaults to the
+# Next.js dev server; override with CORS_ORIGINS in deployment.
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if o.strip()
+]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize the log store on startup
-    # This ensures the DB is ready before the API starts accepting requests
+    # Initialize the log store (DuckDB) so the incident and query endpoints have
+    # data. POST /query keyword-searches DuckDB directly (no embedding model),
+    # so the server binds in seconds.
     initialize_log_store(force_regen=False)
     yield
 
@@ -20,6 +38,14 @@ app = FastAPI(
     version="0.1.0",
     description="Autonomous Cybersecurity Incident Response Orchestrator",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Routers are organized by frontend panel (chat / data / config) but mounted on
