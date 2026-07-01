@@ -1,7 +1,16 @@
 ### 2.5.1 OpenAPI Specification (endpoints)
+openapi: 3.0.3
+info:
+  title: ACIRO API
+  description: API for security incident detection, log querying, and tracing.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+    description: Development
 paths:
   /incidents:
     get:
+      operationId: listIncidents
       summary: Detected security incident listing
       parameters:
         - name: limit
@@ -49,6 +58,7 @@ paths:
 
   /query:
     post:
+      operationId: queryLogs
       summary: Natural language query over log corpus
       requestBody:
         required: true
@@ -79,6 +89,7 @@ paths:
 
   /incidents/{incident_id}/trace:
     get:
+      operationId: getIncidentTrace
       summary: Incident reasoning trace and playbook citation
       parameters:
         - name: incident_id
@@ -107,6 +118,7 @@ paths:
 
   /logs/load:
     post:
+      operationId: loadLogs
       summary: Load logs into log corpus
       requestBody:
         required: true
@@ -137,6 +149,7 @@ paths:
 
   /bias-proxy-list:
     get:
+      operationId: listBiasProxies
       summary: "Bias proxy listing"
       responses:
         '200':
@@ -155,6 +168,7 @@ paths:
 
   /health:
     get:
+      operationId: getHealth
       summary: Health state sanity check (low priority)
       responses:
         '200':
@@ -163,6 +177,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthStateResponse'
+        '400':
+          description: Health state request malformed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatingError'
         '503':
           description: Health stating erred
           content:
@@ -173,6 +193,7 @@ paths:
 
   /chaos-engine:
     post:
+      operationId: configureChaosEngine
       summary: Configure chaos engine
       requestBody:
         required: true
@@ -209,6 +230,7 @@ paths:
 
   /detectors:
     patch:
+      operationId: updateDetectorConfidenceThreshold
       summary: Update detector confidence threshold
       requestBody:
         required: true
@@ -245,6 +267,7 @@ paths:
 
   /playbooks:
     post:
+      operationId: addPlaybook
       summary: Add a security playbook
       requestBody:
         required: true
@@ -269,6 +292,7 @@ paths:
 
   /playbooks/{id}:
     put:
+      operationId: updatePlaybook
       summary: Update a security playbook
       parameters:
         - name: id
