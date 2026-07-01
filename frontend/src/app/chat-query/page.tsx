@@ -1,0 +1,279 @@
+"use client";
+
+import { Fragment, useEffect, useRef, useState } from "react";
+import { ApiError, queryLogs, type QueryResponse } from "@/lib/api";
+import { PageHeader, Spinner } from "@/components/ui";
+import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
+import { formatTimestamp } from "@/lib/format";
+
+type Turn =
+  | { role: "user"; text: string }
+  | { role: "system"; data: QueryResponse }
+  | { role: "error"; text: string };
+
+const EXAMPLES = [
+  "Show failed logins for user u0012",
+  "Brute force attempts from external IPs",
+  "File downloads to external destinations",
+  "Privilege escalation via sudo",
+];
+
+const STORAGE_KEY = "aciro.chat-query.turns";
+
+export default function ChatQueryPage() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState("");
+  const [pending, setPending] = useState(false);
+  // Gate persistence until the initial load has run, so the empty first render
+  // does not overwrite a saved conversation before we read it back.
+  const [loaded, setLoaded] = useState(false);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // Restore the conversation on mount (client only -- reading localStorage
+  // during render would cause an SSR/hydration mismatch).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) setTurns(JSON.parse(raw) as Turn[]);
+    } catch {
+      // ignore corrupt/unavailable storage; start with an empty chat
+    }
+    setLoaded(true);
+  }, []);
+
+  // Persist on every change so a refresh or tab switch keeps the history.
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+    } catch {
+      // storage full/unavailable -- non-fatal, the chat just won't persist
+    }
+  }, [turns, loaded]);
+
+  useEffect(() => {
+    scrollerRef.current?.scrollTo({
+      top: scrollerRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [turns, pending]);
+
+  async function send(text: string) {
+    const q = text.trim();
+    if (!q || pending) return;
+    setInput("");
+    setTurns((t) => [...t, { role: "user", text: q }]);
+    setPending(true);
+    try {
+      const data = await queryLogs(q);
+      setTurns((t) => [...t, { role: "system", data }]);
+    } catch (e) {
+      setTurns((t) => [
+        ...t,
+        {
+          role: "error",
+          text: e instanceof ApiError ? e.message : "Query failed.",
+        },
+      ]);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex h-[calc(100dvh-13rem)] min-h-112 flex-col gap-4">
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader label="Natural Language Discovery" title="Chat Query" />
+        {turns.length > 0 && (
+          <button
+            onClick={() => setTurns([])}
+            className="mt-1 shrink-0 rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
+          >
+            Clear chat
+          </button>
+        )}
+      </div>
+
+      <div
+        className="rise panel flex-1 overflow-hidden"
+        style={{ ["--d" as string]: "60ms" }}
+      >
+       <div ref={scrollerRef} className="h-full overflow-y-auto px-4 py-5">
+        {turns.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
+            <div className="max-w-md">
+              <p className="text-sm font-semibold text-text">
+                Ask the log corpus in plain English
+              </p>
+              <p className="mt-1.5 text-sm text-muted">
+                Queries are matched against the log corpus and cited against the
+                uploaded playbooks. Set an LLM endpoint in Admin for generated
+                summaries. Try one of these:
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  onClick={() => send(ex)}
+                  className="rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            {turns.map((turn, i) => (
+              <TurnBubble key={i} turn={turn} />
+            ))}
+            {pending && (
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <Spinner className="h-4 w-4" /> retrieving…
+              </div>
+            )}
+          </div>
+        )}
+       </div>
+      </div>
+
+      <form
+        className="rise flex items-end gap-2"
+        style={{ ["--d" as string]: "120ms" }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(input);
+        }}
+      >
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send(input);
+            }
+          }}
+          rows={1}
+          placeholder="Enter query…  (Enter to send, Shift+Enter for newline)"
+          aria-label="Query the log corpus"
+          className="max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim"
+        />
+        <button
+          type="submit"
+          disabled={pending || !input.trim()}
+          className="h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-bg transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function TurnBubble({ turn }: { turn: Turn }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  if (turn.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[80%] rounded-[4px] rounded-tr-none border border-accent-dim bg-[color-mix(in_oklab,var(--color-accent)_12%,transparent)] px-3.5 py-2.5 text-sm text-text">
+          {turn.text}
+        </div>
+      </div>
+    );
+  }
+
+  if (turn.role === "error") {
+    return (
+      <div className="flex justify-start">
+        <div
+          className="max-w-[80%] rounded-[4px] rounded-tl-none border px-3.5 py-2.5 text-sm"
+          style={{
+            borderColor: "color-mix(in oklab, var(--color-critical) 45%, transparent)",
+            background: "color-mix(in oklab, var(--color-critical) 10%, transparent)",
+            color: "var(--color-critical)",
+          }}
+        >
+          {turn.text}
+        </div>
+      </div>
+    );
+  }
+
+  const { data } = turn;
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[88%] rounded-[4px] rounded-tl-none border border-line bg-surface-2 px-3.5 py-3 text-sm">
+        <p className="leading-relaxed text-text">{data.summary}</p>
+
+        {data.matched_events.length > 0 && (
+          <div className="mt-3 overflow-x-auto rounded-[3px] border border-line">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-line text-left">
+                  {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
+                    <th
+                      key={h}
+                      className="px-3 py-2 col-head text-[0.5625rem]"
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.matched_events.slice(0, 12).map((ev, i) => {
+                  const rowKey = `${ev.event_id}-${i}`;
+                  const open = openId === rowKey;
+                  return (
+                    <Fragment key={rowKey}>
+                      <tr
+                        className={`border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
+                          open ? "bg-bg-2/50" : ""
+                        }`}
+                      >
+                        <td className="px-3 py-1.5">
+                          <EventIdButton
+                            eventId={ev.event_id}
+                            open={open}
+                            onToggle={() => setOpenId(open ? null : rowKey)}
+                          />
+                        </td>
+                        <td className="mono px-3 py-1.5 text-muted">
+                          {formatTimestamp(ev.timestamp)}
+                        </td>
+                        <td className="mono px-3 py-1.5 text-muted">{ev.source_ip}</td>
+                        <td className="mono px-3 py-1.5 text-muted">{ev.user_id}</td>
+                      </tr>
+                      {open && (
+                        <tr className="border-b border-line/60 bg-bg-2/30">
+                          <td colSpan={4} className="p-0">
+                            <EventDetailPanel eventId={ev.event_id} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+            {data.matched_events.length > 12 && (
+              <p className="px-3 py-1.5 text-[0.625rem] text-faint">
+                +{data.matched_events.length - 12} more events
+              </p>
+            )}
+          </div>
+        )}
+
+        {data.playbook_section && (
+          <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
+            <span className="panel-label">Playbook</span>
+            <span className="text-text">{data.playbook_section}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
