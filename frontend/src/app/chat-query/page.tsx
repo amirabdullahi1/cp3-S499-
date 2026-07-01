@@ -18,11 +18,38 @@ const EXAMPLES = [
   "Privilege escalation via sudo",
 ];
 
+const STORAGE_KEY = "aciro.chat-query.turns";
+
 export default function ChatQueryPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
+  // Gate persistence until the initial load has run, so the empty first render
+  // does not overwrite a saved conversation before we read it back.
+  const [loaded, setLoaded] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // Restore the conversation on mount (client only -- reading localStorage
+  // during render would cause an SSR/hydration mismatch).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) setTurns(JSON.parse(raw) as Turn[]);
+    } catch {
+      // ignore corrupt/unavailable storage; start with an empty chat
+    }
+    setLoaded(true);
+  }, []);
+
+  // Persist on every change so a refresh or tab switch keeps the history.
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+    } catch {
+      // storage full/unavailable -- non-fatal, the chat just won't persist
+    }
+  }, [turns, loaded]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({
@@ -55,7 +82,17 @@ export default function ChatQueryPage() {
 
   return (
     <div className="flex h-[calc(100dvh-13rem)] min-h-112 flex-col gap-4">
-      <PageHeader label="Natural Language Discovery" title="Chat Query" />
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader label="Natural Language Discovery" title="Chat Query" />
+        {turns.length > 0 && (
+          <button
+            onClick={() => setTurns([])}
+            className="mt-1 shrink-0 rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
+          >
+            Clear chat
+          </button>
+        )}
+      </div>
 
       <div
         className="rise panel flex-1 overflow-hidden"
