@@ -18,9 +18,7 @@ logger = logging.getLogger("aciro.api")
 # Next.js dev server; override with CORS_ORIGINS in deployment.
 _CORS_ORIGINS = [
     o.strip()
-    for o in os.environ.get(
-        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    ).split(",")
+    for o in os.environ.get("CORS_ORIGINS", "*").split(",")
     if o.strip()
 ]
 
