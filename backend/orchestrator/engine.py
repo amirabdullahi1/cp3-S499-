@@ -25,6 +25,7 @@ from .bias_filter import (
 from .detectors.privilege_escalation import Detection
 from .detectors import (
     detect_brute_force_detections,
+    detect_data_exfiltration,
     detect_lateral_movement,
     detect_privilege_escalation,
 )
@@ -39,24 +40,30 @@ DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "brute_force_authentication": detect_brute_force_detections,
     "privilege_escalation": detect_privilege_escalation,
     "lateral_movement": detect_lateral_movement,
+    "data_exfiltration": detect_data_exfiltration,
 }
 
 # Per-attack-type severity. Placeholder heuristic until a scoring model exists;
 # privilege escalation grants root, so it outranks a (blockable) brute force.
 # Lateral movement means an attacker is actively pivoting across internal hosts.
+# Data exfiltration means data is actively leaving the network.
 SEVERITY_BY_TYPE: dict[str, str] = {
     "privilege_escalation": "critical",
     "lateral_movement": "critical",
+    "data_exfiltration": "critical",
     "brute_force_authentication": "high",
 }
 
 # The single discriminating field that makes each triggering event an IoC.
 # Lateral movement is defined by the set of distinct internal hosts reached, so
-# the target host (``resource``) is what makes each event an indicator.
+# the target host (``resource``) is what makes each event an indicator. For data
+# exfiltration the external destination (``source_ip``) is what makes bulk
+# downloads suspicious.
 IOC_FIELD_BY_TYPE: dict[str, str] = {
     "brute_force_authentication": "status",
     "privilege_escalation": "action",
     "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
 }
 
 # Global detector confidence threshold (0.0-1.0). Detections below this are
