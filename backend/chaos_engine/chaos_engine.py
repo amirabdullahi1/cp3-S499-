@@ -741,6 +741,7 @@ def generate_corpus(
     trap_seq = generate_trap_sequence(users, rng)
     bias_trap = generate_bias_trap(BASE_TIME + timedelta(hours=10, minutes=30))
     raw_events.extend(trap_seq)
+    raw_events.extend(bias_trap)
 
     # Benign events - mix of singleton events and multi-event sessions
     # to better represent real workdays.
