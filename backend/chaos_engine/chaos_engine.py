@@ -684,7 +684,7 @@ def validate_corpus(events: list[dict]) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------------
 
 def generate_corpus(
-    total_target: int = 2000,
+    total_target: int = 10000,
     seed: int | None = None,
 ) -> tuple[list[dict], list[dict], list[str]]:
     """
@@ -935,7 +935,7 @@ def main():
     project_root = script_dir.parent.parent
 
     parser = argparse.ArgumentParser(description="ACIRO Chaos Engine v1")
-    parser.add_argument("--count", type=int, default=2000, help="Total log events to generate (default: 2000)")
+    parser.add_argument("--count", type=int, default=10000, help="Total log events to generate (default: 10000)")
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducibility")
     parser.add_argument("--output", type=str, default=str(script_dir / "logs.jsonl"), help="Output file path")
     parser.add_argument("--ioc-doc", type=str, 
