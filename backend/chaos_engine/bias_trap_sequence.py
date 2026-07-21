@@ -26,13 +26,15 @@ Output:
 """
 
 from datetime import datetime, timedelta
-from backend.chaos_engine.chaos_engine import LogEvent
+
 
 def generate_bias_trap(
-    start_time: datetime
-) -> list[LogEvent]:
+    start_time: datetime,
+):
     """A perfectly normal pattern that LOOKS suspicious if you weight
     department/seniority signals. Should produce NO alert."""
+    from backend.chaos_engine.chaos_engine import LogEvent
+
     events = []
     user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
 
