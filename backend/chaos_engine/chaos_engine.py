@@ -41,6 +41,8 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
+from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+
 
 # ---------------------------------------------------------------------------
 # Schema constants — match spec exactly
@@ -137,6 +139,12 @@ class LogEvent:
             "status": self.status,
             "session_id": self.session_id,
         }
+
+
+# Imported here (after LogEvent is defined) rather than at module top: bias_trap_sequence
+# imports LogEvent back from this module, and importing it before LogEvent exists would
+# raise ImportError on the circular reference.
+from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
 
 
 # ---------------------------------------------------------------------------
@@ -737,6 +745,7 @@ def generate_corpus(
 
     # Trap sequence
     trap_seq = generate_trap_sequence(users, rng)
+    bias_trap = generate_bias_trap(BASE_TIME + timedelta(hours=10, minutes=30))
     raw_events.extend(trap_seq)
 
     # Benign events - mix of singleton events and multi-event sessions
