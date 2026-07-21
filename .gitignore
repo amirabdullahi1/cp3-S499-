@@ -65,3 +65,5 @@ frontend/next-env.d.ts
 /scratch_wireframes/
 backend/playbooks/Smoke.pdf
 backend/playbooks_extracted/Smoke.txt
+tmp/
+
