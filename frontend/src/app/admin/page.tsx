@@ -6,11 +6,13 @@ import {
   configureChaosEngine,
   getBiasProxyList,
   getSystemConfig,
+  triggerChaosEngineV2,
   updateDetectorThreshold,
   updateSystemConfig,
   uploadLogs,
   uploadPlaybook,
   type BiasProxyListResponse,
+  type ChaosEngineLiveTriggerResponse,
   type SystemConfig,
 } from "@/lib/api";
 import {
@@ -41,6 +43,7 @@ export default function AdminPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <ChaosEngineV2LiveTriggerCard onResult={flash} />
         <ChaosEngineCard onResult={flash} />
         <DetectorCard onResult={flash} />
         <PlaybookUploadCard onResult={flash} />
@@ -73,7 +76,65 @@ export default function AdminPage() {
   );
 }
 
-/* --- Chaos Engine --------------------------------------------------------- */
+/* --- Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout) ---------- */
+
+function ChaosEngineV2LiveTriggerCard({
+  onResult,
+}: {
+  onResult: (t: { kind: "ok" | "err"; message: string }) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ChaosEngineLiveTriggerResponse | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await triggerChaosEngineV2();
+      setResult(res);
+      onResult({ kind: "ok", message: res.message });
+    } catch (e) {
+      onResult({
+        kind: "err",
+        message:
+          e instanceof ApiError ? e.message : "Chaos Engine v2 live trigger failed.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel
+      label="Chaos Engine v2 · Live Trigger"
+      className="rise"
+      style={{ ["--d" as string]: "0ms" }}
+    >
+      <div className="flex flex-col gap-4 px-4 py-4">
+        <p className="text-sm text-muted">
+          Generates 10,000 fresh events (all four attack vectors plus the bias
+          trap) from a seed drawn on the server at click time — no seed input,
+          so this can&apos;t replay a pre-staged run. Press live, during the
+          Incident Shootout.
+        </p>
+        <Button onClick={run} disabled={busy} className="w-fit">
+          {busy ? "Generating 10,000 events…" : "Trigger v2 (Fresh Seed)"}
+        </Button>
+        {result && (
+          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[4px] border border-line bg-surface-2 px-4 py-3 text-sm">
+            <dt className="text-muted">seed</dt>
+            <dd className="font-semibold text-text">{result.seed}</dd>
+            <dt className="text-muted">events</dt>
+            <dd className="font-semibold text-text">{result.event_count.toLocaleString()}</dd>
+            <dt className="text-muted">generated_at</dt>
+            <dd className="font-semibold text-text">{result.generated_at}</dd>
+          </dl>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/* --- Chaos Engine (manual seed / count) ------------------------------------ */
 
 function ChaosEngineCard({
   onResult,
