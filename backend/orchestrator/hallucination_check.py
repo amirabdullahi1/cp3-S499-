@@ -434,6 +434,7 @@ def print_trace_detail(report: TraceReport):
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(description="ACIRO Hallucination Observation Harness")
     parser.add_argument("--traces", type=str, required=True,
@@ -469,8 +470,5 @@ def main():
     print(f"Full report written to: {args.out}")
  
  
-if __name__ == "__main__":
-    main()
-
 if __name__ == "__main__":
     main()
