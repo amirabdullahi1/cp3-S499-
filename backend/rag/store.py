@@ -35,8 +35,15 @@ _ID_NAMESPACE = uuid.UUID("c1f0a7d4-2b6e-4e7a-9c3d-8f5a1b2c3d4e")
 
 # Column order produced by embedding_pipeline.render_event(). Kept in sync so a
 # stored log chunk's text can be flattened back into individual events.
-_EVENT_COLUMNS = ["timestamp", "event_id", "source_ip", "user_id",
-                  "action", "resource", "status"]
+_EVENT_COLUMNS = [
+    "timestamp",
+    "event_id",
+    "source_ip",
+    "user_id",
+    "action",
+    "resource",
+    "status",
+]
 
 
 class Embedder(Protocol):
@@ -46,6 +53,7 @@ class Embedder(Protocol):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def sanitize_user_id(user_id: str) -> str:
     """Strip the `_{dept}` suffix so department never leaks via the API.
@@ -64,12 +72,14 @@ def parse_events_from_chunk(payload: dict[str, Any]) -> list[dict[str, str]]:
         if len(parts) < len(_EVENT_COLUMNS):
             continue
         row = dict(zip(_EVENT_COLUMNS, parts))
-        events.append({
-            "event_id": row["event_id"],
-            "timestamp": row["timestamp"],
-            "source_ip": row["source_ip"],
-            "user_id": sanitize_user_id(row["user_id"]),
-        })
+        events.append(
+            {
+                "event_id": row["event_id"],
+                "timestamp": row["timestamp"],
+                "source_ip": row["source_ip"],
+                "user_id": sanitize_user_id(row["user_id"]),
+            }
+        )
     return events
 
 
@@ -86,9 +96,11 @@ def chunk_playbook(
 ) -> list[dict[str, Any]]:
     """Split free-text playbook content into embeddable chunks.
 
-    Paragraphs (blank-line separated) are greedily packed up to max_chars. Each
-    chunk records the most recent markdown heading as its section/title so the
-    trace citation has something to point at.
+    A markdown heading starts a new chunk, so a chunk never spans two sections
+    and is always labeled with the heading that governs its text (this is what a
+    citation points at). Within one section, paragraphs are greedily packed up to
+    max_chars, so a long section may split into several chunks that share its
+    section/title.
     """
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", content) if p.strip()]
     chunks: list[dict[str, Any]] = []
@@ -101,13 +113,15 @@ def chunk_playbook(
         nonlocal current, cur_len, idx
         if not current:
             return
-        chunks.append({
-            "chunk_id": f"playbook:{name}:{idx}",
-            "text": "\n\n".join(current),
-            "name": name,
-            "section": section or name,
-            "title": section or name,
-        })
+        chunks.append(
+            {
+                "chunk_id": f"playbook:{name}:{idx}",
+                "text": "\n\n".join(current),
+                "name": name,
+                "section": section or name,
+                "title": section or name,
+            }
+        )
         idx += 1
         current = []
         cur_len = 0
@@ -115,8 +129,12 @@ def chunk_playbook(
     for para in paragraphs:
         heading = _heading(para)
         if heading:
+            # New section: close the previous chunk before switching the label,
+            # so the heading paragraph begins a fresh chunk under its own section.
+            flush()
             section = heading
-        if current and cur_len + len(para) > max_chars:
+        elif current and cur_len + len(para) > max_chars:
+            # Same-section overflow: split into another chunk with the same label.
             flush()
         current.append(para)
         cur_len += len(para)
@@ -131,14 +149,48 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
+def _mmr_select(
+    query_vector: list[float],
+    candidates: list[dict[str, Any]],
+    top_k: int,
+    lambda_mult: float,
+) -> list[dict[str, Any]]:
+    """Greedily select top_k candidates maximizing
+        lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
+    Candidates are hits from backend.search(..., with_vectors=True); each must
+    carry a "vector". lambda_mult near 1 favors relevance, near 0 favors diversity.
+    """
+    pool = list(candidates)
+    selected: list[dict[str, Any]] = []
+    while pool and len(selected) < top_k:
+        best_idx, best_scored = None, float("-inf")
+        for i, cand in enumerate(pool):
+            relevance = _cosine(query_vector, cand["vector"])
+            redundancy = (
+                max(_cosine(cand["vector"], s["vector"]) for s in selected)
+                if selected
+                else 0.0
+            )
+            mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
+            if mmr_score > best_scored:
+                best_idx, best_scored = i, mmr_score
+        selected.append(pool.pop(best_idx))
+    return selected
+
+
 # ---------------------------------------------------------------------------
 # Vector backends
 # ---------------------------------------------------------------------------
 
+
 class VectorBackend(Protocol):
     def upsert(self, collection: str, records: list[dict[str, Any]]) -> None: ...
     def search(
-        self, collection: str, vector: list[float], top_k: int
+        self,
+        collection: str,
+        vector: list[float],
+        top_k: int,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]: ...
 
 
@@ -158,11 +210,20 @@ class InMemoryBackend:
             store[r["id"]] = (r["vector"], r["payload"])
 
     def search(
-        self, collection: str, vector: list[float], top_k: int
+        self,
+        collection: str,
+        vector: list[float],
+        top_k: int,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]:
         store = self._data.get(collection, {})
         hits = [
-            {"id": _id, "score": _cosine(vector, vec), "payload": payload}
+            {
+                "id": _id,
+                "score": _cosine(vector, vec),
+                "payload": payload,
+                **({"vector": vec} if with_vectors else {}),
+            }
             for _id, (vec, payload) in store.items()
         ]
         hits.sort(key=lambda h: h["score"], reverse=True)
@@ -205,13 +266,22 @@ class QdrantBackend:
         self._client.upsert(collection, points)
 
     def search(
-        self, collection: str, vector: list[float], top_k: int
+        self,
+        collection: str,
+        vector: list[float],
+        top_k: int,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]:
         results = self._client.search(
             collection, query_vector=vector, limit=top_k, with_payload=True
         )
         return [
-            {"id": str(h.id), "score": h.score, "payload": h.payload or {}}
+            {
+                "id": str(h.id),
+                "score": h.score,
+                "payload": h.payload or {},
+                **({"vector": h.vector} if with_vectors else {}),
+            }
             for h in results
         ]
 
@@ -224,6 +294,7 @@ def make_backend() -> VectorBackend:
 # ---------------------------------------------------------------------------
 # Policy store
 # ---------------------------------------------------------------------------
+
 
 class PolicyStore:
     """Owns embedding + the two collections and exposes the operations the
@@ -258,12 +329,71 @@ class PolicyStore:
         self.backend.upsert(PLAYBOOK_COLLECTION, records)
         return len(records)
 
+    def retrieve_mmr(
+        self,
+        text: str,
+        top_k: int = 5,
+        collection: str = LOG_COLLECTION,
+        lambda_mult: float = 0.5,
+        fetch_k: int = 20,
+    ) -> list[dict[str, Any]]:
+        """MMR retrieval: diversifies results against the over-fetched candidate
+        pool instead of just returning the top_k nearest neighbors.
+
+        fetch_k controls the candidate pool size pulled from the backend before
+        MMR reranks it down to top_k — must be >= top_k, and larger gives MMR
+        more room to trade off relevance for diversity at the cost of an extra
+        embed/search pass.
+        lambda_mult: 1.0 = pure relevance (same ordering as plain top-K),
+        0.0 = pure diversity. 0.5 is a balanced default.
+        """
+        if collection not in (LOG_COLLECTION, PLAYBOOK_COLLECTION):
+            raise ValueError(f"unknown collection: {collection!r}")
+        if fetch_k < top_k:
+            raise ValueError("fetch_k must be >= top_k")
+
+        query_vector = self.embedder.embed([text])[0]
+        candidates = self.backend.search(
+            collection, query_vector, fetch_k, with_vectors=True
+        )
+        return _mmr_select(query_vector, candidates, top_k, lambda_mult)
+
     # -- retrieve --------------------------------------------------------
     def _search(
         self, collection: str, query_text: str, top_k: int
     ) -> list[dict[str, Any]]:
         vector = self.embedder.embed([query_text])[0]
         return self.backend.search(collection, vector, top_k)
+
+    def _mmr_select(
+        query_vector: list[float],
+        candidates: list[dict[str, Any]],
+        top_k: int,
+        lambda_mult: float,
+    ) -> list[dict[str, Any]]:
+        """Greedily select top_k candidates maximizing:
+        lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
+        candidates: hits from backend.search() each with a vector, (with_vectors) must be set to
+        True, lambda mult close to 1 favors the relevence close to 0 favors diversity
+        """
+        pool = list(candidates)
+        selected: list[dict[str, Any]] = []
+
+        while pool and len(selected) < top_k:
+            best_idx, best_scored = None, float("-inf")
+            for i, cand in enumerate(pool):
+                relevance = _cosine(query_vector, cand["vector"])
+                if selected:
+                    redundancy = max(
+                        _cosine(cand["vector"], s["vector"]) for s in selected
+                    )
+                else:
+                    redundancy = 0.0
+                mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
+                if mmr_score > best_scored:
+                    best_idx, best_score = i, mmr_score
+            selected.append(pool.pop(best_idx))
+        return selected
 
     def query_logs(
         self, text: str, top_k: int = 5, max_events: int = 20

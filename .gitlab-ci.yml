@@ -11,16 +11,9 @@
 #   * Lucas's `frontend/package.json` only defines `dev`, `build`, `start`, `lint` — there's no
 #     `typecheck` or `test` script yet. Add jobs when the scripts exist.
 
-stages: [check, deploy]
+stages: [check, test, deploy]
 
 # ─── Backend ──────────────────────────────────────────────────────────────────
-
-backend-test:
-  stage: check
-  image: python:3.11
-  script:
-    - pip install -e ".[dev]"
-    - pytest backend/tests/
 
 backend-lint:
   stage: check
@@ -30,6 +23,29 @@ backend-lint:
     - pip install -e ".[dev]"
     - ruff check backend
     - mypy backend
+
+backend-test:
+  stage: test
+  image: python:3.11
+  script:
+    - pip install -e ".[dev]"
+    - pytest backend/tests/
+        --cov=backend --cov-report=term --cov-report=xml
+        --cov-fail-under=60          # REQ-T2: 60% project-wide floor (currently ~82%)
+  coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?)%/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+
+# ─── API spec ─────────────────────────────────────────────────────────────────
+
+openapi-lint:
+  stage: check
+  image: node:20
+  script:
+    - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
@@ -58,4 +74,7 @@ deploy-prod:
   needs:
     - backend-test
     - frontend
+    - openapi-lint
 
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml

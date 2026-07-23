@@ -501,7 +501,7 @@ class TestBiasGuarantees:
 
 
 # ── Whole-corpus invariant (uses the Chaos Engine output if present) ──────────
-_CORPUS = Path(__file__).resolve().parents[1] / "chaos_engine" / "logs.jsonl"
+_CORPUS = Path(__file__).resolve().parents[3] / "chaos_engine" / "logs.jsonl"
 
 
 @needs_pipeline

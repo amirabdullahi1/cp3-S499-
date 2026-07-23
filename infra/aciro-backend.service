@@ -1,0 +1,15 @@
+[Unit]
+Description=ACIRO Backend (FastAPI)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f aciro-backend
+ExecStart=/usr/bin/docker run --name aciro-backend -p 8000:8000 -e CORS_ORIGINS=* aciro-backend
+ExecStop=/usr/bin/docker stop aciro-backend
+
+[Install]
+WantedBy=multi-user.target

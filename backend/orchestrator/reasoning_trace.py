@@ -114,7 +114,8 @@ def build_reasoning_trace(
         recommended_action=action,
         plain_language_summary=summary,
         confidence=detection.confidence,
-        bias_check_passed=True,  # TODO: wire to actual bias filter check
+        bias_check_passed=True,  # provisional; the bias egress guard sets the
+        # real value in engine._all_incidents and pipeline.run_pipeline.
     )
 
 
