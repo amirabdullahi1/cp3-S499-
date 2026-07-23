@@ -211,11 +211,15 @@ function TurnBubble({ turn }: { turn: Turn }) {
         {data.matched_events.length > 0 && (
           <div className="mt-3 overflow-x-auto rounded-[3px] border border-line">
             <table className="w-full border-collapse text-xs">
+              <caption className="sr-only">
+                Log events matching this query
+              </caption>
               <thead>
                 <tr className="border-b border-line text-left">
                   {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
                     <th
                       key={h}
+                      scope="col"
                       className="px-3 py-2 col-head text-[0.5625rem]"
                     >
                       {h}
