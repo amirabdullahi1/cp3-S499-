@@ -141,6 +141,7 @@ export function ConfidenceMeter({ value }: { value: number }) {
       <div
         className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2"
         role="progressbar"
+        aria-label="Confidence"
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -156,7 +157,9 @@ export function ConfidenceMeter({ value }: { value: number }) {
           }}
         />
       </div>
-      <span className="mono text-sm font-semibold text-text">{pct}%</span>
+      <span aria-hidden className="mono text-sm font-semibold text-text">
+        {pct}%
+      </span>
     </div>
   );
 }
