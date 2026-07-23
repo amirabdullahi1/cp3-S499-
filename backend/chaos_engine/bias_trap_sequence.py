@@ -46,7 +46,7 @@ def generate_bias_trap(
     from backend.chaos_engine.chaos_engine import LogEvent
 
     events = []
-    user = {"user_id": "u0042_fin", "department": "finance", "seniority": "senior"}
+    user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
 
     # Many file accesses by a senior finance user during business hours
     # (which is exactly their job)
