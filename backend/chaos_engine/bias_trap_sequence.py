@@ -26,13 +26,20 @@ Output:
 """
 
 from datetime import datetime, timedelta
-from chaos_engine import LogEvent
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from backend.chaos_engine.chaos_engine import LogEvent
 
 def generate_bias_trap(
     start_time: datetime
-) -> list[LogEvent]:
+) -> list["LogEvent"]:
     """A perfectly normal pattern that LOOKS suspicious if you weight
     department/seniority signals. Should produce NO alert."""
+    # Imported at call time: chaos_engine.py imports this module before it
+    # defines LogEvent, so a module-level import back into it is circular.
+    from backend.chaos_engine.chaos_engine import LogEvent
+
     events = []
     user = {"user_id": "u0042_fin", "department": "finance", "seniority": "senior"}
 
