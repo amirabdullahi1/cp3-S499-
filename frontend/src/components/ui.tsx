@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useId } from "react";
 import { actionLabel, attackLabel, severityColor } from "@/lib/format";
 
 /* --- Panel ---------------------------------------------------------------- */
@@ -16,11 +17,20 @@ export function Panel({
   className?: string;
   style?: CSSProperties;
 }) {
+  const labelId = useId();
   return (
-    <section className={`panel ${className}`} style={style}>
+    <section
+      className={`panel ${className}`}
+      style={style}
+      aria-labelledby={label ? labelId : undefined}
+    >
       {(label || right) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-          {label && <span className="panel-label">{label}</span>}
+          {label && (
+            <h2 id={labelId} className="panel-label">
+              {label}
+            </h2>
+          )}
           {right}
         </header>
       )}
@@ -128,7 +138,14 @@ export function ConfidenceMeter({ value }: { value: number }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
     <div className="flex items-center gap-3">
-      <div className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2">
+      <div
+        className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={`${pct}% confidence`}
+      >
         <div
           className="h-full rounded-full"
           style={{
@@ -198,8 +215,18 @@ export function StateBlock({
 
 /* --- Form primitives ------------------------------------------------------ */
 
-export function Label({ children }: { children: ReactNode }) {
-  return <span className="panel-label mb-1.5 block">{children}</span>;
+export function Label({
+  children,
+  htmlFor,
+}: {
+  children: ReactNode;
+  htmlFor?: string;
+}) {
+  return (
+    <label htmlFor={htmlFor} className="panel-label mb-1.5 block">
+      {children}
+    </label>
+  );
 }
 
 const fieldClasses =

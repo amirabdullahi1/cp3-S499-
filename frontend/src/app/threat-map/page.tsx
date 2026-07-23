@@ -201,12 +201,16 @@ export default function ThreatMapPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">
+                Detected incidents matching the active filters
+              </caption>
               <thead>
                 <tr className="border-b border-line text-left">
                   {["Incident ID", "Type", "Severity", "Detected", "Source IP", "Target"].map(
                     (h) => (
                       <th
                         key={h}
+                        scope="col"
                         className="px-4 py-2.5 col-head"
                       >
                         {h}
@@ -310,7 +314,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               key={`${p.id}-${i}`}
               href={`/reasoning/${encodeURIComponent(p.id)}`}
               aria-label={`${p.id}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
-              className="group absolute top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 hover:z-20"
+              className="group absolute top-1/2 z-0 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center px-3 hover:z-20"
               style={{ left: `${p.x}%` }}
             >
               {/* Marker */}

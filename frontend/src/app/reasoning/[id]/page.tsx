@@ -136,11 +136,15 @@ export default function ReasoningDetailPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-sm">
+                    <caption className="sr-only">
+                      Indicators of compromise that triggered this detection
+                    </caption>
                     <thead>
                       <tr className="border-b border-line text-left">
                         {["Event ID", "Field", "Value", "Timestamp"].map((h) => (
                           <th
                             key={h}
+                            scope="col"
                             className="px-4 py-2.5 col-head"
                           >
                             {h}

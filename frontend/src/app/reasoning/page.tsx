@@ -57,13 +57,19 @@ export default function ReasoningIndexPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">
+                Incidents available for reasoning-trace inspection
+              </caption>
               <thead>
                 <tr className="border-b border-line text-left">
-                  {["Incident ID", "Type", "Severity", "Detected", ""].map((h) => (
-                    <th key={h} className="px-4 py-2.5 col-head">
+                  {["Incident ID", "Type", "Severity", "Detected"].map((h) => (
+                    <th key={h} scope="col" className="px-4 py-2.5 col-head">
                       {h}
                     </th>
                   ))}
+                  <th scope="col" className="px-4 py-2.5 col-head">
+                    <span className="sr-only">Open reasoning trace</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>

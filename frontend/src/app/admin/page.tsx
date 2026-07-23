@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
   configureChaosEngine,
@@ -52,7 +52,7 @@ export default function AdminPage() {
 
       {toast && (
         <div
-          role="status"
+          role={toast.kind === "err" ? "alert" : "status"}
           className="fixed bottom-6 right-6 z-50 max-w-sm rounded-[4px] border px-4 py-3 text-sm shadow-lg"
           style={{
             borderColor:
@@ -84,6 +84,7 @@ function ChaosEngineCard({
   const [seed, setSeed] = useState("42");
   const [eventSetSize, setEventSetSize] = useState("2000");
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   async function run() {
     setBusy(true);
@@ -113,23 +114,26 @@ function ChaosEngineCard({
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
-            <Label>Configuration</Label>
+            <Label htmlFor={`${uid}-config`}>Configuration</Label>
             <Input
+              id={`${uid}-config`}
               value={configuration}
               onChange={(e) => setConfiguration(e.target.value)}
             />
           </div>
           <div>
-            <Label>Seed</Label>
+            <Label htmlFor={`${uid}-seed`}>Seed</Label>
             <Input
+              id={`${uid}-seed`}
               value={seed}
               inputMode="numeric"
               onChange={(e) => setSeed(e.target.value)}
             />
           </div>
           <div>
-            <Label>Event Set Size</Label>
+            <Label htmlFor={`${uid}-size`}>Event Set Size</Label>
             <Input
+              id={`${uid}-size`}
               value={eventSetSize}
               inputMode="numeric"
               onChange={(e) => setEventSetSize(e.target.value)}
@@ -213,6 +217,7 @@ function PlaybookUploadCard({
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   async function submit() {
     const file = fileRef.current?.files?.[0];
@@ -244,16 +249,18 @@ function PlaybookUploadCard({
           Query when an incident matches its guidance.
         </p>
         <div>
-          <Label>Name (optional)</Label>
+          <Label htmlFor={`${uid}-name`}>Name (optional)</Label>
           <Input
+            id={`${uid}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Federal IR Playbook"
           />
         </div>
         <div>
-          <Label>PDF File</Label>
+          <Label htmlFor={`${uid}-pdf`}>PDF File</Label>
           <input
+            id={`${uid}-pdf`}
             ref={fileRef}
             type="file"
             accept="application/pdf,.pdf"
@@ -277,6 +284,7 @@ function LogUploadCard({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   async function submit() {
     const file = fileRef.current?.files?.[0];
@@ -310,8 +318,9 @@ function LogUploadCard({
           re-ingested immediately.
         </p>
         <div>
-          <Label>JSONL File</Label>
+          <Label htmlFor={`${uid}-jsonl`}>JSONL File</Label>
           <input
+            id={`${uid}-jsonl`}
             ref={fileRef}
             type="file"
             accept=".jsonl"
@@ -336,6 +345,7 @@ function SystemConfigCard({
   const [cfg, setCfg] = useState<SystemConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   useEffect(() => {
     let alive = true;
@@ -377,8 +387,9 @@ function SystemConfigCard({
       ) : (
         <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Label>LLM Endpoint</Label>
+            <Label htmlFor={`${uid}-endpoint`}>LLM Endpoint</Label>
             <Input
+              id={`${uid}-endpoint`}
               value={cfg.llmEndpoint}
               onChange={(e) => setCfg({ ...cfg, llmEndpoint: e.target.value })}
               placeholder="http://localhost:11434/api/generate (Ollama)"
@@ -390,8 +401,9 @@ function SystemConfigCard({
             </p>
           </div>
           <div>
-            <Label>Refresh Interval (s)</Label>
+            <Label htmlFor={`${uid}-refresh`}>Refresh Interval (s)</Label>
             <Input
+              id={`${uid}-refresh`}
               type="number"
               value={cfg.refreshInterval}
               onChange={(e) =>
