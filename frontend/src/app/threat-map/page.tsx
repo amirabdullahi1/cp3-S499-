@@ -64,7 +64,7 @@ export default function ThreatMapPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(null);
     listIncidents({
-      limit: 200,
+      limit: 500,
       attack_type: attackType || undefined,
       severity: severity || undefined,
     })
@@ -276,6 +276,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
           x: ((t - min) / span) * 100,
           color: severityColor(i.severity),
           severity: i.severity,
+          attack_type: i.attack_type,
           detected_at: i.detected_at,
         };
       })
@@ -284,6 +285,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
       x: number;
       color: string;
       severity: string;
+      attack_type: string;
       detected_at: string;
     }[];
   }, [incidents]);
@@ -313,8 +315,8 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
             <Link
               key={`${p.id}-${i}`}
               href={`/reasoning/${encodeURIComponent(p.id)}`}
-              aria-label={`${p.id}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
-              className="group absolute top-1/2 z-0 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center px-3 hover:z-20"
+              aria-label={`${p.id}, ${attackLabel(p.attack_type)}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
+              className="group absolute top-1/2 z-0 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
               style={{ left: `${p.x}%` }}
             >
               {/* Marker */}
