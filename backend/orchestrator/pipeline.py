@@ -34,20 +34,22 @@ from .bias_filter import (
 )
 from .detectors import (
     detect_brute_force_detections,
+    detect_data_exfiltration,
+    detect_lateral_movement,
     detect_privilege_escalation,
 )
 from .detectors.privilege_escalation import Detection
 from .reasoning_trace import build_reasoning_trace
 
 # attack_type -> detector. Mirrors ``engine.DETECTORS`` but without the corpus
-# dependency, so the harness can run detection on injected log streams. The
-# lateral_movement and data_exfiltration vectors are documented in
-# attack_signatures.md but not yet implemented in §2.1; they appear here the
-# moment their detector is registered, and the harness's gated tests for them
-# activate automatically with no test changes.
+# dependency, so the harness can run detection on injected log streams. All four
+# attack_signatures.md vectors are now implemented; the harness's gated tests
+# for each activate automatically once its detector is registered here.
 DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "brute_force_authentication": detect_brute_force_detections,
     "privilege_escalation": detect_privilege_escalation,
+    "lateral_movement": detect_lateral_movement,
+    "data_exfiltration": detect_data_exfiltration,
 }
 
 # The single technical field that makes each triggering event an Indicator of
@@ -55,6 +57,8 @@ DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
 IOC_FIELD_BY_TYPE: dict[str, str] = {
     "brute_force_authentication": "status",
     "privilege_escalation": "action",
+    "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
 }
 
 
