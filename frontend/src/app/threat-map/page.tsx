@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  getSystemConfig,
   listIncidents,
   type AttackType,
   type IncidentListItem,
@@ -42,11 +43,19 @@ export default function ThreatMapPage() {
   const [attackType, setAttackType] = useState<AttackType | "">("");
   const [severity, setSeverity] = useState<Severity | "">("");
 
-  // Severity tallies + timeline come from the unfiltered corpus, fetched once.
+  const [announcement, setAnnouncement] = useState("");
+  const [refreshSec, setRefreshSec] = useState(15);
+  const knownIds = useRef<Set<string> | null>(null);
+
+  // Severity tallies + timeline come from the unfiltered corpus.
   useEffect(() => {
     let alive = true;
     listIncidents({ limit: 500 })
-      .then((res) => alive && setAll(res.incidents))
+      .then((res) => {
+        if (!alive) return;
+        knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
+        setAll(res.incidents);
+      })
       .catch(
         (e: unknown) =>
           alive &&
@@ -56,6 +65,57 @@ export default function ThreatMapPage() {
       alive = false;
     };
   }, []);
+
+  // The admin-configurable refresh cadence; keep the default when unavailable.
+  useEffect(() => {
+    let alive = true;
+    getSystemConfig()
+      .then((cfg) => {
+        if (alive && Number.isFinite(cfg.refreshInterval) && cfg.refreshInterval > 0) {
+          setRefreshSec(cfg.refreshInterval);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Background refresh so new detections appear without a reload. Prior data
+  // stays on screen while refetching (no loading flash); ticks are skipped
+  // while the tab is hidden; transient poll failures keep the last good data.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.hidden) return;
+      listIncidents({ limit: 500 })
+        .then((res) => {
+          const known = knownIds.current;
+          const fresh = known
+            ? res.incidents.filter((i) => !known.has(i.incident_id)).length
+            : 0;
+          knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
+          setAll(res.incidents);
+          setError(null);
+          if (fresh > 0) {
+            setAnnouncement(
+              `${fresh} new incident${fresh === 1 ? "" : "s"} detected, ${res.incidents.length} in corpus`,
+            );
+          }
+        })
+        .catch(() => {});
+      listIncidents({
+        limit: 500,
+        attack_type: attackType || undefined,
+        severity: severity || undefined,
+      })
+        .then((res) => {
+          setRows(res.incidents);
+          setTotal(res.total_count);
+        })
+        .catch(() => {});
+    }, refreshSec * 1000);
+    return () => clearInterval(id);
+  }, [refreshSec, attackType, severity]);
 
   // Table view honours the active filters (server-side).
   useEffect(() => {
@@ -94,6 +154,9 @@ export default function ThreatMapPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <PageHeader
         label="Operations / Live"
         title="Threat Map"
