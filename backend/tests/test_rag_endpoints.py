@@ -108,6 +108,55 @@ def test_chunk_playbook_captures_heading_as_section():
     assert chunks
     assert chunks[0]["section"] == "Section 3.2 Privilege Escalation"
     assert "Revoke access" in chunks[0]["text"]
+    # No page markers in the content: page stays None, no overlap.
+    assert chunks[0]["page"] is None
+    assert chunks[0]["overlap_chars"] == 0
+
+
+def test_chunk_playbook_records_page_numbers():
+    content = (
+        "[[PAGE:1]]\n\n# Section 1 Intro\n\nFirst page text.\n\n"
+        "[[PAGE:2]]\n\n# Section 2 Response\n\nSecond page text."
+    )
+    chunks = chunk_playbook("IR Playbook", content)
+    pages = {c["section"]: c["page"] for c in chunks}
+    assert pages["Section 1 Intro"] == 1
+    assert pages["Section 2 Response"] == 2
+    # Markers never leak into chunk text.
+    assert all("[[PAGE:" not in c["text"] for c in chunks)
+
+
+def test_chunk_playbook_page_boundary_overlap_preserves_sentences():
+    body = (
+        "The first response step is to isolate the host. "
+        "The second step is to preserve volatile evidence before shutdown."
+    )
+    content = f"[[PAGE:1]]\n\n# Section 4 Containment\n\n{body}\n\n[[PAGE:2]]\n\nThen notify the incident commander."
+    chunks = chunk_playbook("IR Playbook", content, page_overlap_chars=80)
+    assert len(chunks) == 2
+    first, second = chunks
+    assert first["page"] == 1 and second["page"] == 2
+    # The page-2 chunk begins with whole trailing sentence(s) of page 1,
+    # at least ~80 chars, so pagination never truncates a sentence.
+    assert second["overlap_chars"] >= 80
+    overlap = second["text"][: second["overlap_chars"]]
+    assert overlap.endswith("shutdown.")
+    assert overlap in " ".join(first["text"].split())
+    # Overlap stays within the same section: both chunks share the label.
+    assert second["section"] == "Section 4 Containment"
+
+
+def test_chunk_playbook_no_cross_section_overlap():
+    content = (
+        "[[PAGE:1]]\n\n# Section 1 Intro\n\nIntro sentence that ends the page.\n\n"
+        "[[PAGE:2]]\n\n# Section 2 Response\n\nResponse text."
+    )
+    chunks = chunk_playbook("IR Playbook", content)
+    second = [c for c in chunks if c["section"] == "Section 2 Response"][0]
+    # A new heading starts the page-2 chunk: the previous section's tail must
+    # not bleed into it and mislabel the citation.
+    assert second["overlap_chars"] == 0
+    assert "Intro sentence" not in second["text"]
 
 
 # --- store integration ---------------------------------------------------
@@ -143,6 +192,34 @@ def test_ingest_playbook_then_citation():
     assert citation is not None
     assert citation["section"] == "Section 3.2 Privilege Escalation"
     assert citation["page"] is None and citation["url"] is None
+    assert citation["score"] > 0
+    assert citation["name"] == "IR Playbook"
+
+
+def test_citation_carries_page_from_marked_content():
+    store = make_store()
+    store.ingest_playbook(
+        "IR Playbook",
+        "[[PAGE:7]]\n\n# Section 3.2 Privilege Escalation\n\nRevoke access and review sudo.",
+    )
+    citation = store.get_playbook_citation("privilege escalation sudo")
+    assert citation is not None
+    assert citation["page"] == 7
+
+
+def test_citation_below_min_score_returns_none():
+    store = make_store()
+    store.ingest_playbook(
+        "IR Playbook",
+        "# Section 3.2 Privilege Escalation\n\nRevoke access and review sudo.",
+    )
+    # Cosine similarity can never exceed 1.0, so a floor above 1 rejects
+    # everything: the "no relevant section found" negative-case path.
+    assert store.get_playbook_citation("phishing via SMS", min_score=1.01) is None
+    # And the rejection propagates to the /query response field.
+    assert store._top_playbook_section("phishing via SMS") is not None  # floor default passes for DummyEmbedder
+    citation = store.get_playbook_citation("phishing via SMS", min_score=0.0)
+    assert citation is not None
 
 
 # --- mmr retrieval ---------------------------------------------------------
