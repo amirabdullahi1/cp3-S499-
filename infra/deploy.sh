@@ -23,8 +23,12 @@
 #                                        (NOT the Name; usually gitlab+deploy-token-NNNNNN)
 #   DEPLOY_BRANCH     — branch to deploy (default: main)
 #   ACIRO_DIR         — project directory on the Jetson (default: ~/aciro)
-#   SKIP_BACKEND      — set to 1 to skip backend image rebuild
-#   SKIP_FRONTEND     — set to 1 to skip frontend image rebuild
+#   SKIP_BACKEND          — set to 1 to skip backend image rebuild
+#   SKIP_FRONTEND         — set to 1 to skip frontend image rebuild
+#   FRONTEND_BACKEND_URL  — URL browsers use to reach the backend API, baked into
+#                           the frontend JS bundle at build time (e.g. http://100.x.x.x:8000).
+#                           Without this the frontend defaults to localhost:8000 and
+#                           browsers outside the Jetson won't reach the backend.
 #
 set -euo pipefail
 
@@ -34,6 +38,7 @@ GITLAB_TOKEN="${GITLAB_TOKEN:-}"
 GITLAB_TOKEN_USER="${GITLAB_TOKEN_USER:-}"
 SKIP_BACKEND="${SKIP_BACKEND:-0}"
 SKIP_FRONTEND="${SKIP_FRONTEND:-0}"
+FRONTEND_BACKEND_URL="${FRONTEND_BACKEND_URL:-}"
 
 BACKEND_IMAGE="aciro-backend"
 FRONTEND_IMAGE="aciro-frontend"
@@ -112,7 +117,12 @@ rebuild_images() {
 
   if [[ "${SKIP_FRONTEND}" != "1" ]]; then
     info "   Building ${FRONTEND_IMAGE}..."
-    docker build -t "${FRONTEND_IMAGE}" -f frontend/Containerfile frontend/ \
+    if [[ -z "${FRONTEND_BACKEND_URL}" ]]; then
+      warn "FRONTEND_BACKEND_URL not set — frontend will default to http://localhost:8000 (browsers won't reach the backend)"
+    fi
+    docker build \
+      --build-arg NEXT_PUBLIC_API_BASE_URL="${FRONTEND_BACKEND_URL:-http://localhost:8000}" \
+      -t "${FRONTEND_IMAGE}" -f frontend/Containerfile frontend/ \
       || fail "Frontend image build failed"
   else
     info "   Skipping frontend (SKIP_FRONTEND=1)"
@@ -132,12 +142,9 @@ restart_containers() {
   [[ "${SKIP_FRONTEND}" != "1" ]] && containers+=("${FRONTEND_CONTAINER}")
 
   for ctr in "${containers[@]}"; do
-    if docker ps -q -f "name=^${ctr}$" | grep -q .; then
-      info "   Stopping ${ctr}..."
-      docker stop "${ctr}" >/dev/null 2>&1 || true
-    else
-      info "   ${ctr} not running; systemd will start it"
-    fi
+    info "   Stopping and removing ${ctr} so systemd recreates from new image..."
+    docker stop "${ctr}" >/dev/null 2>&1 || true
+    docker rm -f "${ctr}" >/dev/null 2>&1 || true
   done
 
   info "   Waiting for systemd to restart containers (~10s)..."
@@ -155,10 +162,11 @@ verify_health() {
 
   local elapsed=0
   while (( elapsed < HEALTH_TIMEOUT )); do
-    if curl -sf "${HEALTH_URL}" >/dev/null 2>&1; then
-      info "   Backend healthy ($(curl -sf "${HEALTH_URL}"))"
+    local body
+    body="$(curl -sf "${HEALTH_URL}" 2>/dev/null)" && {
+      info "   Backend healthy (${body})"
       break
-    fi
+    }
     sleep 3
     elapsed=$((elapsed + 3))
   done

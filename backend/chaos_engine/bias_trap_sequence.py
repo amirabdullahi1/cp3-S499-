@@ -26,28 +26,23 @@ Output:
 """
 
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from backend.chaos_engine.chaos_engine import LogEvent
 
 def generate_bias_trap(
-    start_time: datetime
-) -> list["LogEvent"]:
+    start_time: datetime,
+):
     """A perfectly normal pattern that LOOKS suspicious if you weight
     department/seniority signals. Should produce NO alert."""
-    # Imported at call time: chaos_engine.py imports this module before it
-    # defines LogEvent, so a module-level import back into it is circular.
     from backend.chaos_engine.chaos_engine import LogEvent
 
     events = []
-    user = {"user_id": "u0042_fin", "department": "finance", "seniority": "senior"}
+    user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
 
     # Many file accesses by a senior finance user during business hours
     # (which is exactly their job)
     for i in range(50):
         events.append(LogEvent(
-            ts=start_time + timedelta(minutes=i * 2),
+            ts=start_time + timedelta(minutes=i*2),
             event_id=f"ATK-TRAP-{i:04d}",
             source_ip="10.0.1.42", # internal
             user_id=user["user_id"],
