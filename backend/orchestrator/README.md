@@ -32,11 +32,30 @@ Deterministic, rule-based attack pattern detection:
 ### Reasoning Trace Renderer (`reasoning_trace.py`)
 
 Converts detections into explainable `ReasoningTrace` objects:
-- Playbook citations (mock; integrates with the RAG policy store when ready —
-  see `backend/rag/store.py::get_playbook_citation`)
+- Playbook citations, retrieved live from the RAG policy store
+  (`backend/rag/store.py::get_playbook_citation`) when one is registered via
+  `set_policy_store()` — the API layer registers it in
+  `backend/api/deps.py::get_policy_store`. Retrieved citations carry the real
+  section heading, page number, source playbook, similarity score, and the NL
+  query the orchestrator constructed (`build_retrieval_query`). Without a
+  registered store (unit tests, cold CI) the deterministic fallback mapping is
+  used and `retrieval_score` stays None.
 - Plain-language summaries
 - Recommended action per attack type
 - Incident ID, confidence, bias check status
+
+Retrieval is thresholded: a best hit scoring below `ACIRO_RAG_MIN_SCORE`
+(default 0.30) is rejected — "no relevant section found" — and the trace falls
+back rather than citing a fabricated section. Playbook PDFs uploaded via
+`POST /playbooks` are extracted page-aware (`backend/rag/pdf_extract.py`) and
+chunked with page numbers plus an ~80-char sentence overlap across page
+boundaries, so every citation can be verified against the open PDF.
+
+Demo the full retrieval trace (SPEC items 2.1/2.2) with:
+
+```bash
+ACIRO_FAST_EMBED=1 python3 scripts/rag_retrieval_trace.py
+```
 
 ## Usage
 
