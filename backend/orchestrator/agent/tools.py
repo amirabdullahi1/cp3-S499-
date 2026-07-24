@@ -504,7 +504,7 @@ def _playbook_snippet(query: str) -> Optional[str]:
     latest = max(files, key=lambda f: f.stat().st_mtime)
     try:
         lines = [ln.strip() for ln in latest.read_text(encoding="utf-8").splitlines()
-                 if ln.strip()]
+                 if ln.strip() and not ln.strip().startswith("[[PAGE:")]
     except OSError:
         return None
     terms = [w for w in str(query).lower().split() if len(w) > 3]

@@ -155,14 +155,23 @@ class Incident:
         events = self._triggering_events()
         triggering_iocs = self.triggering_iocs
 
-        citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
-        playbook_citation = {
-            "section": citation.get("section", "TBD"),
-            "title": citation.get("title", f"{self.attack_type} Response"),
-            # TODO: page/url are mocked until the RAG pipeline returns real refs.
-            "page": 0,
-            "url": citation.get("reference", "Playbook TBD"),
-        }
+        if self.trace.retrieval_score is not None:
+            # Citation came from real RAG retrieval (see build_reasoning_trace).
+            playbook_citation = {
+                "section": self.trace.playbook_section,
+                "title": self.trace.playbook_title or self.trace.playbook_section,
+                "page": self.trace.playbook_page or 0,
+                "url": self.trace.playbook_source or "",
+            }
+        else:
+            # Static fallback: no policy store registered in this process.
+            citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
+            playbook_citation = {
+                "section": citation.get("section", "TBD"),
+                "title": citation.get("title", f"{self.attack_type} Response"),
+                "page": 0,
+                "url": citation.get("reference", "Playbook TBD"),
+            }
 
         first = events[0] if events else {}
         contextual_metadata = {
@@ -184,6 +193,8 @@ class Incident:
             "confidence": self.trace.confidence,
             "plain_language_summary": self.trace.plain_language_summary,
             "bias_check_passed": self.trace.bias_check_passed,
+            "ioc_fields_used": self.trace.ioc_fields_used,
+            "demographic_fields_ignored": self.trace.demographic_fields_ignored,
             "contextual_metadata": contextual_metadata if include_context else {},
         }
 
@@ -205,10 +216,13 @@ def _all_incidents() -> list[Incident]:
       surfaced -- per NFR-EQ-03, and never reaches the API.
     """
     detection_corpus = [strip_for_detection(e) for e in get_corpus()]
+    raw_index = get_event_index()
     incidents: list[Incident] = []
     for attack_type, detector in DETECTORS.items():
         for detection in detector(detection_corpus):
-            trace = build_reasoning_trace(detection, attack_type, detection_corpus)
+            trace = build_reasoning_trace(
+                detection, attack_type, detection_corpus, raw_index=raw_index
+            )
             incident = Incident(detection, attack_type, trace)
             try:
                 trace.bias_check_passed = assert_trace_iocs_are_technical(incident)

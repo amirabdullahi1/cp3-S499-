@@ -15,8 +15,14 @@ RUN apt-get update && \
 COPY pyproject.toml .
 COPY backend/__init__.py backend/__init__.py
 
-# Install dependencies (editable so the package is importable in-place)
-RUN pip install --no-cache-dir -e "."
+# Install dependencies (editable so the package is importable in-place).
+# PIP_EXTRAS selects optional extras from pyproject.toml, e.g.
+# --build-arg PIP_EXTRAS=rag,embeddings — empty means base deps only.
+# PIP_EXTRA_INDEX_URL can point at the PyTorch CPU wheel index so the
+# embeddings extra doesn't drag in ~4 GB of CUDA libraries.
+ARG PIP_EXTRAS=
+ARG PIP_EXTRA_INDEX_URL=
+RUN pip install --no-cache-dir ${PIP_EXTRA_INDEX_URL:+--extra-index-url $PIP_EXTRA_INDEX_URL} -e ".${PIP_EXTRAS:+[$PIP_EXTRAS]}"
 
 # Copy the rest of the application code
 COPY backend/ backend/

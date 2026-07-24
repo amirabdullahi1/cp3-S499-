@@ -43,7 +43,7 @@ def generate_bias_trap(
     for i in range(50):
         events.append(LogEvent(
             ts=start_time + timedelta(minutes=i*2),
-            event_id=f"ATK-TRAP-{i:04d}",
+            event_id="",  # assigned after the global sort (EVT- prefix: benign)
             source_ip="10.0.1.42", # internal
             user_id=user["user_id"],
             department=user["department"],
@@ -51,6 +51,7 @@ def generate_bias_trap(
             action="file_access",
             resource=f"/data/fin/budget_{1976 + i}.xlsx",
             status="success",
-            session_id="sess_normal_workday"
+            session_id="sess_normal_workday",
+            _is_attack=False,
         ))
     return events

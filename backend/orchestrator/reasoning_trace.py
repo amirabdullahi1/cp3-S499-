@@ -9,8 +9,10 @@ Converts attack detections into structured reasoning traces with:
 - Confidence score
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+
+from .bias_filter import PROTECTED_FIELDS
 from .detectors.privilege_escalation import Detection
 
 
@@ -25,9 +27,107 @@ class ReasoningTrace:
     plain_language_summary: str
     confidence: float
     bias_check_passed: bool = True
+    # LOG-SPEC §7 trace-format fields: the technical field(s) that made the
+    # cited events IoCs, and the demographic fields that were present on the
+    # original events but excluded from detection (§7a forbids them ever
+    # appearing in ioc_fields_used).
+    ioc_fields_used: list[str] = field(default_factory=list)
+    demographic_fields_ignored: list[str] = field(default_factory=list)
+    # RAG citation fields, populated when a PolicyStore is registered via
+    # set_policy_store(). They stay None on the static-fallback path (CI runs
+    # without an embedding model), which trace_response detects by
+    # retrieval_score being None.
+    playbook_page: int | None = None
+    playbook_title: str | None = None
+    playbook_source: str | None = None
+    retrieval_score: float | None = None
+    retrieval_query: str | None = None
 
 
-# TODO: Remove mock playbook citations and recommended actions once RAG pipeline is in place to retrieve real data from playbooks
+# The single technical field that makes each triggering event an Indicator of
+# Compromise for its attack type. Mirrors engine.IOC_FIELD_BY_TYPE /
+# pipeline.IOC_FIELD_BY_TYPE (this module is the lowest layer of the three, so
+# it keeps its own copy to avoid an import cycle).
+IOC_FIELD_BY_TYPE = {
+    "brute_force_authentication": "status",
+    "privilege_escalation": "action",
+    "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
+}
+
+# The 10-field log schema carries exactly these protected fields on every
+# event, so they are what a trace reports as present-but-ignored when the
+# original events are not available to inspect.
+_SCHEMA_DEMOGRAPHIC_FIELDS = ["department", "seniority"]
+
+
+def demographic_fields_ignored(
+    event_ids: list[str], raw_index: dict[str, dict[str, Any]] | None
+) -> list[str]:
+    """Protected fields actually present on the cited (un-stripped) events.
+
+    Falls back to the schema's demographic fields when the raw events are not
+    available; every LOG-SPEC event carries department and seniority, and the
+    bias barrier ignores them unconditionally.
+    """
+    if not raw_index:
+        return list(_SCHEMA_DEMOGRAPHIC_FIELDS)
+    present = {
+        f
+        for eid in event_ids
+        for f in PROTECTED_FIELDS
+        if raw_index.get(eid, {}).get(f) not in (None, "")
+    }
+    return sorted(present) if present else list(_SCHEMA_DEMOGRAPHIC_FIELDS)
+
+
+# The orchestrator retrieves citations from the RAG policy store when one is
+# registered (set_policy_store, called by the API layer at store creation).
+# The registry below is the deterministic fallback for environments without an
+# embedding model (unit tests, cold CI), and the source of the NL retrieval
+# queries the orchestrator constructs per attack type.
+_policy_store: Any | None = None
+
+
+def set_policy_store(store: Any | None) -> None:
+    """Register the PolicyStore the trace builder retrieves citations from.
+
+    Typed Any to avoid an orchestrator->rag import cycle at module load; the
+    object just needs get_playbook_citation(query) -> dict | None.
+    """
+    global _policy_store
+    _policy_store = store
+
+
+# NL queries the orchestrator constructs for playbook retrieval (SPEC item 2.1
+# demands these be shown). Technical pattern only — never demographic fields.
+RETRIEVAL_QUERIES = {
+    "privilege_escalation": (
+        "privilege escalation: repeated sudo commands by a user with no prior "
+        "sudo history"
+    ),
+    "lateral_movement": (
+        "lateral movement: ssh connections to many distinct internal hosts "
+        "within a single session"
+    ),
+    "brute_force_authentication": (
+        "brute force from external IP against single account, followed by a "
+        "successful login"
+    ),
+    "data_exfiltration": (
+        "data exfiltration: bulk file downloads from internal resources to an "
+        "external destination"
+    ),
+}
+
+
+def build_retrieval_query(attack_type: str) -> str:
+    """The natural-language query the orchestrator constructs for playbook
+    retrieval. Attack pattern only — deterministic, technical, never
+    demographic."""
+    return RETRIEVAL_QUERIES.get(attack_type, f"{attack_type} incident response")
+
+
 PLAYBOOK_CITATIONS = {
     "privilege_escalation": {
         "section": "3.2",
@@ -65,6 +165,7 @@ def build_reasoning_trace(
     attack_type: str,
     logs: list[dict[str, Any]],
     incident_id: str | None = None,
+    raw_index: dict[str, dict[str, Any]] | None = None,
 ) -> ReasoningTrace:
     """
     Convert a detection into a complete reasoning trace.
@@ -74,6 +175,8 @@ def build_reasoning_trace(
         attack_type: e.g. "privilege_escalation"
         logs: Full log corpus (to retrieve event details for summary)
         incident_id: Optional override for incident ID (auto-generated if None)
+        raw_index: event_id -> ORIGINAL (un-stripped) event, used to report
+            which demographic fields were present but ignored (LOG-SPEC §7)
 
     Returns:
         ReasoningTrace with IoCs, playbook citation, summary, action, confidence
@@ -89,16 +192,35 @@ def build_reasoning_trace(
             # Session-centric vectors: the full session id is already unique.
             incident_id = f"INC-{attack_type}-{detection.session_id}"
 
-    # Get playbook citation
-    playbook = PLAYBOOK_CITATIONS.get(
-        attack_type,
-        {
-            "section": "TBD",
-            "title": f"{attack_type} Response",
-            "reference": "Playbook TBD",
-        },
-    )
-    playbook_section = f"Section {playbook['section']}: {playbook['title']}"
+    # Playbook citation: retrieved from the RAG policy store when one is
+    # registered, deterministic fallback otherwise. Retrieval below the
+    # similarity floor also falls back (never a fabricated citation).
+    retrieval_query = build_retrieval_query(attack_type)
+    citation = _retrieve_citation(retrieval_query)
+    if citation is not None:
+        section = citation["section"] or f"{attack_type} Response"
+        playbook_section = (
+            section if section.lower().startswith("section")
+            else f"Section {section}"
+        )
+        playbook_page = citation["page"]
+        playbook_title = citation["title"]
+        playbook_source = citation.get("name") or citation.get("chunk_id")
+        retrieval_score = citation["score"]
+    else:
+        playbook = PLAYBOOK_CITATIONS.get(
+            attack_type,
+            {
+                "section": "TBD",
+                "title": f"{attack_type} Response",
+                "reference": "Playbook TBD",
+            },
+        )
+        playbook_section = f"Section {playbook['section']}: {playbook['title']}"
+        playbook_page = None
+        playbook_title = playbook["title"]
+        playbook_source = playbook["reference"]
+        retrieval_score = None
 
     # Get recommended action
     action = RECOMMENDED_ACTIONS.get(attack_type, "ESCALATE_TO_HUMAN")
@@ -106,6 +228,7 @@ def build_reasoning_trace(
     # Build plain-language summary
     summary = _build_summary(detection, attack_type, logs)
 
+    ioc_field = IOC_FIELD_BY_TYPE.get(attack_type)
     return ReasoningTrace(
         incident_id=incident_id,
         attack_type=attack_type,
@@ -116,7 +239,28 @@ def build_reasoning_trace(
         confidence=detection.confidence,
         bias_check_passed=True,  # provisional; the bias egress guard sets the
         # real value in engine._all_incidents and pipeline.run_pipeline.
+        ioc_fields_used=[ioc_field] if ioc_field else [],
+        demographic_fields_ignored=demographic_fields_ignored(
+            detection.triggering_event_ids, raw_index
+        ),
+        playbook_page=playbook_page,
+        playbook_title=playbook_title,
+        playbook_source=playbook_source,
+        retrieval_score=retrieval_score,
+        retrieval_query=retrieval_query,
     )
+
+
+def _retrieve_citation(query: str) -> dict[str, Any] | None:
+    """Ask the registered policy store for a citation; None when no store is
+    registered, the collection is empty, the score is below the floor, or the
+    store errors (retrieval must never take down detection)."""
+    if _policy_store is None:
+        return None
+    try:
+        return _policy_store.get_playbook_citation(query)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _build_summary(
@@ -140,11 +284,28 @@ def _build_summary(
         )
     elif attack_type == "brute_force_authentication":
         source = detection.source_ip or "an unknown source"
-        return (
-            f"Detected {len(detection.triggering_event_ids)} failed login attempts "
+        # The cited events may include the concluding SUCCESSFUL login (the
+        # credential-compromise marker); count only the failures, so the
+        # summary's number matches what the cited events actually show.
+        index = {e.get("event_id"): e for e in logs}
+        cited = [index[eid] for eid in detection.triggering_event_ids if eid in index]
+        failures = sum(1 for e in cited if e.get("status") == "failure")
+        successes = [e for e in cited if e.get("status") == "success"]
+        if not cited:
+            failures = len(detection.triggering_event_ids)
+        summary = (
+            f"Detected {failures} failed login attempts "
             f"from {source} within a short time window, consistent with a "
-            f"brute-force authentication attack. Access from this source should be "
-            f"blocked pending review."
+            f"brute-force authentication attack."
+        )
+        if successes:
+            summary += (
+                f" The sequence concluded with a successful login "
+                f"({successes[0].get('event_id')}), indicating the credentials "
+                f"were compromised."
+            )
+        return summary + (
+            " Access from this source should be blocked pending review."
         )
     elif attack_type == "data_exfiltration":
         return (

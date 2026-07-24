@@ -41,8 +41,6 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
-from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
-
 
 # ---------------------------------------------------------------------------
 # Schema constants — match spec exactly

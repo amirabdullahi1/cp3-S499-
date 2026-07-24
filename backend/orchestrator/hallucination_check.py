@@ -32,9 +32,11 @@ Checks performed:
   5. BIAS_LEAKAGE         — summary uses department/seniority as justification
   6. MALFORMED_FIELD      — confidence out of [0,1], empty event id list, etc.
 
-Also reports a systemic observation: playbook citations in reasoning_trace.py
-are currently hardcoded mock data (see its TODO), so section numbers are not
-grounded in actual RAG retrieval. This is documented in the report header.
+Citation grounding: reasoning_trace.py retrieves citations from the RAG policy
+store when one is registered (set_policy_store); such traces carry a non-null
+retrieval_score and their section titles are real playbook headings. Without a
+store the hardcoded fallback mapping is used, and the WRONG_PLAYBOOK_REF check
+applies its static keyword heuristic.
 
 Usage:
     # Validate traces against the log corpus they were generated from
@@ -210,17 +212,26 @@ def check_miscounted_ioc(trace: dict, index: LogIndex) -> list[Finding]:
 def check_playbook_reference(trace: dict) -> list[Finding]:
     """
     Playbook section title and recommended action must match the correct
-    mapping for the attack type. NOTE: citations in reasoning_trace.py are
-    currently mocked (hardcoded PLAYBOOK_CITATIONS dict) — this check
-    verifies internal consistency, not retrieval grounding.
+    mapping for the attack type.
+
+    Two citation modes exist (reasoning_trace.build_reasoning_trace):
+    - static fallback (no policy store registered): the section comes from the
+      hardcoded mapping, so the keyword check below verifies internal
+      consistency.
+    - RAG-retrieved (trace carries a non-null retrieval_score): the section is
+      a real playbook heading whose grounding is enforced by the similarity
+      floor and verified against the open PDF (SPEC 2.5), and need not contain
+      the static keywords — the keyword heuristic is skipped to avoid flagging
+      legitimate retrieved citations. The action check always applies.
     """
     findings = []
     attack_type = trace.get("attack_type", "")
     section = trace.get("playbook_section", "").lower()
     action = trace.get("recommended_action", "")
+    retrieved = trace.get("retrieval_score") is not None
 
     expected_kws = EXPECTED_SECTION_KEYWORDS.get(attack_type)
-    if expected_kws and section:
+    if expected_kws and section and not retrieved:
         if not any(kw in section for kw in expected_kws):
             findings.append(Finding(
                 category="WRONG_PLAYBOOK_REF",
@@ -378,10 +389,13 @@ def validate_all(traces: list[dict], logs: list[dict]) -> list[TraceReport]:
 # ---------------------------------------------------------------------------
 
 SYSTEMIC_NOTES = [
-    "Playbook citations in reasoning_trace.py are hardcoded mock data "
-    "(PLAYBOOK_CITATIONS dict, see its TODO). Section numbers are not "
-    "grounded in RAG retrieval, so citation accuracy cannot exceed the "
-    "accuracy of the mock table until the retrieval pipeline replaces it.",
+    "Playbook citations are RAG-retrieved when a policy store is registered "
+    "(reasoning_trace.set_policy_store): the trace then carries the real "
+    "section heading, page, and similarity score, and retrieval below the "
+    "ACIRO_RAG_MIN_SCORE floor falls back rather than fabricating a citation. "
+    "Traces with retrieval_score=None were built on the static fallback "
+    "mapping (no store registered in that process), where citation accuracy "
+    "equals the accuracy of the hardcoded table.",
     "Summaries are template-generated (_build_summary), so linguistic "
     "hallucination risk is currently low; the dominant risks are count "
     "mismatches between summary templates and triggering_event_ids, and "
