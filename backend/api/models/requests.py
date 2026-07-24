@@ -3,9 +3,16 @@ from typing import Optional
 from enum import Enum
 
 
+class ChatMessage(BaseModel):
+    """A single turn in a conversation (prior context for multi-turn chat)."""
+    role: str  # "user" or "assistant"
+    content: str
+
+
 class QueryRequest(BaseModel):
     """Natural language query request from Chat Panel"""
     text: str
+    history: Optional[list[ChatMessage]] = None
 
 class UpdateDetectorConfidenceThresholdRequest(BaseModel):
     """Detector configuration from Admin Panel"""
