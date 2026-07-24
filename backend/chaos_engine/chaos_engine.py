@@ -141,6 +141,12 @@ class LogEvent:
         }
 
 
+# Imported here (after LogEvent is defined) rather than at module top: bias_trap_sequence
+# imports LogEvent back from this module, and importing it before LogEvent exists would
+# raise ImportError on the circular reference.
+from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+
+
 # ---------------------------------------------------------------------------
 # User pool
 # ---------------------------------------------------------------------------
