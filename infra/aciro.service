@@ -1,0 +1,23 @@
+[Unit]
+Description=ACIRO Stack (docker compose)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=10
+WorkingDirectory=/home/aciro/aciro
+
+# FRONTEND_BACKEND_URL must be set in /etc/systemd/system/aciro.service.d/override.conf
+# or via: systemctl edit aciro
+# e.g.
+#   [Service]
+#   Environment="NEXT_PUBLIC_API_BASE_URL=http://100.64.0.9:8000"
+Environment="NEXT_PUBLIC_API_BASE_URL=http://localhost:8000"
+
+ExecStart=/usr/bin/docker compose up
+ExecStop=/usr/bin/docker compose down
+
+[Install]
+WantedBy=multi-user.target

@@ -1,51 +1,44 @@
 #!/usr/bin/env bash
 #
-# ACIRO deploy — pull, rebuild, restart
-# ──────────────────────────────────────
-# Pulls the latest code from GitLab, rebuilds Docker images, and lets
-# systemd restart the containers with the new images. No sudo required —
-# the aciro user only needs Docker group membership.
+# ACIRO deploy — pull, rebuild, restart (docker compose edition)
+# ──────────────────────────────────────────────────────────────
+# Pulls the latest code from GitLab, rebuilds images via docker compose,
+# and restarts all services. No sudo required.
 #
-# Run ON the Jetson:
+# Run ON the server:
 #   bash ~/aciro/infra/deploy.sh
 #
-# Run remotely (from your machine or CI):
-#   ssh aciro@<jetson-ip> 'bash ~/aciro/infra/deploy.sh'
+# Run remotely:
+#   ssh aciro@<server-ip> 'bash ~/aciro/infra/deploy.sh'
 #
 # With a GitLab token:
-#   ssh aciro@<jetson-ip> 'GITLAB_TOKEN=<token> GITLAB_TOKEN_USER=<user> bash ~/aciro/infra/deploy.sh'
+#   ssh aciro@<server-ip> 'GITLAB_TOKEN=<token> GITLAB_TOKEN_USER=<user> bash ~/aciro/infra/deploy.sh'
 #
 # Environment variables:
-#   GITLAB_TOKEN      — PAT or deploy token value (optional; updates git remote)
-#   GITLAB_TOKEN_USER — HTTP Basic username for the token:
-#                         PAT         -> your GitLab @username
-#                         Deploy token -> the Username field in GitLab UI
-#                                        (NOT the Name; usually gitlab+deploy-token-NNNNNN)
-#   DEPLOY_BRANCH     — branch to deploy (default: main)
-#   ACIRO_DIR         — project directory on the Jetson (default: ~/aciro)
-#   SKIP_BACKEND          — set to 1 to skip backend image rebuild
-#   SKIP_FRONTEND         — set to 1 to skip frontend image rebuild
+#   GITLAB_TOKEN          — PAT or deploy token value (optional)
+#   GITLAB_TOKEN_USER     — HTTP Basic username for the token:
+#                             PAT          -> your GitLab @username
+#                             Deploy token -> the Username field in GitLab UI
+#                                            (usually gitlab+deploy-token-NNNNNN)
+#   DEPLOY_BRANCH         — branch to deploy (default: main)
+#   ACIRO_DIR             — project directory on the server (default: ~/aciro)
 #   FRONTEND_BACKEND_URL  — URL browsers use to reach the backend API, baked into
-#                           the frontend JS bundle at build time (e.g. http://100.x.x.x:8000).
-#                           Without this the frontend defaults to localhost:8000 and
-#                           browsers outside the Jetson won't reach the backend.
-#
+#                           the frontend JS bundle at build time.
+#                           e.g. http://100.64.0.9:8000
+#                           Without this the frontend defaults to http://localhost:8000.
+#   SKIP_PULL             — set to 1 to skip git pull (useful for local testing)
+
 set -euo pipefail
 
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 ACIRO_DIR="${ACIRO_DIR:-${HOME}/aciro}"
 GITLAB_TOKEN="${GITLAB_TOKEN:-}"
 GITLAB_TOKEN_USER="${GITLAB_TOKEN_USER:-}"
-SKIP_BACKEND="${SKIP_BACKEND:-0}"
-SKIP_FRONTEND="${SKIP_FRONTEND:-0}"
 FRONTEND_BACKEND_URL="${FRONTEND_BACKEND_URL:-}"
+SKIP_PULL="${SKIP_PULL:-0}"
 
-BACKEND_IMAGE="aciro-backend"
-FRONTEND_IMAGE="aciro-frontend"
-BACKEND_CONTAINER="aciro-backend"
-FRONTEND_CONTAINER="aciro-frontend"
 HEALTH_URL="http://localhost:8000/health"
-HEALTH_TIMEOUT=60
+HEALTH_TIMEOUT=120
 
 # ── Helpers ────────────────────────────────────────────────────────
 info() { echo ">> $*"; }
@@ -54,12 +47,18 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 check_prereqs() {
   command -v docker &>/dev/null || fail "docker not found"
-  command -v git    &>/dev/null || fail "git not found"
-  [[ -d "${ACIRO_DIR}/.git" ]]  || fail "${ACIRO_DIR} is not a git repo"
+  docker compose version &>/dev/null || fail "docker compose plugin not found (need Docker >= 20.10)"
+  command -v git &>/dev/null || fail "git not found"
+  [[ -d "${ACIRO_DIR}/.git" ]] || fail "${ACIRO_DIR} is not a git repo"
 }
 
 # ── Step 1: Pull ───────────────────────────────────────────────────
 pull_latest() {
+  if [[ "${SKIP_PULL}" == "1" ]]; then
+    info "[1/4] Skipping pull (SKIP_PULL=1)"
+    return 0
+  fi
+
   info "[1/4] Pulling ${DEPLOY_BRANCH} in ${ACIRO_DIR}"
   cd "${ACIRO_DIR}"
 
@@ -83,15 +82,10 @@ pull_latest() {
     fetch_url="$(git remote get-url origin)"
   fi
 
-  # -c credential.helper='' disables any credential store on the Jetson
-  # that might intercept and override the URL credentials.
-  # GIT_TERMINAL_PROMPT=0 fails fast instead of hanging for input.
   GIT_TERMINAL_PROMPT=0 \
     git -c credential.helper='' \
     fetch "${fetch_url}" "${DEPLOY_BRANCH}:refs/remotes/origin/${DEPLOY_BRANCH}"
 
-  # The repo may have been cloned with --depth 1 on a different branch,
-  # so the local branch might not exist yet. Create it if needed.
   if git rev-parse --verify "${DEPLOY_BRANCH}" >/dev/null 2>&1; then
     git checkout "${DEPLOY_BRANCH}"
   else
@@ -102,63 +96,25 @@ pull_latest() {
   info "   Now at $(git log -1 --oneline)"
 }
 
-# ── Step 2: Rebuild ────────────────────────────────────────────────
-rebuild_images() {
-  info "[2/4] Rebuilding Docker images"
+# ── Step 2: Build & restart ────────────────────────────────────────
+compose_up() {
+  info "[2/4] Building images and restarting services"
   cd "${ACIRO_DIR}"
 
-  if [[ "${SKIP_BACKEND}" != "1" ]]; then
-    info "   Building ${BACKEND_IMAGE}..."
-    docker build -t "${BACKEND_IMAGE}" -f Containerfile . \
-      || fail "Backend image build failed"
-  else
-    info "   Skipping backend (SKIP_BACKEND=1)"
+  if [[ -z "${FRONTEND_BACKEND_URL}" ]]; then
+    warn "FRONTEND_BACKEND_URL not set — frontend will default to http://localhost:8000"
+    warn "Browsers on other machines won't reach the backend. Set FRONTEND_BACKEND_URL to fix this."
   fi
 
-  if [[ "${SKIP_FRONTEND}" != "1" ]]; then
-    info "   Building ${FRONTEND_IMAGE}..."
-    if [[ -z "${FRONTEND_BACKEND_URL}" ]]; then
-      warn "FRONTEND_BACKEND_URL not set — frontend will default to http://localhost:8000 (browsers won't reach the backend)"
-    fi
-    docker build \
-      --build-arg NEXT_PUBLIC_API_BASE_URL="${FRONTEND_BACKEND_URL:-http://localhost:8000}" \
-      -t "${FRONTEND_IMAGE}" -f frontend/Containerfile frontend/ \
-      || fail "Frontend image build failed"
-  else
-    info "   Skipping frontend (SKIP_FRONTEND=1)"
-  fi
+  # NEXT_PUBLIC_API_BASE_URL is read by docker-compose.yml as a build arg
+  # for the frontend service. It must be a URL the *browser* can reach.
+  NEXT_PUBLIC_API_BASE_URL="${FRONTEND_BACKEND_URL:-http://localhost:8000}" \
+    docker compose up --build --detach --remove-orphans
 }
 
-# ── Step 3: Restart ────────────────────────────────────────────────
-restart_containers() {
-  info "[3/4] Restarting containers"
-
-  # Images are now rebuilt under the same tags. Stop the running containers —
-  # systemd (Restart=always, RestartSec=5) will restart them automatically,
-  # running ExecStartPre (rm old container) then ExecStart (docker run),
-  # which picks up the new images since Docker resolves tags at runtime.
-  local containers=()
-  [[ "${SKIP_BACKEND}"  != "1" ]] && containers+=("${BACKEND_CONTAINER}")
-  [[ "${SKIP_FRONTEND}" != "1" ]] && containers+=("${FRONTEND_CONTAINER}")
-
-  for ctr in "${containers[@]}"; do
-    info "   Stopping and removing ${ctr} so systemd recreates from new image..."
-    docker stop "${ctr}" >/dev/null 2>&1 || true
-    docker rm -f "${ctr}" >/dev/null 2>&1 || true
-  done
-
-  info "   Waiting for systemd to restart containers (~10s)..."
-  sleep 10
-}
-
-# ── Step 4: Verify ─────────────────────────────────────────────────
+# ── Step 3: Verify ─────────────────────────────────────────────────
 verify_health() {
-  info "[4/4] Health check"
-
-  if [[ "${SKIP_BACKEND}" == "1" ]]; then
-    info "   Backend skipped, nothing to health-check"
-    return 0
-  fi
+  info "[3/4] Waiting for backend health check"
 
   local elapsed=0
   while (( elapsed < HEALTH_TIMEOUT )); do
@@ -167,33 +123,27 @@ verify_health() {
       info "   Backend healthy (${body})"
       break
     }
-    sleep 3
-    elapsed=$((elapsed + 3))
+    sleep 5
+    elapsed=$(( elapsed + 5 ))
   done
 
   if (( elapsed >= HEALTH_TIMEOUT )); then
     warn "Backend did not become healthy within ${HEALTH_TIMEOUT}s"
-    warn "Check logs: docker logs ${BACKEND_CONTAINER}"
+    warn "Check logs: docker compose -f ${ACIRO_DIR}/docker-compose.yml logs backend"
     return 1
   fi
 
-  if [[ "${SKIP_FRONTEND}" != "1" ]]; then
-    if curl -sf "http://localhost:3000" >/dev/null 2>&1; then
-      info "   Frontend healthy"
-    else
-      warn "Frontend not responding on :3000 — check: docker logs ${FRONTEND_CONTAINER}"
-    fi
+  if curl -sf "http://localhost:3000" >/dev/null 2>&1; then
+    info "   Frontend healthy"
+  else
+    warn "Frontend not responding on :3000 — check: docker compose logs frontend"
   fi
 }
 
-# ── Cleanup ────────────────────────────────────────────────────────
+# ── Step 4: Cleanup ────────────────────────────────────────────────
 cleanup() {
-  local dangling
-  dangling="$(docker images -qf dangling=true 2>/dev/null)"
-  if [[ -n "${dangling}" ]]; then
-    info "   Pruning dangling images..."
-    docker image prune -f >/dev/null 2>&1 || true
-  fi
+  info "[4/4] Pruning unused images"
+  docker image prune -f >/dev/null 2>&1 || true
 }
 
 # ── Main ───────────────────────────────────────────────────────────
@@ -201,8 +151,7 @@ main() {
   info "ACIRO deploy — $(date -Iseconds)"
   check_prereqs
   pull_latest
-  rebuild_images
-  restart_containers
+  compose_up
   verify_health
   cleanup
   info "Deploy complete."
