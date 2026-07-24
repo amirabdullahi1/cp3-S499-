@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import {
   AttackTypeBadge,
+  Button,
   PageHeader,
   Panel,
   Select,
@@ -32,12 +33,17 @@ const ATTACK_OPTIONS: AttackType[] = [
   "privilege_escalation",
 ];
 const SEVERITY_OPTIONS: Severity[] = ["low", "medium", "high", "critical"];
+const PAGE_SIZE = 50;
+// The tallies/timeline corpus view is bounded to keep the marker count sane.
+const CORPUS_VIEW_LIMIT = 500;
 
 export default function ThreatMapPage() {
   // Full set (for severity tallies + timeline) and the filtered table view.
   const [all, setAll] = useState<IncidentListItem[] | null>(null);
+  const [corpusTotal, setCorpusTotal] = useState(0);
   const [rows, setRows] = useState<IncidentListItem[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [attackType, setAttackType] = useState<AttackType | "">("");
@@ -50,11 +56,12 @@ export default function ThreatMapPage() {
   // Severity tallies + timeline come from the unfiltered corpus.
   useEffect(() => {
     let alive = true;
-    listIncidents({ limit: 500 })
+    listIncidents({ limit: CORPUS_VIEW_LIMIT })
       .then((res) => {
         if (!alive) return;
         knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
         setAll(res.incidents);
+        setCorpusTotal(res.total_count);
       })
       .catch(
         (e: unknown) =>
@@ -87,7 +94,7 @@ export default function ThreatMapPage() {
   useEffect(() => {
     const id = setInterval(() => {
       if (document.hidden) return;
-      listIncidents({ limit: 500 })
+      listIncidents({ limit: CORPUS_VIEW_LIMIT })
         .then((res) => {
           const known = knownIds.current;
           const fresh = known
@@ -95,16 +102,18 @@ export default function ThreatMapPage() {
             : 0;
           knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
           setAll(res.incidents);
+          setCorpusTotal(res.total_count);
           setError(null);
           if (fresh > 0) {
             setAnnouncement(
-              `${fresh} new incident${fresh === 1 ? "" : "s"} detected, ${res.incidents.length} in corpus`,
+              `${fresh} new incident${fresh === 1 ? "" : "s"} detected, ${res.total_count} in corpus`,
             );
           }
         })
         .catch(() => {});
       listIncidents({
-        limit: 500,
+        limit: PAGE_SIZE,
+        offset,
         attack_type: attackType || undefined,
         severity: severity || undefined,
       })
@@ -115,7 +124,7 @@ export default function ThreatMapPage() {
         .catch(() => {});
     }, refreshSec * 1000);
     return () => clearInterval(id);
-  }, [refreshSec, attackType, severity]);
+  }, [refreshSec, attackType, severity, offset]);
 
   // Table view honours the active filters (server-side).
   useEffect(() => {
@@ -124,12 +133,19 @@ export default function ThreatMapPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(null);
     listIncidents({
-      limit: 500,
+      limit: PAGE_SIZE,
+      offset,
       attack_type: attackType || undefined,
       severity: severity || undefined,
     })
       .then((res) => {
         if (!alive) return;
+        // A shrunken result set (e.g. corpus regenerated) can strand the
+        // offset past the end — snap back to the first page.
+        if (res.incidents.length === 0 && offset > 0 && res.total_count > 0) {
+          setOffset(0);
+          return;
+        }
         setRows(res.incidents);
         setTotal(res.total_count);
       })
@@ -141,7 +157,7 @@ export default function ThreatMapPage() {
     return () => {
       alive = false;
     };
-  }, [attackType, severity]);
+  }, [attackType, severity, offset]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
@@ -162,7 +178,13 @@ export default function ThreatMapPage() {
         title="Threat Map"
         right={
           <p className="mono text-sm text-muted">
-            {all ? `${all.length} incidents detected in corpus` : "loading…"}
+            {all
+              ? `${corpusTotal || all.length} incidents detected in corpus${
+                  corpusTotal > CORPUS_VIEW_LIMIT
+                    ? ` · timeline shows first ${CORPUS_VIEW_LIMIT}`
+                    : ""
+                }`
+              : "loading…"}
           </p>
         }
       />
@@ -224,7 +246,10 @@ export default function ThreatMapPage() {
             <Select
               aria-label="Filter by attack type"
               value={attackType}
-              onChange={(e) => setAttackType(e.target.value as AttackType | "")}
+              onChange={(e) => {
+                setAttackType(e.target.value as AttackType | "");
+                setOffset(0);
+              }}
               className="w-48"
             >
               <option value="">All</option>
@@ -240,7 +265,10 @@ export default function ThreatMapPage() {
             <Select
               aria-label="Filter by severity"
               value={severity}
-              onChange={(e) => setSeverity(e.target.value as Severity | "")}
+              onChange={(e) => {
+                setSeverity(e.target.value as Severity | "");
+                setOffset(0);
+              }}
               className="w-36"
             >
               <option value="">All</option>
@@ -312,6 +340,34 @@ export default function ThreatMapPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {rows && total > PAGE_SIZE && (
+          <nav
+            aria-label="Incident index pages"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5"
+          >
+            <span className="mono text-xs text-muted">
+              Showing {offset + 1}–{offset + rows.length} of {total}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                className="px-3 py-1 text-xs"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              >
+                ‹ Prev
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-3 py-1 text-xs"
+                disabled={offset + PAGE_SIZE >= total}
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+              >
+                Next ›
+              </Button>
+            </div>
+          </nav>
         )}
       </Panel>
     </div>
