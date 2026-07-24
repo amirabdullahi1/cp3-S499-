@@ -6,7 +6,15 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `${decodeURIComponent(id)} — Reasoning — ACIRO` };
+  // A malformed %-sequence would make decodeURIComponent throw and error the
+  // route during metadata generation; fall back to the raw id.
+  let label = id;
+  try {
+    label = decodeURIComponent(id);
+  } catch {
+    // keep the raw id
+  }
+  return { title: `${label} — Reasoning — ACIRO` };
 }
 
 export default function ReasoningDetailLayout({

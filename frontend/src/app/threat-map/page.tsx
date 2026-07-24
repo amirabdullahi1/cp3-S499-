@@ -94,10 +94,15 @@ export default function ThreatMapPage() {
   // while the tab is hidden; transient poll failures keep the last good data.
   useEffect(() => {
     if (paused) return;
+    // Guards an in-flight tick from applying after the effect is torn down by
+    // a filter/offset change (clearInterval stops future ticks but not a
+    // promise already awaiting).
+    let alive = true;
     const id = setInterval(() => {
       if (document.hidden) return;
       listIncidents({ limit: CORPUS_VIEW_LIMIT })
         .then((res) => {
+          if (!alive) return;
           const known = knownIds.current;
           const fresh = known
             ? res.incidents.filter((i) => !known.has(i.incident_id)).length
@@ -120,12 +125,23 @@ export default function ThreatMapPage() {
         severity: severity || undefined,
       })
         .then((res) => {
+          if (!alive) return;
+          // Same snap-back as the filter effect: if the corpus shrank (a fresh
+          // corpus was generated) while we're on a later page, return to page 1
+          // instead of stranding the user on a false "no matching incidents".
+          if (res.incidents.length === 0 && offset > 0 && res.total_count > 0) {
+            setOffset(0);
+            return;
+          }
           setRows(res.incidents);
           setTotal(res.total_count);
         })
         .catch(() => {});
     }, refreshSec * 1000);
-    return () => clearInterval(id);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, [refreshSec, attackType, severity, offset, paused]);
 
   // Table view honours the active filters (server-side).

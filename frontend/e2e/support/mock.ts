@@ -40,8 +40,13 @@ export type Incident = {
 export function makeIncidents(count = 120): Incident[] {
   const out: Incident[] = [];
   for (let i = 0; i < count; i++) {
+    // attack_type and severity are deliberately DECORRELATED so a param
+    // cross-wiring bug can't pass a filter test — each severity group spans all
+    // attack types and vice-versa. This diagonal keeps exactly 30 of each
+    // (marginal counts) while making the two axes independent.
     const attack = ATTACKS[i % ATTACKS.length];
-    const severity = SEVERITIES[i % SEVERITIES.length];
+    const severity =
+      SEVERITIES[(i + Math.floor(i / ATTACKS.length)) % SEVERITIES.length];
     out.push({
       incident_id: `INC-${attack}-${String(i).padStart(4, "0")}`,
       attack_type: attack,

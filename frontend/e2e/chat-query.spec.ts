@@ -3,7 +3,9 @@
  * event_id/timestamp/source_ip/user_id + cited playbook; §3.3.3 alt flows:
  * empty-query validation, no-match indication) and demo Items 4.3 (Tier-3
  * causal chain), 4.4 (hallucination refusal), 4.5 (US1 round-trip), plus the
- * multi-turn history the deployed backend expects.
+ * multi-turn history param (ported ahead of the AI-orchestration backend half;
+ * the deployed backend ignores it until that merges — this asserts the frontend
+ * SENDS it correctly).
  */
 import { expect, test } from "@playwright/test";
 import { mockApi } from "./support/mock";
@@ -122,6 +124,26 @@ test("multi-turn: the second query sends prior turns as history", async ({ page 
   const hist = queryLog[1].history as Array<{ role: string; content: string }>;
   expect(hist.some((m) => m.role === "user" && m.content === "first question")).toBe(true);
   expect(hist.some((m) => m.role === "assistant")).toBe(true);
+});
+
+test("REQ-3 / Alt Flow 3: a query error is announced and the input is preserved for retry", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/query", (route) =>
+    route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "LLM upstream error" }),
+    }),
+  );
+  await page.goto("/chat-query");
+  const box = page.getByRole("textbox", { name: "Query the log corpus" });
+  await box.fill("show me failed logins for u0012");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // Error bubble is announced in the conversation log...
+  await expect(page.getByRole("log")).toContainText(/LLM upstream error|Query failed/i);
+  // ...and the failed query is restored to the composer so retry is one keypress.
+  await expect(box).toHaveValue("show me failed logins for u0012");
 });
 
 test("Clear chat empties the conversation and returns focus to the composer", async ({ page }) => {

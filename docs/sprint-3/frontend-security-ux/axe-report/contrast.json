@@ -972,15 +972,6 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "caption.sr-only",
-    "text": "Detected incidents match",
-    "fontPx": 14,
-    "ratio": 16.79,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
     "screen": "admin",
     "label": "h1.text-2xl",
     "text": "Admin Panel",

@@ -95,8 +95,11 @@ function scanContrast() {
     const direct = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!direct) continue;
     const cs = getComputedStyle(el);
-    // Only elements actually painted on screen (skip head/hidden/overlay nodes).
-    if (cs.display === "none" || cs.visibility === "hidden" || !el.getClientRects().length) continue;
+    // Only elements actually painted and readable on screen — skip head/hidden
+    // nodes, fully-transparent elements, and sr-only text (clipped to ~1px).
+    if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || !el.getClientRects().length) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) continue;
     const ownBg = toRGBA(cs.backgroundColor);
     if (ownBg.a >= 0.999) continue; // opaque own bg → axe already computed it
     const bg = effectiveBg(el);

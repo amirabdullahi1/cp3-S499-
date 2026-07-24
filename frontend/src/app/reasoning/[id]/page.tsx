@@ -19,9 +19,18 @@ import {
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
 import { formatTimestamp } from "@/lib/format";
 
+/** decodeURIComponent that never throws on a malformed %-sequence. */
+function safeDecode(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 export default function ReasoningDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
 
   const [trace, setTrace] = useState<TracingCitingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);

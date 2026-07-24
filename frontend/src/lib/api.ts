@@ -160,6 +160,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  return parseResponse<T>(res);
+}
+
+/** Shared response handling: tolerant of non-JSON bodies, and surfaces a
+ * plain-string `detail` verbatim (stringifying it showed literal JSON quotes). */
+async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -174,8 +180,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       data && typeof data === "object" && "detail" in data
         ? (data as { detail: unknown }).detail
         : null;
-    // Plain-string details pass through verbatim; stringifying them showed
-    // users literal JSON quotes.
     const detail =
       (typeof rawDetail === "string"
         ? rawDetail
@@ -283,16 +287,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
   } catch (cause) {
     throw new ApiError(0, `Cannot reach the API at ${BASE_URL}.`, cause);
   }
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const detail =
-      data && typeof data === "object" && "detail" in data
-        ? JSON.stringify((data as { detail: unknown }).detail)
-        : res.statusText;
-    throw new ApiError(res.status, detail || `HTTP ${res.status}`, data);
-  }
-  return data as T;
+  return parseResponse<T>(res);
 }
 
 export function uploadPlaybook(

@@ -120,7 +120,6 @@ ratio — turning the triage's hand-measured values into reproducible numbers.
 | `h1.text-2xl` | Threat Map | 24 | **16.79:1** | 3:1 | Pass |
 | `button.inline-flex` | Pause live updates | 12 | **16.79:1** | 4.5:1 | Pass |
 | `p.mono` | 2 | 30 | **16.79:1** | 3:1 | Pass |
-| `caption.sr-only` | Detected incidents match | 14 | **16.79:1** | 4.5:1 | Pass |
 | `h1.text-2xl` | Admin Panel | 24 | **16.79:1** | 3:1 | Pass |
 | `span.mono` | 0.50 | 18 | **16.79:1** | 4.5:1 | Pass |
 | `label.flex` | Enable notifications | 14 | **16.79:1** | 4.5:1 | Pass |

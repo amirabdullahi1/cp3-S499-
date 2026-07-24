@@ -4,9 +4,11 @@
  * enum values, suggestion only) and Item 4.2 (event-id → raw-record round-trip).
  */
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { ACTION_ENUM, mockApi } from "./support/mock";
 
 const INCIDENT = "INC-brute_force_authentication-0000";
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
@@ -68,6 +70,13 @@ test("Item 4.2: clicking a cited event id reveals the raw record", async ({ page
     page.getByRole("definition").filter({ hasText: "login_success" }),
   ).toBeVisible();
   await expect(page.getByText("u0012_[redacted]")).toBeVisible();
+});
+
+test("REQ-7: the reasoning detail page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto(`/reasoning/${INCIDENT}`);
+  await expect(page.getByRole("heading", { level: 1, name: INCIDENT })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
 });
 
 test("404: unknown incident shows a not-found state, not a crash", async ({ page }) => {
