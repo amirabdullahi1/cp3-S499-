@@ -448,6 +448,36 @@ class PolicyStore:
         vector = self.embedder.embed([query_text])[0]
         return self.backend.search(collection, vector, top_k)
 
+    def _mmr_select(
+        query_vector: list[float],
+        candidates: list[dict[str, Any]],
+        top_k: int,
+        lambda_mult: float,
+    ) -> list[dict[str, Any]]:
+        """Greedily select top_k candidates maximizing:
+        lambda * sim(query, doc) - (1 - lambda) * max_sim(doc, selected)
+        candidates: hits from backend.search() each with a vector, (with_vectors) must be set to
+        True, lambda mult close to 1 favors the relevence close to 0 favors diversity
+        """
+        pool = list(candidates)
+        selected: list[dict[str, Any]] = []
+
+        while pool and len(selected) < top_k:
+            best_idx, best_scored = None, float("-inf")
+            for i, cand in enumerate(pool):
+                relevance = _cosine(query_vector, cand["vector"])
+                if selected:
+                    redundancy = max(
+                        _cosine(cand["vector"], s["vector"]) for s in selected
+                    )
+                else:
+                    redundancy = 0.0
+                mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
+                if mmr_score > best_scored:
+                    best_idx, best_scored = i, mmr_score
+            selected.append(pool.pop(best_idx))
+        return selected
+
     def query_logs(
         self, text: str, top_k: int = 5, max_events: int = 20
     ) -> dict[str, Any]:
