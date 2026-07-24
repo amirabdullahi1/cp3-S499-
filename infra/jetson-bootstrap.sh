@@ -141,7 +141,7 @@ if [[ -n "${HEADSCALE_URL}" && -n "${TS_AUTHKEY}" ]]; then
   tailscale up \
     --login-server "${HEADSCALE_URL}" \
     --authkey "${TS_AUTHKEY}" \
-    --hostname "aciro-jetson" \
+    --hostname "${TS_HOSTNAME:-aciro-server}" \
     --accept-routes \
     --force-reauth
   echo "   Joined. Tailnet IP:"
@@ -150,7 +150,7 @@ else
   echo "   HEADSCALE_URL or TS_AUTHKEY not set; skipping VPN join."
   echo "   Run this later as root once you have a pre-auth key:"
   echo "     curl -fsSL https://tailscale.com/install.sh | sh"
-  echo "     tailscale up --login-server <URL> --authkey <KEY> --hostname aciro-jetson"
+  echo "     tailscale up --login-server <URL> --authkey <KEY> --hostname aciro-server"
 fi
 
 echo ">> [7/8] Building ACIRO container images"

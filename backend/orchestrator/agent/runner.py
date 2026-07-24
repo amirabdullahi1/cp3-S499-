@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 from . import ollama
 from .planner import demographic_fields, plan_query
@@ -91,7 +94,12 @@ class AgentResult:
     llm_used: bool = False
 
 
-def run_agent(text: str, *, source: Optional[LogSource] = None) -> AgentResult:
+def run_agent(
+    text: str,
+    *,
+    source: Optional[LogSource] = None,
+    history: Optional[list[dict[str, str]]] = None,
+) -> AgentResult:
     """Answer a query. Uses Ollama tool-calling when configured, else the
     deterministic planner; any Ollama failure falls back deterministically."""
     # Safety net: a deterministic full-corpus detector scan, computed up front so
@@ -100,15 +108,20 @@ def run_agent(text: str, *, source: Optional[LogSource] = None) -> AgentResult:
     overview = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            return _run_ollama(text, source, overview)
-        except Exception:  # noqa: BLE001 - offline / model error -> deterministic
-            pass
+            return _run_ollama(text, source, overview, history)
+        except Exception:
+            logger.exception("Ollama call failed; falling back to deterministic agent")
     return _run_deterministic(text, source, overview)
 
 
-def answer_query(text: str, *, source: Optional[LogSource] = None) -> dict[str, Any]:
+def answer_query(
+    text: str,
+    *,
+    source: Optional[LogSource] = None,
+    history: Optional[list[dict[str, str]]] = None,
+) -> dict[str, Any]:
     """Adapter to the QueryResponse contract used by ``POST /api/query``."""
-    result = run_agent(text, source=source)
+    result = run_agent(text, source=source, history=history)
     return {
         "summary": result.summary,
         "matched_events": result.matched_events,
@@ -238,7 +251,10 @@ def _run_deterministic(
 # ---------------------------------------------------------------------------
 
 def _run_ollama(
-    text: str, source: Optional[LogSource], overview: list[dict[str, Any]]
+    text: str,
+    source: Optional[LogSource],
+    overview: list[dict[str, Any]],
+    history: Optional[list[dict[str, str]]] = None,
 ) -> AgentResult:
     tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
     messages: list[dict[str, Any]] = [
@@ -246,8 +262,15 @@ def _run_ollama(
         # Ground the model in the real corpus findings so it cannot claim there
         # are no attacks when there are (the false-negative failure mode).
         {"role": "system", "content": _overview_context(overview)},
-        {"role": "user", "content": text},
     ]
+    # Inject prior conversation turns so the LLM has multi-turn context.
+    # Cap at the last 20 turns to keep the context window manageable.
+    for turn in (history or [])[-20:]:
+        messages.append({
+            "role": turn["role"],
+            "content": turn["content"],
+        })
+    messages.append({"role": "user", "content": text})
     state = _RunState()
     narrative = ""
 

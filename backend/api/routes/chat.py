@@ -26,7 +26,10 @@ async def query(req: QueryRequest) -> QueryResponse:
     source_ip, user_id), and the relevant playbook section when an attack pattern
     is implicated.
     """
-    result = answer_query(req.text)
+    history = None
+    if req.history:
+        history = [{"role": m.role, "content": m.content} for m in req.history]
+    result = answer_query(req.text, history=history)
     return QueryResponse(
         summary=result["summary"],
         matched_events=[MatchedLogEvent(**e) for e in result["matched_events"]],
