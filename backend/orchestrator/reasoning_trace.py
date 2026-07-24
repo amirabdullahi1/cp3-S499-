@@ -9,8 +9,11 @@ Converts attack detections into structured reasoning traces with:
 - Confidence score
 """
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any
+
+logger = logging.getLogger("aciro.reasoning")
 
 from .bias_filter import PROTECTED_FIELDS
 from .detectors.privilege_escalation import Detection
@@ -260,6 +263,10 @@ def _retrieve_citation(query: str) -> dict[str, Any] | None:
     try:
         return _policy_store.get_playbook_citation(query)
     except Exception:  # noqa: BLE001
+        # Detection must never crash on a retrieval failure, but a *silent*
+        # swallow hid a total RAG outage (qdrant-client API change) — log it so
+        # the fallback-to-static-citation path is visible in the server logs.
+        logger.exception("playbook citation retrieval failed; using static fallback")
         return None
 
 

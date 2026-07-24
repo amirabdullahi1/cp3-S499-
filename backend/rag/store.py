@@ -355,8 +355,15 @@ class QdrantBackend:
         top_k: int,
         with_vectors: bool = False,
     ) -> list[dict[str, Any]]:
-        results = self._client.search(
-            collection, query_vector=vector, limit=top_k, with_payload=True
+        # qdrant-client >= 1.14 removed the old .search(); query_points() is the
+        # current API. (Also actually request vectors when with_vectors is set —
+        # the old call never passed with_vectors, so MMR got None vectors.)
+        response = self._client.query_points(
+            collection,
+            query=vector,
+            limit=top_k,
+            with_payload=True,
+            with_vectors=with_vectors,
         )
         return [
             {
@@ -365,7 +372,7 @@ class QdrantBackend:
                 "payload": h.payload or {},
                 **({"vector": h.vector} if with_vectors else {}),
             }
-            for h in results
+            for h in response.points
         ]
 
 
