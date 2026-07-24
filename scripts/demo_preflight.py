@@ -51,26 +51,41 @@ def main() -> int:
     if s != 200:
         return report(checks)  # nothing else will work
 
-    # 2. Qdrant collection populated
-    s, coll = _get(f"{QDRANT}/collections", timeout=8)
-    names = [c.get("name") for c in (coll or {}).get("result", {}).get("collections", [])] if isinstance(coll, dict) else []
-    checks.append((f"Qdrant reachable ({QDRANT})", s == 200, f"collections={names or coll}"))
-    points = 0
-    for n in names:
-        s2, info = _get(f"{QDRANT}/collections/{n}", timeout=8)
-        if isinstance(info, dict):
-            points += (info.get("result", {}) or {}).get("points_count", 0) or 0
-    checks.append(("playbook chunks indexed (>0 points)", points > 0, f"total points={points}"))
-
-    # 3. Embeddings/retrieval end-to-end: real section + page on a live trace
+    # 2. Deployed code is RAG-capable (main), not the stale pre-RAG build.
+    #    The RAG merge added `demographic_fields_ignored`/`ioc_fields_used` to
+    #    the trace; their absence means the RAG code isn't deployed at all.
     s, inc = _get(f"{API}/api/incidents?limit=1", timeout=15)
     incidents = (inc or {}).get("incidents", []) if isinstance(inc, dict) else []
-    page, section = None, None
+    tr = {}
     if incidents:
         s, tr = _get(f"{API}/api/incidents/{incidents[0]['incident_id']}/trace", timeout=20)
-        cit = (tr or {}).get("playbook_citation", {}) if isinstance(tr, dict) else {}
-        page, section = cit.get("page"), cit.get("section")
-    checks.append(("citation has real page (>0, not mocked)", isinstance(page, int) and page > 0, f"page={page} section={section}"))
+        tr = tr if isinstance(tr, dict) else {}
+    rag_code = "demographic_fields_ignored" in tr or "ioc_fields_used" in tr
+    checks.append(("deployed code is RAG-wired (not stale)", rag_code,
+                   "new trace fields present" if rag_code else
+                   "STALE: trace lacks demographic_fields_ignored — redeploy main"))
+
+    # 2b. Vector store info (Qdrant only if QDRANT_URL is set; in-memory is a
+    #     valid default, so this is INFORMATIONAL — never fails preflight).
+    s, coll = _get(f"{QDRANT}/collections", timeout=8)
+    names = [c.get("name") for c in (coll or {}).get("result", {}).get("collections", [])] if isinstance(coll, dict) else []
+    points = 0
+    for n in names:
+        _, info = _get(f"{QDRANT}/collections/{n}", timeout=8)
+        if isinstance(info, dict):
+            points += (info.get("result", {}) or {}).get("points_count", 0) or 0
+    print(f"  [info] Qdrant {QDRANT}: collections={names or 'none'}, points={points} "
+          f"(empty is fine if backend uses the in-memory store)")
+
+    # 3. RAG is ACTIVE end-to-end: a live citation has a real page number. This
+    #    is the definitive signal — the hardcoded fallback always returns page 0,
+    #    so page>0 proves the store was ingested and injected into the engine.
+    cit = tr.get("playbook_citation", {}) if tr else {}
+    page, section = cit.get("page"), cit.get("section")
+    checks.append(("RAG active — citation has real page (>0, not mocked)",
+                   isinstance(page, int) and page > 0,
+                   f"page={page} section={section} "
+                   f"({'ingest a playbook via POST /api/playbooks' if page in (0, None) else 'ok'})"))
 
     # 4. All four attack queries retrieve a section (embeddings actually match)
     grounded = 0
