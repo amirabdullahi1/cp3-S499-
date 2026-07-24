@@ -144,10 +144,11 @@ async def upload_playbook(
 
         extracted = ""
         try:
-            from pypdf import PdfReader
+            from backend.rag.pdf_extract import extract_pdf_marked_text
 
-            reader = PdfReader(str(destination))
-            extracted = "\n".join((page.extract_text() or "") for page in reader.pages)
+            # Page-marked text ([[PAGE:n]] between pages) so chunk_playbook can
+            # record the page number every citation needs.
+            extracted = extract_pdf_marked_text(destination)
         except Exception as e:  # noqa: BLE001 - extraction is best-effort
             print(f"[playbooks] text extraction skipped: {e}")
 
@@ -156,9 +157,27 @@ async def upload_playbook(
                 extracted, encoding="utf-8"
             )
 
+        # Index into the vector store so retrieval/citations work immediately.
+        # Best-effort: uploading still succeeds if the embedding model is not
+        # available in this environment, but the response says so.
+        indexed = 0
+        index_note = ""
+        if extracted.strip():
+            try:
+                from backend.api.deps import get_policy_store
+
+                indexed = get_policy_store().ingest_playbook(stem, extracted)
+            except Exception as e:  # noqa: BLE001
+                index_note = f" Vector indexing skipped: {e}"
+                print(f"[playbooks] vector indexing skipped: {e}")
+
         return AddUpdateSecurityPlaybookResponse(
             status="success",
-            message=f"Playbook '{stem}' saved as {safe_name}.",
+            message=(
+                f"Playbook '{stem}' saved as {safe_name}."
+                + (f" Indexed {indexed} chunk(s) into the vector store."
+                   if indexed else index_note)
+            ),
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")

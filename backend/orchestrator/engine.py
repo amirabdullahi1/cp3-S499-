@@ -155,14 +155,23 @@ class Incident:
         events = self._triggering_events()
         triggering_iocs = self.triggering_iocs
 
-        citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
-        playbook_citation = {
-            "section": citation.get("section", "TBD"),
-            "title": citation.get("title", f"{self.attack_type} Response"),
-            # TODO: page/url are mocked until the RAG pipeline returns real refs.
-            "page": 0,
-            "url": citation.get("reference", "Playbook TBD"),
-        }
+        if self.trace.retrieval_score is not None:
+            # Citation came from real RAG retrieval (see build_reasoning_trace).
+            playbook_citation = {
+                "section": self.trace.playbook_section,
+                "title": self.trace.playbook_title or self.trace.playbook_section,
+                "page": self.trace.playbook_page or 0,
+                "url": self.trace.playbook_source or "",
+            }
+        else:
+            # Static fallback: no policy store registered in this process.
+            citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
+            playbook_citation = {
+                "section": citation.get("section", "TBD"),
+                "title": citation.get("title", f"{self.attack_type} Response"),
+                "page": 0,
+                "url": citation.get("reference", "Playbook TBD"),
+            }
 
         first = events[0] if events else {}
         contextual_metadata = {
