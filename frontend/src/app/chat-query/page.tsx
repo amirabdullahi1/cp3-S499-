@@ -305,6 +305,32 @@ function TurnBubble({ turn }: { turn: Turn }) {
           </div>
         )}
 
+        {Array.isArray(data.chain) && data.chain.length > 0 && (
+          <div className="mt-3 rounded-[3px] border border-line px-3 py-2.5">
+            <p className="panel-label mb-1.5">Reasoning Chain</p>
+            <ol role="list" className="flex flex-col gap-1.5">
+              {data.chain
+                .filter((s) => s && typeof s.description === "string")
+                .map((s, i) => (
+                  <li key={i} className="flex gap-2 text-xs leading-relaxed">
+                    <span className="mono shrink-0 font-semibold text-accent">
+                      {i + 1}.
+                    </span>
+                    <span className="text-text">
+                      {s.description}
+                      {Array.isArray(s.event_ids) && s.event_ids.length > 0 && (
+                        <span className="mono text-muted">
+                          {" "}
+                          [{s.event_ids.join(", ")}]
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+            </ol>
+          </div>
+        )}
+
         {data.playbook_section ? (
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
             <span className="panel-label">Playbook</span>

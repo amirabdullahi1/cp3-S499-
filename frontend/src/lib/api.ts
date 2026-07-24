@@ -85,6 +85,15 @@ export interface QueryResponse {
   summary: string;
   matched_events: MatchedLogEvent[];
   playbook_section: string | null;
+  /** Tier-3 correlation steps (optional — proposed to AI Orchestration for
+   * the causal-chain demo; rendered only when present and well-formed). */
+  chain?: CausalChainStep[];
+}
+
+export interface CausalChainStep {
+  step: number;
+  description: string;
+  event_ids: string[];
 }
 
 export interface BiasProxyListResponse {
