@@ -391,7 +391,7 @@ class PolicyStore:
                     redundancy = 0.0
                 mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
                 if mmr_score > best_scored:
-                    best_idx, best_score = i, mmr_score
+                    best_idx, best_scored = i, mmr_score
             selected.append(pool.pop(best_idx))
         return selected
 
