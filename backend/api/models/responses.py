@@ -116,6 +116,10 @@ class TracingCitingResponse(BaseModel):
     confidence: float
     plain_language_summary: str
     bias_check_passed: bool
+    # LOG-SPEC §7 trace format: technical IoC fields cited, demographic fields
+    # present-but-ignored. Defaults keep older cached payloads valid.
+    ioc_fields_used: list[str] = []
+    demographic_fields_ignored: list[str] = []
     contextual_metadata: ContextualMetadata
 
 

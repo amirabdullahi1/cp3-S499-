@@ -193,6 +193,8 @@ class Incident:
             "confidence": self.trace.confidence,
             "plain_language_summary": self.trace.plain_language_summary,
             "bias_check_passed": self.trace.bias_check_passed,
+            "ioc_fields_used": self.trace.ioc_fields_used,
+            "demographic_fields_ignored": self.trace.demographic_fields_ignored,
             "contextual_metadata": contextual_metadata if include_context else {},
         }
 
@@ -214,10 +216,13 @@ def _all_incidents() -> list[Incident]:
       surfaced -- per NFR-EQ-03, and never reaches the API.
     """
     detection_corpus = [strip_for_detection(e) for e in get_corpus()]
+    raw_index = get_event_index()
     incidents: list[Incident] = []
     for attack_type, detector in DETECTORS.items():
         for detection in detector(detection_corpus):
-            trace = build_reasoning_trace(detection, attack_type, detection_corpus)
+            trace = build_reasoning_trace(
+                detection, attack_type, detection_corpus, raw_index=raw_index
+            )
             incident = Incident(detection, attack_type, trace)
             try:
                 trace.bias_check_passed = assert_trace_iocs_are_technical(incident)

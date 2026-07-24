@@ -433,6 +433,14 @@ components:
         confidence: {type: number}
         plain_language_summary: {type: string}
         bias_check_passed: {type: boolean}
+        # LOG-SPEC §7 trace format: technical IoC fields cited by the trace,
+        # and demographic fields present on the events but ignored by detection.
+        ioc_fields_used:
+          type: array
+          items: {type: string}
+        demographic_fields_ignored:
+          type: array
+          items: {type: string}
         contextual_metadata:
           type: object
           required: [target_user_department, target_user_seniority, note]

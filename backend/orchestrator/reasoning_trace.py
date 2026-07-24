@@ -9,8 +9,10 @@ Converts attack detections into structured reasoning traces with:
 - Confidence score
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+
+from .bias_filter import PROTECTED_FIELDS
 from .detectors.privilege_escalation import Detection
 
 
@@ -25,6 +27,12 @@ class ReasoningTrace:
     plain_language_summary: str
     confidence: float
     bias_check_passed: bool = True
+    # LOG-SPEC §7 trace-format fields: the technical field(s) that made the
+    # cited events IoCs, and the demographic fields that were present on the
+    # original events but excluded from detection (§7a forbids them ever
+    # appearing in ioc_fields_used).
+    ioc_fields_used: list[str] = field(default_factory=list)
+    demographic_fields_ignored: list[str] = field(default_factory=list)
     # RAG citation fields, populated when a PolicyStore is registered via
     # set_policy_store(). They stay None on the static-fallback path (CI runs
     # without an embedding model), which trace_response detects by
@@ -34,6 +42,43 @@ class ReasoningTrace:
     playbook_source: str | None = None
     retrieval_score: float | None = None
     retrieval_query: str | None = None
+
+
+# The single technical field that makes each triggering event an Indicator of
+# Compromise for its attack type. Mirrors engine.IOC_FIELD_BY_TYPE /
+# pipeline.IOC_FIELD_BY_TYPE (this module is the lowest layer of the three, so
+# it keeps its own copy to avoid an import cycle).
+IOC_FIELD_BY_TYPE = {
+    "brute_force_authentication": "status",
+    "privilege_escalation": "action",
+    "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
+}
+
+# The 10-field log schema carries exactly these protected fields on every
+# event, so they are what a trace reports as present-but-ignored when the
+# original events are not available to inspect.
+_SCHEMA_DEMOGRAPHIC_FIELDS = ["department", "seniority"]
+
+
+def demographic_fields_ignored(
+    event_ids: list[str], raw_index: dict[str, dict[str, Any]] | None
+) -> list[str]:
+    """Protected fields actually present on the cited (un-stripped) events.
+
+    Falls back to the schema's demographic fields when the raw events are not
+    available; every LOG-SPEC event carries department and seniority, and the
+    bias barrier ignores them unconditionally.
+    """
+    if not raw_index:
+        return list(_SCHEMA_DEMOGRAPHIC_FIELDS)
+    present = {
+        f
+        for eid in event_ids
+        for f in PROTECTED_FIELDS
+        if raw_index.get(eid, {}).get(f) not in (None, "")
+    }
+    return sorted(present) if present else list(_SCHEMA_DEMOGRAPHIC_FIELDS)
 
 
 # The orchestrator retrieves citations from the RAG policy store when one is
@@ -120,6 +165,7 @@ def build_reasoning_trace(
     attack_type: str,
     logs: list[dict[str, Any]],
     incident_id: str | None = None,
+    raw_index: dict[str, dict[str, Any]] | None = None,
 ) -> ReasoningTrace:
     """
     Convert a detection into a complete reasoning trace.
@@ -129,6 +175,8 @@ def build_reasoning_trace(
         attack_type: e.g. "privilege_escalation"
         logs: Full log corpus (to retrieve event details for summary)
         incident_id: Optional override for incident ID (auto-generated if None)
+        raw_index: event_id -> ORIGINAL (un-stripped) event, used to report
+            which demographic fields were present but ignored (LOG-SPEC §7)
 
     Returns:
         ReasoningTrace with IoCs, playbook citation, summary, action, confidence
@@ -180,6 +228,7 @@ def build_reasoning_trace(
     # Build plain-language summary
     summary = _build_summary(detection, attack_type, logs)
 
+    ioc_field = IOC_FIELD_BY_TYPE.get(attack_type)
     return ReasoningTrace(
         incident_id=incident_id,
         attack_type=attack_type,
@@ -190,6 +239,10 @@ def build_reasoning_trace(
         confidence=detection.confidence,
         bias_check_passed=True,  # provisional; the bias egress guard sets the
         # real value in engine._all_incidents and pipeline.run_pipeline.
+        ioc_fields_used=[ioc_field] if ioc_field else [],
+        demographic_fields_ignored=demographic_fields_ignored(
+            detection.triggering_event_ids, raw_index
+        ),
         playbook_page=playbook_page,
         playbook_title=playbook_title,
         playbook_source=playbook_source,
@@ -231,11 +284,28 @@ def _build_summary(
         )
     elif attack_type == "brute_force_authentication":
         source = detection.source_ip or "an unknown source"
-        return (
-            f"Detected {len(detection.triggering_event_ids)} failed login attempts "
+        # The cited events may include the concluding SUCCESSFUL login (the
+        # credential-compromise marker); count only the failures, so the
+        # summary's number matches what the cited events actually show.
+        index = {e.get("event_id"): e for e in logs}
+        cited = [index[eid] for eid in detection.triggering_event_ids if eid in index]
+        failures = sum(1 for e in cited if e.get("status") == "failure")
+        successes = [e for e in cited if e.get("status") == "success"]
+        if not cited:
+            failures = len(detection.triggering_event_ids)
+        summary = (
+            f"Detected {failures} failed login attempts "
             f"from {source} within a short time window, consistent with a "
-            f"brute-force authentication attack. Access from this source should be "
-            f"blocked pending review."
+            f"brute-force authentication attack."
+        )
+        if successes:
+            summary += (
+                f" The sequence concluded with a successful login "
+                f"({successes[0].get('event_id')}), indicating the credentials "
+                f"were compromised."
+            )
+        return summary + (
+            " Access from this source should be blocked pending review."
         )
     elif attack_type == "data_exfiltration":
         return (
