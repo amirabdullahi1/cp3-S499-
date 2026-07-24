@@ -28,6 +28,14 @@ export default function AdminPage() {
   const [toast, setToast] = useState<Toast>(null);
   const toastTimer = useRef<number | null>(null);
 
+  // Clear any live timer when the panel unmounts (route change) so it can't
+  // fire setToast on an unmounted component.
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
   function pauseToastTimer() {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = null;
@@ -92,7 +100,7 @@ export default function AdminPage() {
           <button
             onClick={dismissToast}
             aria-label="Dismiss notification"
-            className="shrink-0 rounded-[3px] px-1 leading-none opacity-70 transition-opacity hover:opacity-100"
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-[3px] leading-none opacity-70 transition-opacity hover:opacity-100"
           >
             ✕
           </button>
@@ -128,11 +136,17 @@ function ChaosEngineCard({
       setFieldError("Seed must be a whole number (e.g. 42).");
       return;
     }
-    if (!/^\d+$/.test(eventSetSize.trim()) || Number(eventSetSize) < 1) {
-      setFieldError("Event set size must be a positive whole number (e.g. 10000).");
+    const size = Number(eventSetSize.trim());
+    if (!/^\d+$/.test(eventSetSize.trim()) || size < 1 || size > 1_000_000) {
+      setFieldError(
+        "Event set size must be a positive whole number up to 1,000,000.",
+      );
       return;
     }
     setFieldError(null);
+    // Drop any prior run's result so a failure below can't leave a stale,
+    // misleading seed/count panel on screen during the demo.
+    setResult(null);
     setBusy(true);
     try {
       const res = await configureChaosEngine({
