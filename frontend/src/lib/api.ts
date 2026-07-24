@@ -221,10 +221,18 @@ export function getIncidentTrace(
   );
 }
 
-export function queryLogs(text: string): Promise<QueryResponse> {
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export function queryLogs(
+  text: string,
+  history?: ChatMessage[],
+): Promise<QueryResponse> {
   return request<QueryResponse>(`/api/query`, {
     method: "POST",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, history: history?.length ? history : undefined }),
   });
 }
 

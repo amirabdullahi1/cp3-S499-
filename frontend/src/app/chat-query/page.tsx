@@ -1,7 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { ApiError, queryLogs, type QueryResponse } from "@/lib/api";
+import {
+  ApiError,
+  queryLogs,
+  type ChatMessage,
+  type QueryResponse,
+} from "@/lib/api";
 import { PageHeader, Spinner } from "@/components/ui";
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
 import { formatTimestamp } from "@/lib/format";
@@ -96,12 +101,18 @@ export default function ChatQueryPage() {
     setValidation(null);
     setClearNotice("");
     setInput("");
+    // Build conversation history from prior turns for multi-turn context.
+    const history: ChatMessage[] = turns.flatMap((t): ChatMessage[] => {
+      if (t.role === "user") return [{ role: "user", content: t.text }];
+      if (t.role === "system") return [{ role: "assistant", content: t.data.summary }];
+      return [];
+    });
     setTurns((t) => [...t, { role: "user", text: q }]);
     setPending(true);
     // Example chips unmount on first send — keep keyboard focus in the flow.
     textareaRef.current?.focus();
     try {
-      const data = await queryLogs(q);
+      const data = await queryLogs(q, history);
       setTurns((t) => [...t, { role: "system", data }]);
     } catch (e) {
       // Keep the failed query in the composer so retrying is one keypress.
