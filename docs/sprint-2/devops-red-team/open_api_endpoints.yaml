@@ -327,8 +327,89 @@ paths:
                 $ref: '#/components/schemas/AddUpdateSecurityPlaybookError'
 
 
+  /events/{event_id}:
+    get:
+      operationId: getEvent
+      summary: Raw log event detail (bias-sanitised) for reasoning-trace round-trips
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Raw log event returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailResponse'
+        '404':
+          description: Event not found
+
+
+  /system-config:
+    get:
+      operationId: getSystemConfig
+      summary: Current console system configuration
+      responses:
+        '200':
+          description: System configuration returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemConfig'
+    put:
+      operationId: updateSystemConfig
+      summary: Update the console system configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemConfig'
+      responses:
+        '200':
+          description: System configuration updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemConfig'
+
+
 components:
   schemas:
+    EventDetailResponse:
+      type: object
+      required: [event_id, fields, context, context_note]
+      properties:
+        event_id:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: Raw log fields as ingested (user_id bias-sanitised per REQ-S1).
+        context:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: Protected attributes — transparency context only, never a detection signal.
+        context_note:
+          type: string
+    SystemConfig:
+      type: object
+      required: [llmEndpoint, refreshInterval, enableNotifications]
+      properties:
+        llmEndpoint:
+          type: string
+        refreshInterval:
+          type: integer
+          description: Frontend live-refresh cadence in seconds.
+        enableNotifications:
+          type: boolean
     IncidentListResponse:
       type: object
       required: [incidents, total_count, limit, offset]

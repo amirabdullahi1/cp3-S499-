@@ -135,6 +135,7 @@ The bias proxy list is of the utmost importance; therefore, the bias filter is a
 **REQ-6:** The Admin Panel lets an authorized user load the log corpus and shows the current Bias Proxy List as a read-only view for compliance checks.
 
 **REQ-7:** All four screens — Threat Map, Chat Query, Reasoning Dashboard, and Admin Panel — meet at least WCAG 2.1 AA accessibility standards.
+*Sprint 3 evidence:* the triaged three-screen audit ([docs/sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf](../sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf)) and the full-site audit v2 with remediation record, axe-core report, and per-finding status ([docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md)).
 
 ## 3.3 System Features
 
@@ -1158,6 +1159,7 @@ The full test strategy lives in the Sprint 1 Test Strategy document, maintained 
 **REQ-T5:** A security and adversarial test bucket must run alongside the three layers, covering prompt injection, SQL injection, citation integrity, and oversized-input handling.
 
 **REQ-T6:** A WCAG 2.1 AA accessibility test bucket must cover the four screens named by Section 3.2, REQ-7.
+*Sprint 3 evidence:* automated bucket in `frontend/e2e/a11y.spec.ts` (Playwright + axe-core, all four screens, CI job `frontend-a11y`) plus the manual audit record in [docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md) (REQ-T10 manual inspection).
 
 **REQ-T7:** The bias harness must cover both literal protected-field cases and proxy-attribute evasion cases.
 
