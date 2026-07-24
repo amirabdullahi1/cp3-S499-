@@ -133,7 +133,7 @@ ${rows.every((r) => r.violations === 0)
   ? "All screens pass the automated WCAG A/AA rule set with zero violations."
   : "See per-screen JSON for violation detail."}
 
-**\"Incomplete: color-contrast\"** means axe declined to auto-compute contrast over the \`color-mix()\`/translucent surfaces used by the badges and toasts; those pairs were measured by hand in the 2026-07-08 triage (all ≥ 4.5:1, minimum 4.99:1) — see [wcag_triage_2026-07-08.pdf](wcag_triage_2026-07-08.pdf).
+**\"Incomplete: color-contrast\"** means axe declined to auto-compute contrast over the \`color-mix()\`/translucent surfaces used by the badges and toasts. Those surfaces are computed directly — resolving each to real sRGB pixels and compositing the stack — in [contrast.md](contrast.md) (\`npm run axe:contrast\`): 0 failures, lowest ratio 4.97:1, consistent with the 2026-07-08 triage ([wcag_triage_2026-07-08.pdf](wcag_triage_2026-07-08.pdf)).
 
 Per-screen raw results: ${rows.map((r) => `\`${r.screen}.json\``).join(", ")}.
 `;
