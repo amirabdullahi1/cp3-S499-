@@ -161,13 +161,27 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Non-JSON error bodies (e.g. a proxy's HTML 502) must not crash here.
+    data = text;
+  }
 
   if (!res.ok) {
+    const rawDetail =
+      data && typeof data === "object" && "detail" in data
+        ? (data as { detail: unknown }).detail
+        : null;
+    // Plain-string details pass through verbatim; stringifying them showed
+    // users literal JSON quotes.
     const detail =
-      (data && typeof data === "object" && "detail" in data
-        ? JSON.stringify((data as { detail: unknown }).detail)
-        : res.statusText) || `HTTP ${res.status}`;
+      (typeof rawDetail === "string"
+        ? rawDetail
+        : rawDetail != null
+          ? JSON.stringify(rawDetail)
+          : res.statusText) || `HTTP ${res.status}`;
     throw new ApiError(res.status, detail, data);
   }
   return data as T;

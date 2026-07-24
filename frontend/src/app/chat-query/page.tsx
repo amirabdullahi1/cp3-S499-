@@ -20,23 +20,47 @@ const EXAMPLES = [
 
 const STORAGE_KEY = "aciro.chat-query.turns";
 
+// Restored history is untrusted: a stale or hand-edited entry must not be
+// able to crash the render, so every turn is shape-checked on load.
+function isTurn(t: unknown): t is Turn {
+  if (!t || typeof t !== "object") return false;
+  const turn = t as Record<string, unknown>;
+  if (turn.role === "user" || turn.role === "error") {
+    return typeof turn.text === "string";
+  }
+  if (turn.role === "system") {
+    const data = turn.data as Record<string, unknown> | undefined;
+    return (
+      !!data &&
+      typeof data.summary === "string" &&
+      Array.isArray(data.matched_events)
+    );
+  }
+  return false;
+}
+
 export default function ChatQueryPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [validation, setValidation] = useState<string | null>(null);
+  const [clearNotice, setClearNotice] = useState("");
   const validationId = useId();
   // Gate persistence until the initial load has run, so the empty first render
   // does not overwrite a saved conversation before we read it back.
   const [loaded, setLoaded] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Restore the conversation on mount (client only -- reading localStorage
   // during render would cause an SSR/hydration mismatch).
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setTurns(JSON.parse(raw) as Turn[]);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) setTurns(parsed.filter(isTurn));
+      }
     } catch {
       // ignore corrupt/unavailable storage; start with an empty chat
     }
@@ -56,7 +80,9 @@ export default function ChatQueryPage() {
   useEffect(() => {
     scrollerRef.current?.scrollTo({
       top: scrollerRef.current.scrollHeight,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
     });
   }, [turns, pending]);
 
@@ -68,9 +94,12 @@ export default function ChatQueryPage() {
       return;
     }
     setValidation(null);
+    setClearNotice("");
     setInput("");
     setTurns((t) => [...t, { role: "user", text: q }]);
     setPending(true);
+    // Example chips unmount on first send — keep keyboard focus in the flow.
+    textareaRef.current?.focus();
     try {
       const data = await queryLogs(q);
       setTurns((t) => [...t, { role: "system", data }]);
@@ -95,13 +124,21 @@ export default function ChatQueryPage() {
         <PageHeader label="Natural Language Discovery" title="Chat Query" />
         {turns.length > 0 && (
           <button
-            onClick={() => setTurns([])}
+            onClick={() => {
+              setTurns([]);
+              setClearNotice("Chat cleared.");
+              // The button removes itself — don't strand keyboard focus.
+              textareaRef.current?.focus();
+            }}
             className="mt-1 shrink-0 rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
           >
             Clear chat
           </button>
         )}
       </div>
+      <span role="status" className="sr-only">
+        {clearNotice}
+      </span>
 
       <div
         className="rise panel flex-1 overflow-hidden"
@@ -134,9 +171,16 @@ export default function ChatQueryPage() {
           </div>
         ) : (
           <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
-            {turns.map((turn, i) => (
-              <TurnBubble key={i} turn={turn} />
-            ))}
+            {turns.map((turn, i) => {
+              const prev = turns[i - 1];
+              return (
+                <TurnBubble
+                  key={i}
+                  turn={turn}
+                  queryText={prev?.role === "user" ? prev.text : undefined}
+                />
+              );
+            })}
             {pending && (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Spinner className="h-4 w-4" /> retrieving…
@@ -166,6 +210,7 @@ export default function ChatQueryPage() {
         }}
       >
         <textarea
+          ref={textareaRef}
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
@@ -173,7 +218,8 @@ export default function ChatQueryPage() {
           }}
           aria-describedby={validation ? validationId : undefined}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // isComposing: don't submit mid-IME-composition (e.g. CJK input).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               send(input);
             }
@@ -195,7 +241,7 @@ export default function ChatQueryPage() {
   );
 }
 
-function TurnBubble({ turn }: { turn: Turn }) {
+function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   if (turn.role === "user") {
@@ -246,7 +292,9 @@ function TurnBubble({ turn }: { turn: Turn }) {
           <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
             <table className="w-full border-collapse text-xs">
               <caption className="sr-only">
-                Log events matching this query
+                {queryText
+                  ? `Log events matching “${queryText.slice(0, 80)}”`
+                  : "Log events matching this query"}
               </caption>
               <thead>
                 <tr className="border-b border-line text-left">

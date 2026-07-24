@@ -51,6 +51,7 @@ export default function ThreatMapPage() {
 
   const [announcement, setAnnouncement] = useState("");
   const [refreshSec, setRefreshSec] = useState(15);
+  const [paused, setPaused] = useState(false);
   const knownIds = useRef<Set<string> | null>(null);
 
   // Severity tallies + timeline come from the unfiltered corpus.
@@ -92,6 +93,7 @@ export default function ThreatMapPage() {
   // stays on screen while refetching (no loading flash); ticks are skipped
   // while the tab is hidden; transient poll failures keep the last good data.
   useEffect(() => {
+    if (paused) return;
     const id = setInterval(() => {
       if (document.hidden) return;
       listIncidents({ limit: CORPUS_VIEW_LIMIT })
@@ -124,7 +126,7 @@ export default function ThreatMapPage() {
         .catch(() => {});
     }, refreshSec * 1000);
     return () => clearInterval(id);
-  }, [refreshSec, attackType, severity, offset]);
+  }, [refreshSec, attackType, severity, offset, paused]);
 
   // Table view honours the active filters (server-side).
   useEffect(() => {
@@ -177,15 +179,25 @@ export default function ThreatMapPage() {
         label="Operations / Live"
         title="Threat Map"
         right={
-          <p className="mono text-sm text-muted">
-            {all
-              ? `${corpusTotal || all.length} incidents detected in corpus${
-                  corpusTotal > CORPUS_VIEW_LIMIT
-                    ? ` · timeline shows first ${CORPUS_VIEW_LIMIT}`
-                    : ""
-                }`
-              : "loading…"}
-          </p>
+          <div className="flex flex-col items-end gap-2">
+            <p className="mono text-sm text-muted">
+              {all
+                ? `${corpusTotal || all.length} incidents detected in corpus${
+                    corpusTotal > CORPUS_VIEW_LIMIT
+                      ? ` · timeline shows first ${CORPUS_VIEW_LIMIT}`
+                      : ""
+                  }`
+                : "loading…"}
+            </p>
+            <Button
+              variant="ghost"
+              className="px-3 py-1 text-xs"
+              aria-pressed={paused}
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? "Resume live updates" : "Pause live updates"}
+            </Button>
+          </div>
         }
       />
 
@@ -377,6 +389,9 @@ export default function ThreatMapPage() {
 /* --- Timeline ------------------------------------------------------------- */
 
 function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
+  // Esc hides the hover/focus tooltips without moving focus (1.4.13);
+  // moving the pointer or refocusing a marker brings them back.
+  const [tipsDismissed, setTipsDismissed] = useState(false);
   const points = useMemo(() => {
     if (!incidents || incidents.length === 0) return [];
     const times = incidents
@@ -418,7 +433,14 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
     );
 
   return (
-    <div className="overflow-x-clip px-4 pb-6 pt-24">
+    <div
+      className="overflow-x-clip px-4 pb-6 pt-24"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setTipsDismissed(true);
+      }}
+      onMouseMove={() => tipsDismissed && setTipsDismissed(false)}
+      onFocusCapture={() => tipsDismissed && setTipsDismissed(false)}
+    >
       <div className="relative h-12">
         <div className="absolute inset-x-0 top-1/2 h-px bg-line-bright" />
         {points.map((p, i) => {
@@ -450,7 +472,9 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               {/* Styled, clickable tooltip — revealed on hover/focus */}
               <span
                 role="tooltip"
-                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos}`}
+                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos} ${
+                  tipsDismissed ? "hidden" : ""
+                }`}
               >
                 <span className="flex items-center gap-2">
                   <span

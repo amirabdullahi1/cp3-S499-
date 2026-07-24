@@ -86,6 +86,7 @@ export function SeverityBadge({ severity }: { severity: string }) {
       }}
     >
       <span
+        aria-hidden
         className="h-1.5 w-1.5 rounded-full"
         style={{ background: color, boxShadow: `0 0 7px 0 ${color}` }}
       />

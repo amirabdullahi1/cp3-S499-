@@ -26,10 +26,27 @@ type Toast = { kind: "ok" | "err"; message: string } | null;
 
 export default function AdminPage() {
   const [toast, setToast] = useState<Toast>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  function pauseToastTimer() {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+  }
+
+  function armToastTimer() {
+    pauseToastTimer();
+    toastTimer.current = window.setTimeout(() => setToast(null), 4000);
+  }
+
+  function dismissToast() {
+    pauseToastTimer();
+    setToast(null);
+  }
 
   function flash(t: Exclude<Toast, null>) {
     setToast(t);
-    window.setTimeout(() => setToast(null), 4000);
+    // Re-arm per flash so an older timer can't truncate a newer message.
+    armToastTimer();
   }
 
   return (
@@ -53,7 +70,12 @@ export default function AdminPage() {
       {toast && (
         <div
           role={toast.kind === "err" ? "alert" : "status"}
-          className="fixed bottom-6 right-6 z-50 max-w-sm rounded-[4px] border px-4 py-3 text-sm shadow-lg"
+          // Hovering or focusing the toast holds it open (2.2.1).
+          onMouseEnter={pauseToastTimer}
+          onMouseLeave={armToastTimer}
+          onFocus={pauseToastTimer}
+          onBlur={armToastTimer}
+          className="fixed bottom-6 left-4 right-4 z-50 flex items-start gap-3 rounded-[4px] border px-4 py-3 text-sm shadow-lg sm:left-auto sm:right-6 sm:max-w-sm"
           style={{
             borderColor:
               toast.kind === "ok"
@@ -66,7 +88,14 @@ export default function AdminPage() {
             color: toast.kind === "ok" ? "var(--color-low)" : "var(--color-critical)",
           }}
         >
-          {toast.message}
+          <span className="flex-1">{toast.message}</span>
+          <button
+            onClick={dismissToast}
+            aria-label="Dismiss notification"
+            className="shrink-0 rounded-[3px] px-1 leading-none opacity-70 transition-opacity hover:opacity-100"
+          >
+            ✕
+          </button>
         </div>
       )}
     </div>
