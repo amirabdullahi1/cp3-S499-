@@ -188,7 +188,12 @@ export function StateBlock({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+    <div
+      // Errors must interrupt; empty results are announced politely. The
+      // loading state already announces through the Spinner's role=status.
+      role={state === "error" ? "alert" : state === "empty" ? "status" : undefined}
+      className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center"
+    >
       {state === "loading" ? (
         <Spinner className="h-7 w-7" />
       ) : (

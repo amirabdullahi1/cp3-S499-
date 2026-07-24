@@ -243,7 +243,7 @@ function TurnBubble({ turn }: { turn: Turn }) {
         )}
 
         {data.matched_events.length > 0 && (
-          <div className="mt-3 overflow-x-auto rounded-[3px] border border-line">
+          <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
             <table className="w-full border-collapse text-xs">
               <caption className="sr-only">
                 Log events matching this query

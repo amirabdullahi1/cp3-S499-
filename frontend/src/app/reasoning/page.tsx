@@ -55,7 +55,7 @@ export default function ReasoningIndexPage() {
             message="Generate a corpus from the Admin panel to populate the engine."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">
                 Incidents available for reasoning-trace inspection

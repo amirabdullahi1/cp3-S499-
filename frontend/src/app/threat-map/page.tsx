@@ -282,7 +282,7 @@ export default function ThreatMapPage() {
         </div>
 
         {rows === null ? (
-          <StateBlock state="loading" />
+          error ? null : <StateBlock state="loading" />
         ) : rows.length === 0 ? (
           <StateBlock
             state="empty"
@@ -290,7 +290,7 @@ export default function ThreatMapPage() {
             message="Adjust the filters, or generate a fresh corpus from the Admin panel."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">
                 Detected incidents matching the active filters
@@ -418,7 +418,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
     );
 
   return (
-    <div className="px-4 pb-6 pt-24">
+    <div className="overflow-x-clip px-4 pb-6 pt-24">
       <div className="relative h-12">
         <div className="absolute inset-x-0 top-1/2 h-px bg-line-bright" />
         {points.map((p, i) => {

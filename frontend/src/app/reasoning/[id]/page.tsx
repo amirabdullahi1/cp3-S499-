@@ -134,7 +134,7 @@ export default function ReasoningDetailPage() {
               {trace.triggering_iocs.length === 0 ? (
                 <StateBlock state="empty" message="No IoCs recorded for this incident." />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full border-collapse text-sm">
                     <caption className="sr-only">
                       Indicators of compromise that triggered this detection
