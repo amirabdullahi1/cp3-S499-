@@ -2,20 +2,30 @@ import duckdb
 from fastapi.testclient import TestClient
 
 from backend.api.main import app
-from backend.api.routes.config import DB_FILE
-from backend.chaos_engine.chaos_engine import generate_corpus
-from backend.log_store.loader import insert_events
+from backend.api.routes.config import DB_FILE, LOGS_JSONL
+from backend.log_store.init_db import initialize_log_store
 from backend.orchestrator.engine import get_confidence_threshold, set_confidence_threshold
 
 client = TestClient(app)
 
+# Both endpoints under test overwrite the repo's pinned corpus files
+# (logs.jsonl, and the chaos engine also rewrites ground_truth.json), not just
+# the database. Snapshot them before any test runs so teardown can put back the
+# exact checked-in bytes — regenerating with the same seed is not equivalent
+# once the generator changes.
+GROUND_TRUTH = LOGS_JSONL.parent / "ground_truth.json"
+_LOGS_SNAPSHOT = LOGS_JSONL.read_bytes() if LOGS_JSONL.exists() else None
+_TRUTH_SNAPSHOT = GROUND_TRUTH.read_bytes() if GROUND_TRUTH.exists() else None
+
 
 def teardown_db():
-    """Restore the database to its standard 2000 events."""
-    with duckdb.connect(DB_FILE.as_posix()) as conn:
-        conn.execute("DROP TABLE IF EXISTS raw_logs")
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
-    insert_events(corpus)
+    """Restore the corpus files to their pre-test content and re-ingest, so
+    later tests (and the working tree) see the standard corpus."""
+    if _LOGS_SNAPSHOT is not None:
+        LOGS_JSONL.write_bytes(_LOGS_SNAPSHOT)
+    if _TRUTH_SNAPSHOT is not None:
+        GROUND_TRUTH.write_bytes(_TRUTH_SNAPSHOT)
+    initialize_log_store(force_regen=_LOGS_SNAPSHOT is None)
 
 def test_chaos_engine_api_integration():
     """
