@@ -84,15 +84,37 @@ function ChaosEngineCard({
   const [seed, setSeed] = useState("42");
   const [eventSetSize, setEventSetSize] = useState("2000");
   const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    seed: string;
+    count: string;
+    at: string;
+  } | null>(null);
   const uid = useId();
 
   async function run() {
+    // Validate here: the backend silently substitutes 42/2000 for anything
+    // it cannot parse, which would mis-echo an assessor-supplied seed.
+    if (!/^-?\d+$/.test(seed.trim())) {
+      setFieldError("Seed must be a whole number (e.g. 42).");
+      return;
+    }
+    if (!/^\d+$/.test(eventSetSize.trim()) || Number(eventSetSize) < 1) {
+      setFieldError("Event set size must be a positive whole number (e.g. 10000).");
+      return;
+    }
+    setFieldError(null);
     setBusy(true);
     try {
       const res = await configureChaosEngine({
         configuration,
-        seed,
-        event_set_size: eventSetSize,
+        seed: seed.trim(),
+        event_set_size: eventSetSize.trim(),
+      });
+      setResult({
+        seed: seed.trim(),
+        count: eventSetSize.trim(),
+        at: new Date().toLocaleTimeString(),
       });
       onResult({ kind: "ok", message: res.message });
     } catch (e) {
@@ -127,7 +149,10 @@ function ChaosEngineCard({
               id={`${uid}-seed`}
               value={seed}
               inputMode="numeric"
-              onChange={(e) => setSeed(e.target.value)}
+              onChange={(e) => {
+                setSeed(e.target.value);
+                if (fieldError) setFieldError(null);
+              }}
             />
           </div>
           <div>
@@ -136,13 +161,38 @@ function ChaosEngineCard({
               id={`${uid}-size`}
               value={eventSetSize}
               inputMode="numeric"
-              onChange={(e) => setEventSetSize(e.target.value)}
+              onChange={(e) => {
+                setEventSetSize(e.target.value);
+                if (fieldError) setFieldError(null);
+              }}
             />
           </div>
         </div>
+        {fieldError && (
+          <p
+            role="alert"
+            className="text-xs font-medium"
+            style={{ color: "var(--color-critical)" }}
+          >
+            {fieldError}
+          </p>
+        )}
         <Button onClick={run} disabled={busy} className="w-fit">
           {busy ? "Generating…" : "Generate Corpus"}
         </Button>
+        <span role="status" className="sr-only">
+          {busy ? `Generating ${eventSetSize} events…` : ""}
+        </span>
+        {result && (
+          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[4px] border border-line bg-surface-2 px-4 py-3 text-sm">
+            <dt className="text-muted">seed</dt>
+            <dd className="font-semibold text-text">{result.seed}</dd>
+            <dt className="text-muted">events</dt>
+            <dd className="font-semibold text-text">{result.count}</dd>
+            <dt className="text-muted">completed</dt>
+            <dd className="font-semibold text-text">{result.at}</dd>
+          </dl>
+        )}
       </div>
     </Panel>
   );
