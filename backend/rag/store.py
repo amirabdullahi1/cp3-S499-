@@ -33,8 +33,12 @@ PLAYBOOK_COLLECTION = "aciro_playbooks"
 # Cosine-similarity floor below which a playbook retrieval is rejected as "no
 # relevant section found" instead of citing the nearest (wrong) chunk. Override
 # with ACIRO_RAG_MIN_SCORE; tune against the negative-case demo (a query for an
-# attack the playbook does not cover must score below this).
-_DEFAULT_MIN_SCORE = 0.30
+# attack the playbook does not cover must score below this). 0.45 was set from
+# measured MiniLM score distributions over the ACIRO playbook: on-scope attack
+# queries score 0.63-0.70, while the worst off-scope query ("SQL injection
+# attempt on the login form", which shares login vocabulary with section 3.3)
+# scores 0.40 — the original 0.30 floor let it through.
+_DEFAULT_MIN_SCORE = 0.45
 
 
 def _min_score_default() -> float:

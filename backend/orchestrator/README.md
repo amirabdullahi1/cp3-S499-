@@ -45,8 +45,9 @@ Converts detections into explainable `ReasoningTrace` objects:
 - Incident ID, confidence, bias check status
 
 Retrieval is thresholded: a best hit scoring below `ACIRO_RAG_MIN_SCORE`
-(default 0.30) is rejected — "no relevant section found" — and the trace falls
-back rather than citing a fabricated section. Playbook PDFs uploaded via
+(default 0.45, tuned from measured on-scope vs off-scope score distributions)
+is rejected — "no relevant section found" — and the trace falls back rather
+than citing a fabricated section. Playbook PDFs uploaded via
 `POST /playbooks` are extracted page-aware (`backend/rag/pdf_extract.py`) and
 chunked with page numbers plus an ~80-char sentence overlap across page
 boundaries, so every citation can be verified against the open PDF.
