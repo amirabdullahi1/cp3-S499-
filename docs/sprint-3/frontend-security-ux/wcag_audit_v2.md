@@ -35,14 +35,15 @@ Base fix: Param Singh's `fff241d` (cherry-picked), completed and polished by the
 
 ## 2 · axe-core sweep (Item 3.6 report artifact)
 
-axe-core 4.10.2, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 2026-07-23, post-remediation:
+axe-core 4.10.2, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 2026-07-23. Final sweep run **after** the full remediation set (Phases A+B commits), covering all five routes — including Chat Query, which the graded three-screen scope omits but SRS REQ-7 requires:
 
 | Route | Violations | Rule groups passed | Incomplete |
 |---|---|---|---|
-| /threat-map | **0** | 25 | color-contrast (manual) |
+| /threat-map (incl. pagination, pause control, live region) | **0** | 26 | color-contrast (manual) |
 | /reasoning | **0** | 21 | color-contrast (manual) |
 | /reasoning/[id] | **0** | 26 | color-contrast (manual) |
-| /admin | **0** | 25 | color-contrast (manual) |
+| /chat-query (incl. conversation log, validation alert) | **0** | 26 | color-contrast (manual) |
+| /admin (incl. result panel, toast dismiss) | **0** | 25 | color-contrast (manual) |
 
 "Incomplete color-contrast" = axe declines to auto-compute over `color-mix()`/translucent surfaces; covered by the triage's manual contrast table (all pairs ≥ 4.5:1, minimum 4.99:1 — no token changed since).
 

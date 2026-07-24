@@ -47,6 +47,10 @@ frontend/.env.development.local
 frontend/.env.test.local
 frontend/.env.production.local
 
+# frontend test outputs (Playwright)
+frontend/test-results/
+frontend/playwright-report/
+
 # ── OS ────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
