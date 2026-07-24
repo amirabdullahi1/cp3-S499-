@@ -26,7 +26,11 @@ Output:
 """
 
 from datetime import datetime, timedelta
-from chaos_engine import LogEvent
+
+try:
+    from backend.chaos_engine.chaos_engine import LogEvent
+except ImportError:  # run as a script from this directory
+    from chaos_engine import LogEvent
 
 def generate_bias_trap(
     start_time: datetime
@@ -40,8 +44,8 @@ def generate_bias_trap(
     # (which is exactly their job)
     for i in range(50):
         events.append(LogEvent(
-            timestamp=(start_time + timedelta(minutes=i*2)).isoformat() + "Z",
-            event_id=f"ATK-TRAP-{i:04d}",
+            ts=start_time + timedelta(minutes=i*2),
+            event_id="",  # assigned after the global sort (EVT- prefix: benign)
             source_ip="10.0.1.42", # internal
             user_id=user["user_id"],
             department=user["department"],
@@ -49,6 +53,7 @@ def generate_bias_trap(
             action="file_access",
             resource=f"/data/fin/budget_{1976 + i}.xlsx",
             status="success",
-            session_id="sess_normal_workday"
+            session_id="sess_normal_workday",
+            _is_attack=False,
         ))
     return events

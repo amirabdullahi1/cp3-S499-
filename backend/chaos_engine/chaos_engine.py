@@ -41,7 +41,9 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
-from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+# NOTE: bias_trap_sequence is imported lazily at its call site. Importing it
+# here is circular (it needs LogEvent, defined below) and breaks collection of
+# every test module that transitively imports this one.
 
 
 # ---------------------------------------------------------------------------
@@ -738,6 +740,10 @@ def generate_corpus(
         instance_buckets.append((vector, ioc, seq))
 
     # Trap sequence
+    try:
+        from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+    except ImportError:  # run as a script from this directory
+        from bias_trap_sequence import generate_bias_trap
     trap_seq = generate_trap_sequence(users, rng)
     bias_trap = generate_bias_trap(BASE_TIME + timedelta(hours=10, minutes=30))
     raw_events.extend(trap_seq)
