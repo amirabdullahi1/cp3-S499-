@@ -9,6 +9,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "**/live/**", // the live-backend suite runs via playwright.live.config.ts
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   use: {

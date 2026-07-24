@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:a11y": "playwright test a11y",
     "test:e2e": "playwright test",
+    "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "axe:report": "node scripts/axe-report.mjs",
     "axe:contrast": "node scripts/contrast-report.mjs"
   },
