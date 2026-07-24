@@ -41,6 +41,25 @@ Typical workflow:
 4. MR team branch → `dev` for integration.
 5. MR `dev` → `prod` for a release; click the manual deploy button.
 
+## Run with Docker Compose
+
+The whole stack — frontend, backend (with its embedded DuckDB log store), and
+Qdrant — in one command from the repo root:
+
+```bash
+docker compose up --build
+```
+
+- Frontend at <http://localhost:3000>, API at <http://localhost:8000> (Swagger
+  at `/docs`), Qdrant at <http://localhost:6333> (dashboard at `/dashboard`).
+- DuckDB is embedded in the backend process (no server, no separate container);
+  the log corpus is re-seeded deterministically on every backend startup.
+- The backend image is built with the `rag,embeddings` extras and pointed at
+  Qdrant via `QDRANT_URL`. `ACIRO_FAST_EMBED=1` is the default so the first
+  embedding call downloads the small MiniLM model (~80 MB) instead of bge-m3.
+- Deploying on another machine? The browser needs to reach the API, so rebuild
+  with `NEXT_PUBLIC_API_BASE_URL=http://<host-ip>:8000 docker compose up --build`.
+
 ## Local dev
 
 Run the backend and frontend in two terminals. The frontend calls the backend at
