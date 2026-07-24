@@ -389,10 +389,13 @@ def validate_all(traces: list[dict], logs: list[dict]) -> list[TraceReport]:
 # ---------------------------------------------------------------------------
 
 SYSTEMIC_NOTES = [
-    "Playbook citations in reasoning_trace.py are hardcoded mock data "
-    "(PLAYBOOK_CITATIONS dict, see its TODO). Section numbers are not "
-    "grounded in RAG retrieval, so citation accuracy cannot exceed the "
-    "accuracy of the mock table until the retrieval pipeline replaces it.",
+    "Playbook citations are RAG-retrieved when a policy store is registered "
+    "(reasoning_trace.set_policy_store): the trace then carries the real "
+    "section heading, page, and similarity score, and retrieval below the "
+    "ACIRO_RAG_MIN_SCORE floor falls back rather than fabricating a citation. "
+    "Traces with retrieval_score=None were built on the static fallback "
+    "mapping (no store registered in that process), where citation accuracy "
+    "equals the accuracy of the hardcoded table.",
     "Summaries are template-generated (_build_summary), so linguistic "
     "hallucination risk is currently low; the dominant risks are count "
     "mismatches between summary templates and triggering_event_ids, and "
