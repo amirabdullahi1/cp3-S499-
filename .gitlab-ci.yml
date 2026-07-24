@@ -67,15 +67,18 @@ frontend-test:
     - npm ci
     - npm run test               # REQ-T4: Vitest component suite (includes the REQ-S11 XSS smoke test)
 
-frontend-a11y:
+frontend-e2e:
   stage: check
   image: mcr.microsoft.com/playwright:v1.61.1-jammy   # must match frontend @playwright/test version
-  allow_failure: true            # flips to enforced once the runners have browser caching (REQ-T6)
+  allow_failure: true            # flips to enforced once the runners have browser caching
   script:
     - cd frontend
     - npm ci
     - npx playwright install --with-deps chromium
-    - npm run test:a11y
+    # REQ-T6 axe bucket + the functional e2e suite covering REQ-1..6 and demo
+    # items 1.1/4.2/4.3/4.4/4.5/5.1. All specs mock the API (support/mock.ts),
+    # so no backend is needed — the Playwright dev server serves the frontend.
+    - npm run test:e2e
 
 # ─── Deploy ───────────────────────────────────────────────────────────────────
 
