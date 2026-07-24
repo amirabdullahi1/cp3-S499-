@@ -135,6 +135,7 @@ The bias proxy list is of the utmost importance; therefore, the bias filter is a
 **REQ-6:** The Admin Panel lets an authorized user load the log corpus and shows the current Bias Proxy List as a read-only view for compliance checks.
 
 **REQ-7:** All four screens — Threat Map, Chat Query, Reasoning Dashboard, and Admin Panel — meet at least WCAG 2.1 AA accessibility standards.
+*Sprint 3 evidence:* the triaged three-screen audit ([docs/sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf](../sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf)), the full-site audit v2 with remediation record and per-finding status ([docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md)), and the generated axe-core report — 0 violations across all screens, the Item 3.6 "run axe-core and show the report" artifact ([docs/sprint-3/frontend-security-ux/axe-report/summary.md](../sprint-3/frontend-security-ux/axe-report/summary.md)).
 
 ## 3.3 System Features
 
@@ -1158,6 +1159,7 @@ The full test strategy lives in the Sprint 1 Test Strategy document, maintained 
 **REQ-T5:** A security and adversarial test bucket must run alongside the three layers, covering prompt injection, SQL injection, citation integrity, and oversized-input handling.
 
 **REQ-T6:** A WCAG 2.1 AA accessibility test bucket must cover the four screens named by Section 3.2, REQ-7.
+*Sprint 3 evidence:* automated bucket in `frontend/e2e/a11y.spec.ts` (Playwright + axe-core, all four screens, CI job `frontend-a11y`) plus the manual audit record in [docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md) (REQ-T10 manual inspection).
 
 **REQ-T7:** The bias harness must cover both literal protected-field cases and proxy-attribute evasion cases.
 
@@ -1496,7 +1498,7 @@ Rubric 2.7 is the verification thread: the Sprint 1 test plan is now actually ru
 **Known gaps (remaining for full 2.7 credit).**
 
 - **Per-module coverage gate.** The 60% project-wide floor is enforced, but the REQ-T2 90%-on-the-bias-filter clause is not yet a per-module gate (see the coverage note above).
-- **Frontend and specialised layers.** `backend-lint` is `allow_failure`, and the frontend job runs lint and build but no component tests (there is no test script yet). The security/adversarial (REQ-T5) and WCAG (REQ-T6) buckets named in Section 5.3 are Sprint 2/3 close criteria and are not yet separate CI lanes.
+- **Frontend and specialised layers.** *(Sprint 3 update)* `backend-lint` remains `allow_failure`, but the frontend now has dedicated CI lanes: `frontend-test` (enforced — Vitest component suite incl. the REQ-S11 XSS smoke test, REQ-T4) and `frontend-e2e` (Playwright + axe WCAG bucket over the four screens plus the functional e2e suite, REQ-T6; `allow_failure` until the runners cache browsers, then enforced). The security/adversarial (REQ-T5) bucket is still pending.
 
 CI runs the full suite, the coverage report is submitted, and the bias harness passes 100%; the per-module coverage gate and the frontend/security/WCAG lanes remain as noted.
 

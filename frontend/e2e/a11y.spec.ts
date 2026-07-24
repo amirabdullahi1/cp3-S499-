@@ -1,0 +1,64 @@
+/**
+ * WCAG 2.x A/AA accessibility bucket over the four screens (REQ-T6).
+ *
+ * Each test navigates, waits for the page's h1 (hydration marker), lets the
+ * initial fetches settle into data or error StateBlocks, then runs axe with
+ * the WCAG A/AA tag set. A dead backend is fine — error states are still
+ * scannable — only axe violations fail a test.
+ */
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+const SCREENS = [
+  { path: "/threat-map", heading: "Threat Map" },
+  { path: "/reasoning", heading: "Reasoning Dashboard" },
+  { path: "/chat-query", heading: "Chat Query" },
+  { path: "/admin", heading: "Admin Panel" },
+] as const;
+
+/** Wait until the initial loading spinners resolve (to data OR to an error
+ * StateBlock). Tolerant: if something keeps spinning we scan anyway — a
+ * spinner is valid UI, and only axe violations may fail the test. */
+async function settle(page: Page) {
+  await page
+    .waitForFunction(
+      () => document.querySelectorAll(".animate-spin").length === 0,
+      undefined,
+      { timeout: 15_000 },
+    )
+    .catch(() => {});
+}
+
+for (const { path, heading } of SCREENS) {
+  test(`${path} has no WCAG A/AA violations`, async ({ page }) => {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { level: 1, name: heading }),
+    ).toBeVisible();
+    await settle(page);
+
+    const results = await new AxeBuilder({ page })
+      .withTags(WCAG_TAGS)
+      .analyze();
+
+    expect(results.violations).toEqual([]);
+  });
+}
+
+test("keyboard smoke: first Tab on /threat-map focuses the skip link", async ({
+  page,
+}) => {
+  await page.goto("/threat-map");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Threat Map" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Tab");
+
+  const skipLink = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skipLink).toBeFocused();
+  await expect(skipLink).toHaveAttribute("href", "#main");
+});

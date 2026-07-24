@@ -31,6 +31,12 @@ export default function RootLayout({
       className={`${archivo.variable} ${jetbrains.variable} h-full`}
     >
       <body className="min-h-full">
+        <a
+          href="#main"
+          className="sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-bg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50"
+        >
+          Skip to main content
+        </a>
         {/* Animated smoke is masked into a frame: vivid along the top edge and
             the left/right gutters, and masked away behind the central content
             column so the working area stays on the calm solid background. This
@@ -58,7 +64,10 @@ export default function RootLayout({
         </div>
         <div className="relative z-10 flex min-h-dvh flex-col">
           <Navbar />
-          <main className="mx-auto flex w-full max-w-[min(1360px,92vw)] flex-1 flex-col px-3 py-5 sm:px-4 md:px-6 md:py-7">
+          <main
+            id="main"
+            className="mx-auto flex w-full max-w-[min(1360px,92vw)] flex-1 flex-col px-3 py-5 sm:px-4 md:px-6 md:py-7"
+          >
             {children}
           </main>
         </div>

@@ -52,7 +52,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[color-mix(in_oklab,var(--color-bg)_82%,transparent)] backdrop-blur-md">
-      <div className="mx-auto flex h-15 w-full max-w-[min(1560px,96vw)] items-center gap-2 px-3 sm:gap-5 sm:px-4 md:px-6">
+      <div className="mx-auto flex min-h-15 w-full max-w-[min(1560px,96vw)] flex-wrap items-center gap-2 px-3 py-1.5 sm:gap-5 sm:px-4 sm:py-0 md:px-6">
         <Link href="/threat-map" className="flex shrink-0 items-center gap-2.5">
           <span
             aria-hidden
@@ -80,7 +80,7 @@ export default function Navbar() {
           </span>
         </Link>
 
-        <nav className="flex items-center gap-1" aria-label="Primary">
+        <nav className="order-last flex w-full flex-wrap items-center gap-1 sm:order-0 sm:w-auto" aria-label="Primary">
           {NAV.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -106,7 +106,7 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2" role="status">
           <span
             className="live-dot inline-block h-2 w-2 rounded-full"
             style={{ background: statusColor, boxShadow: `0 0 10px 0 ${statusColor}` }}

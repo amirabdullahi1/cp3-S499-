@@ -19,9 +19,18 @@ import {
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
 import { formatTimestamp } from "@/lib/format";
 
+/** decodeURIComponent that never throws on a malformed %-sequence. */
+function safeDecode(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 export default function ReasoningDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
 
   const [trace, setTrace] = useState<TracingCitingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,13 +143,17 @@ export default function ReasoningDetailPage() {
               {trace.triggering_iocs.length === 0 ? (
                 <StateBlock state="empty" message="No IoCs recorded for this incident." />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full border-collapse text-sm">
+                    <caption className="sr-only">
+                      Indicators of compromise that triggered this detection
+                    </caption>
                     <thead>
                       <tr className="border-b border-line text-left">
                         {["Event ID", "Field", "Value", "Timestamp"].map((h) => (
                           <th
                             key={h}
+                            scope="col"
                             className="px-4 py-2.5 col-head"
                           >
                             {h}

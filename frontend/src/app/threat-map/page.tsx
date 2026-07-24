@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  getSystemConfig,
   listIncidents,
   type AttackType,
   type IncidentListItem,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/api";
 import {
   AttackTypeBadge,
+  Button,
   PageHeader,
   Panel,
   Select,
@@ -31,22 +33,37 @@ const ATTACK_OPTIONS: AttackType[] = [
   "privilege_escalation",
 ];
 const SEVERITY_OPTIONS: Severity[] = ["low", "medium", "high", "critical"];
+const PAGE_SIZE = 50;
+// The tallies/timeline corpus view is bounded to keep the marker count sane.
+const CORPUS_VIEW_LIMIT = 500;
 
 export default function ThreatMapPage() {
   // Full set (for severity tallies + timeline) and the filtered table view.
   const [all, setAll] = useState<IncidentListItem[] | null>(null);
+  const [corpusTotal, setCorpusTotal] = useState(0);
   const [rows, setRows] = useState<IncidentListItem[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [attackType, setAttackType] = useState<AttackType | "">("");
   const [severity, setSeverity] = useState<Severity | "">("");
 
-  // Severity tallies + timeline come from the unfiltered corpus, fetched once.
+  const [announcement, setAnnouncement] = useState("");
+  const [refreshSec, setRefreshSec] = useState(15);
+  const [paused, setPaused] = useState(false);
+  const knownIds = useRef<Set<string> | null>(null);
+
+  // Severity tallies + timeline come from the unfiltered corpus.
   useEffect(() => {
     let alive = true;
-    listIncidents({ limit: 500 })
-      .then((res) => alive && setAll(res.incidents))
+    listIncidents({ limit: CORPUS_VIEW_LIMIT })
+      .then((res) => {
+        if (!alive) return;
+        knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
+        setAll(res.incidents);
+        setCorpusTotal(res.total_count);
+      })
       .catch(
         (e: unknown) =>
           alive &&
@@ -57,6 +74,76 @@ export default function ThreatMapPage() {
     };
   }, []);
 
+  // The admin-configurable refresh cadence; keep the default when unavailable.
+  useEffect(() => {
+    let alive = true;
+    getSystemConfig()
+      .then((cfg) => {
+        if (alive && Number.isFinite(cfg.refreshInterval) && cfg.refreshInterval > 0) {
+          setRefreshSec(cfg.refreshInterval);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Background refresh so new detections appear without a reload. Prior data
+  // stays on screen while refetching (no loading flash); ticks are skipped
+  // while the tab is hidden; transient poll failures keep the last good data.
+  useEffect(() => {
+    if (paused) return;
+    // Guards an in-flight tick from applying after the effect is torn down by
+    // a filter/offset change (clearInterval stops future ticks but not a
+    // promise already awaiting).
+    let alive = true;
+    const id = setInterval(() => {
+      if (document.hidden) return;
+      listIncidents({ limit: CORPUS_VIEW_LIMIT })
+        .then((res) => {
+          if (!alive) return;
+          const known = knownIds.current;
+          const fresh = known
+            ? res.incidents.filter((i) => !known.has(i.incident_id)).length
+            : 0;
+          knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
+          setAll(res.incidents);
+          setCorpusTotal(res.total_count);
+          setError(null);
+          if (fresh > 0) {
+            setAnnouncement(
+              `${fresh} new incident${fresh === 1 ? "" : "s"} detected, ${res.total_count} in corpus`,
+            );
+          }
+        })
+        .catch(() => {});
+      listIncidents({
+        limit: PAGE_SIZE,
+        offset,
+        attack_type: attackType || undefined,
+        severity: severity || undefined,
+      })
+        .then((res) => {
+          if (!alive) return;
+          // Same snap-back as the filter effect: if the corpus shrank (a fresh
+          // corpus was generated) while we're on a later page, return to page 1
+          // instead of stranding the user on a false "no matching incidents".
+          if (res.incidents.length === 0 && offset > 0 && res.total_count > 0) {
+            setOffset(0);
+            return;
+          }
+          setRows(res.incidents);
+          setTotal(res.total_count);
+        })
+        .catch(() => {});
+    }, refreshSec * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [refreshSec, attackType, severity, offset, paused]);
+
   // Table view honours the active filters (server-side).
   useEffect(() => {
     let alive = true;
@@ -64,12 +151,19 @@ export default function ThreatMapPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(null);
     listIncidents({
-      limit: 200,
+      limit: PAGE_SIZE,
+      offset,
       attack_type: attackType || undefined,
       severity: severity || undefined,
     })
       .then((res) => {
         if (!alive) return;
+        // A shrunken result set (e.g. corpus regenerated) can strand the
+        // offset past the end — snap back to the first page.
+        if (res.incidents.length === 0 && offset > 0 && res.total_count > 0) {
+          setOffset(0);
+          return;
+        }
         setRows(res.incidents);
         setTotal(res.total_count);
       })
@@ -81,7 +175,7 @@ export default function ThreatMapPage() {
     return () => {
       alive = false;
     };
-  }, [attackType, severity]);
+  }, [attackType, severity, offset]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
@@ -94,13 +188,32 @@ export default function ThreatMapPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <PageHeader
         label="Operations / Live"
         title="Threat Map"
         right={
-          <p className="mono text-sm text-muted">
-            {all ? `${all.length} incidents detected in corpus` : "loading…"}
-          </p>
+          <div className="flex flex-col items-end gap-2">
+            <p className="mono text-sm text-muted">
+              {all
+                ? `${corpusTotal || all.length} incidents detected in corpus${
+                    corpusTotal > CORPUS_VIEW_LIMIT
+                      ? ` · timeline shows first ${CORPUS_VIEW_LIMIT}`
+                      : ""
+                  }`
+                : "loading…"}
+            </p>
+            <Button
+              variant="ghost"
+              className="px-3 py-1 text-xs"
+              aria-pressed={paused}
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? "Resume live updates" : "Pause live updates"}
+            </Button>
+          </div>
         }
       />
 
@@ -161,7 +274,10 @@ export default function ThreatMapPage() {
             <Select
               aria-label="Filter by attack type"
               value={attackType}
-              onChange={(e) => setAttackType(e.target.value as AttackType | "")}
+              onChange={(e) => {
+                setAttackType(e.target.value as AttackType | "");
+                setOffset(0);
+              }}
               className="w-48"
             >
               <option value="">All</option>
@@ -177,7 +293,10 @@ export default function ThreatMapPage() {
             <Select
               aria-label="Filter by severity"
               value={severity}
-              onChange={(e) => setSeverity(e.target.value as Severity | "")}
+              onChange={(e) => {
+                setSeverity(e.target.value as Severity | "");
+                setOffset(0);
+              }}
               className="w-36"
             >
               <option value="">All</option>
@@ -191,7 +310,7 @@ export default function ThreatMapPage() {
         </div>
 
         {rows === null ? (
-          <StateBlock state="loading" />
+          error ? null : <StateBlock state="loading" />
         ) : rows.length === 0 ? (
           <StateBlock
             state="empty"
@@ -199,14 +318,18 @@ export default function ThreatMapPage() {
             message="Adjust the filters, or generate a fresh corpus from the Admin panel."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">
+                Detected incidents matching the active filters
+              </caption>
               <thead>
                 <tr className="border-b border-line text-left">
                   {["Incident ID", "Type", "Severity", "Detected", "Source IP", "Target"].map(
                     (h) => (
                       <th
                         key={h}
+                        scope="col"
                         className="px-4 py-2.5 col-head"
                       >
                         {h}
@@ -246,6 +369,34 @@ export default function ThreatMapPage() {
             </table>
           </div>
         )}
+        {rows && total > PAGE_SIZE && (
+          <nav
+            aria-label="Incident index pages"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5"
+          >
+            <span className="mono text-xs text-muted">
+              Showing {offset + 1}–{offset + rows.length} of {total}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                className="px-3 py-1 text-xs"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              >
+                ‹ Prev
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-3 py-1 text-xs"
+                disabled={offset + PAGE_SIZE >= total}
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+              >
+                Next ›
+              </Button>
+            </div>
+          </nav>
+        )}
       </Panel>
     </div>
   );
@@ -254,6 +405,9 @@ export default function ThreatMapPage() {
 /* --- Timeline ------------------------------------------------------------- */
 
 function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
+  // Esc hides the hover/focus tooltips without moving focus (1.4.13);
+  // moving the pointer or refocusing a marker brings them back.
+  const [tipsDismissed, setTipsDismissed] = useState(false);
   const points = useMemo(() => {
     if (!incidents || incidents.length === 0) return [];
     const times = incidents
@@ -272,6 +426,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
           x: ((t - min) / span) * 100,
           color: severityColor(i.severity),
           severity: i.severity,
+          attack_type: i.attack_type,
           detected_at: i.detected_at,
         };
       })
@@ -280,6 +435,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
       x: number;
       color: string;
       severity: string;
+      attack_type: string;
       detected_at: string;
     }[];
   }, [incidents]);
@@ -293,7 +449,14 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
     );
 
   return (
-    <div className="px-4 pb-6 pt-24">
+    <div
+      className="overflow-x-clip px-4 pb-6 pt-24"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setTipsDismissed(true);
+      }}
+      onMouseMove={() => tipsDismissed && setTipsDismissed(false)}
+      onFocusCapture={() => tipsDismissed && setTipsDismissed(false)}
+    >
       <div className="relative h-12">
         <div className="absolute inset-x-0 top-1/2 h-px bg-line-bright" />
         {points.map((p, i) => {
@@ -309,8 +472,8 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
             <Link
               key={`${p.id}-${i}`}
               href={`/reasoning/${encodeURIComponent(p.id)}`}
-              aria-label={`${p.id}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
-              className="group absolute top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 hover:z-20"
+              aria-label={`${p.id}, ${attackLabel(p.attack_type)}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
+              className="group absolute top-1/2 z-0 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
               style={{ left: `${p.x}%` }}
             >
               {/* Marker */}
@@ -325,7 +488,9 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               {/* Styled, clickable tooltip — revealed on hover/focus */}
               <span
                 role="tooltip"
-                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos}`}
+                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos} ${
+                  tipsDismissed ? "hidden" : ""
+                }`}
               >
                 <span className="flex items-center gap-2">
                   <span
