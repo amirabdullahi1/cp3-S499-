@@ -135,7 +135,7 @@ The bias proxy list is of the utmost importance; therefore, the bias filter is a
 **REQ-6:** The Admin Panel lets an authorized user load the log corpus and shows the current Bias Proxy List as a read-only view for compliance checks.
 
 **REQ-7:** All four screens — Threat Map, Chat Query, Reasoning Dashboard, and Admin Panel — meet at least WCAG 2.1 AA accessibility standards.
-*Sprint 3 evidence:* the triaged three-screen audit ([docs/sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf](../sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf)) and the full-site audit v2 with remediation record, axe-core report, and per-finding status ([docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md)).
+*Sprint 3 evidence:* the triaged three-screen audit ([docs/sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf](../sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf)), the full-site audit v2 with remediation record and per-finding status ([docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md)), and the generated axe-core report — 0 violations across all screens, the Item 3.6 "run axe-core and show the report" artifact ([docs/sprint-3/frontend-security-ux/axe-report/summary.md](../sprint-3/frontend-security-ux/axe-report/summary.md)).
 
 ## 3.3 System Features
 
