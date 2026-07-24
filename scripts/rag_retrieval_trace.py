@@ -40,9 +40,12 @@ from backend.rag.store import (  # noqa: E402
 
 NEGATIVE_QUERY = "phishing via SMS in mobile app"
 
+# All four attack vectors: item 2.1 demands three scenario traces, item 2.5
+# demands the playbook covers all four.
 SCENARIOS = [
     "brute_force_authentication",
     "lateral_movement",
+    "privilege_escalation",
     "data_exfiltration",
 ]
 
