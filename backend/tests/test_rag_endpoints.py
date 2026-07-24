@@ -113,6 +113,23 @@ def test_chunk_playbook_captures_heading_as_section():
     assert chunks[0]["overlap_chars"] == 0
 
 
+def test_pages_to_marked_text_promotes_section_headings():
+    from backend.rag.pdf_extract import pages_to_marked_text
+
+    pages = [
+        "Intro line.\nSection 3.3: Brute-Force Authentication Response\nBlock the IP.",
+        "Appendix A: Recommended Action Reference\nREVOKE_ACCESS details.",
+    ]
+    marked = pages_to_marked_text(pages)
+    chunks = chunk_playbook("PB", marked)
+    sections = {c["section"] for c in chunks}
+    assert "Section 3.3: Brute-Force Authentication Response" in sections
+    assert "Appendix A: Recommended Action Reference" in sections
+    by_section = {c["section"]: c for c in chunks}
+    assert by_section["Section 3.3: Brute-Force Authentication Response"]["page"] == 1
+    assert by_section["Appendix A: Recommended Action Reference"]["page"] == 2
+
+
 def test_chunk_playbook_records_page_numbers():
     content = (
         "[[PAGE:1]]\n\n# Section 1 Intro\n\nFirst page text.\n\n"

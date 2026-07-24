@@ -9,9 +9,30 @@ with ``[[PAGE:n]]`` markers that ``store.chunk_playbook`` understands. Pages are
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 PAGE_MARKER_TEMPLATE = "[[PAGE:{n}]]"
+
+# Heading heuristic for extracted PDF text, which carries no markdown markup.
+# A line that reads like "Section 3.3: Brute-Force Authentication Response" or
+# "Appendix A: ..." is promoted to a markdown heading so chunk_playbook labels
+# the chunks under it with that section (what a citation points at).
+_HEADING_LINE_RE = re.compile(
+    r"^(Section\s+\d+(?:\.\d+)*|Appendix\s+[A-Z])\b[.:]?\s*\S.*$"
+)
+
+
+def _mark_headings(page_text: str) -> str:
+    """Promote section-heading lines to their own '# ' markdown paragraphs."""
+    out: list[str] = []
+    for line in page_text.splitlines():
+        stripped = line.strip()
+        if _HEADING_LINE_RE.match(stripped):
+            out.extend(["", f"# {stripped}", ""])
+        else:
+            out.append(line)
+    return "\n".join(out)
 
 
 def extract_pdf_pages(path: str | Path) -> list[str]:
@@ -31,7 +52,7 @@ def pages_to_marked_text(pages: list[str]) -> str:
     for n, text in enumerate(pages, start=1):
         parts.append(PAGE_MARKER_TEMPLATE.format(n=n))
         if text.strip():
-            parts.append(text.strip())
+            parts.append(_mark_headings(text.strip()))
     return "\n\n".join(parts)
 
 
