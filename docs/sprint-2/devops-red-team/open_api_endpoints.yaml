@@ -444,6 +444,18 @@ components:
       required: [text]
       properties:
         text: {type: string}
+        history:
+          type: array
+          description: >-
+            Optional prior conversation turns for multi-turn context (Tier-3
+            follow-ups). Sent by the frontend; consumed by the orchestrator's
+            chat path once the AI-orchestration backend half lands.
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: {type: string, enum: ["user", "assistant"]}
+              content: {type: string}
     QueryResponse:
       type: object
       required: [summary, matched_events, playbook_section]

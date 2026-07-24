@@ -1498,7 +1498,7 @@ Rubric 2.7 is the verification thread: the Sprint 1 test plan is now actually ru
 **Known gaps (remaining for full 2.7 credit).**
 
 - **Per-module coverage gate.** The 60% project-wide floor is enforced, but the REQ-T2 90%-on-the-bias-filter clause is not yet a per-module gate (see the coverage note above).
-- **Frontend and specialised layers.** `backend-lint` is `allow_failure`, and the frontend job runs lint and build but no component tests (there is no test script yet). The security/adversarial (REQ-T5) and WCAG (REQ-T6) buckets named in Section 5.3 are Sprint 2/3 close criteria and are not yet separate CI lanes.
+- **Frontend and specialised layers.** *(Sprint 3 update)* `backend-lint` remains `allow_failure`, but the frontend now has dedicated CI lanes: `frontend-test` (enforced — Vitest component suite incl. the REQ-S11 XSS smoke test, REQ-T4) and `frontend-e2e` (Playwright + axe WCAG bucket over the four screens plus the functional e2e suite, REQ-T6; `allow_failure` until the runners cache browsers, then enforced). The security/adversarial (REQ-T5) bucket is still pending.
 
 CI runs the full suite, the coverage report is submitted, and the bias harness passes 100%; the per-module coverage gate and the frontend/security/WCAG lanes remain as noted.
 

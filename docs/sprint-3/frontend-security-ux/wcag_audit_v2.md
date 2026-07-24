@@ -2,7 +2,7 @@
 
 **Author:** Matthew McNaul · **Date:** 2026-07-23 · **Standard:** WCAG 2.2 AA (superset of the SRS's WCAG 2.1 AA — see mapping note) · **Branch:** `feature/sprint3-wcag`
 **Scope:** Continuation of Param Singh's 2026-07-08 three-screen triage ([wcag_triage_2026-07-08.pdf](wcag_triage_2026-07-08.pdf)). This document records: (1) verified remediation of all 10 triage findings, (2) a full-site component-by-component audit — all five routes including the previously un-audited Chat Query, every shared component, and criteria beyond the triage's four checks — with findings numbered continuing at #11, (3) per-finding resolution status, (4) frontend demo-readiness evidence for the Final System Verification items, and (5) the REQ-3 functional verification appendix.
-**Evidence sources:** SRS `docs/sprint-1/ACIRO_SRS.md` (REQ-1..7, §3.3, REQ-S11/T4/T6/T10); ACIRO Final System Verification (2026-07-21); live verification with Playwright-driven Chromium + axe-core 4.10.2 against the dev stack.
+**Evidence sources:** SRS `docs/sprint-1/ACIRO_SRS.md` (REQ-1..7, §3.3, REQ-S11/T4/T6/T10); ACIRO Final System Verification (2026-07-21); live verification with Playwright-driven Chromium + axe-core 4.12.1 against the dev stack.
 
 ## Standards mapping note
 
@@ -11,7 +11,7 @@ The SRS (§2.4, REQ-7, REQ-T6) mandates WCAG **2.1** AA. This audit evaluates ag
 ## Method
 
 - **Code audit:** six parallel reviewers (one per unit: Threat Map, Reasoning index+detail, Chat Query, Admin, shared components, demo-requirements mapper), every finding independently adversarially verified against the code; refuted claims discarded. 76 findings confirmed.
-- **Live verification:** axe-core 4.10.2 (tags wcag2a/wcag2aa/wcag21a/wcag21aa/wcag22aa) per route; keyboard passes; accessibility-tree inspection; 320 px reflow measurement; text-spacing injection (1.4.12); runtime behaviour checks (live regions, focus targets, validation flows, toast timing, tooltip dismissal).
+- **Live verification:** axe-core 4.12.1 (tags wcag2a/wcag2aa/wcag21a/wcag21aa/wcag22aa) per route; keyboard passes; accessibility-tree inspection; 320 px reflow measurement; text-spacing injection (1.4.12); runtime behaviour checks (live regions, focus targets, validation flows, toast timing, tooltip dismissal).
 - Criteria beyond the triage's four checks: 1.4.4, 1.4.10, 1.4.12, 1.4.13, 2.2.1, 2.2.2, 2.4.3, 2.4.11, 2.5.8, 3.2.1/3.2.2, 3.3.1/3.3.3, 4.1.3, plus SRS functional flows (§3.3) and REQ-S11.
 
 ## 1 · Triage findings #1–#10 — remediation record (all resolved)
@@ -35,7 +35,7 @@ Base fix: Param Singh's `fff241d` (cherry-picked), completed and polished by the
 
 ## 2 · axe-core sweep (Item 3.6 report artifact)
 
-axe-core 4.10.2, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 2026-07-23. Final sweep run **after** the full remediation set (Phases A+B commits), covering all five routes — including Chat Query, which the graded three-screen scope omits but SRS REQ-7 requires:
+axe-core 4.12.1, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 2026-07-23. Final sweep run **after** the full remediation set (Phases A+B commits), covering all five routes — including Chat Query, which the graded three-screen scope omits but SRS REQ-7 requires:
 
 | Route | Violations | Rule groups passed | Incomplete |
 |---|---|---|---|
@@ -45,7 +45,7 @@ axe-core 4.10.2, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 
 | /chat-query (incl. conversation log, validation alert) | **0** | 26 | color-contrast (manual) |
 | /admin (incl. result panel, toast dismiss) | **0** | 25 | color-contrast (manual) |
 
-"Incomplete color-contrast" = axe declines to auto-compute over `color-mix()`/translucent surfaces; covered by the triage's manual contrast table (all pairs ≥ 4.5:1, minimum 4.99:1 — no token changed since).
+"Incomplete color-contrast" = axe declines to auto-compute over `color-mix()`/translucent surfaces; covered by the triage's manual contrast table (all pairs ≥ 4.5:1, minimum 4.99:1 hand-measured, corroborated by the computed 4.97:1 in axe-report/contrast.md — no token changed since).
 
 Additional live results: first Tab reaches the skip link on every route; 320 px reflow passes on all five routes (post `c580dea`); text-spacing injection (1.4.12) produces no clipping; incident activation announces id, **attack type**, severity, and time (Item 3.6 screen-reader spot check).
 
