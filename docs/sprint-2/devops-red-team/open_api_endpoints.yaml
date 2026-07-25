@@ -4,9 +4,11 @@ info:
   title: ACIRO API
   description: API for security incident detection, log querying, and tracing.
   version: 1.0.0
+  license:
+    name: Unlicensed
 servers:
-  - url: http://localhost:8000
-    description: Development
+  - url: /
+    description: Current API host
 paths:
   /incidents:
     get:
@@ -25,22 +27,20 @@ paths:
           in: query
           schema:
             type: string
-            enum: [
-              "brute_force_authentication",
-              "data_exfiltration",
-              "lateral_movement",
-              "privilege_escalation"
-            ]
+            enum:
+              - brute_force_authentication
+              - data_exfiltration
+              - lateral_movement
+              - privilege_escalation
         - name: severity
           in: query
           schema:
             type: string
-            enum: [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ]
+            enum:
+              - low
+              - medium
+              - high
+              - critical
       responses:
         '200':
           description: Detected security incident listing listed successfully
@@ -359,6 +359,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemConfig'
+        '400':
+          description: Invalid configuration request
     put:
       operationId: updateSystemConfig
       summary: Update the console system configuration
@@ -375,6 +377,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemConfig'
+        '422':
+          description: Configuration payload failed validation
 
 
 components:

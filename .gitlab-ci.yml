@@ -14,6 +14,13 @@
 
 stages: [check, test, deploy]
 
+# Keep concurrent jobs on the self-hosted runner from sharing a checkout or npm
+# cache. Shared install state can cause one job's cleanup to remove another
+# job's node_modules while npm is extracting packages.
+variables:
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+
 # ─── Backend ──────────────────────────────────────────────────────────────────
 
 backend-lint:
