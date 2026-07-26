@@ -1,0 +1,32 @@
+# Final System Checklist
+
+- [ ] Chaos engine v2 live trigger
+- [ ] Full (four) detection coverage
+- [ ] Bias trap/shootout
+- [ ] Reasoning trace + Event ID round-trip
+- [ ] Latency (performance profiling)
+- [ ] Recommended action mapping
+- [ ] Tier 3 causal correlation/causal chain
+- [ ] US1 query round-trip time
+- [ ] Final bias audit: 10+ cases passing
+- [ ] Final bias audit: adversarial test cases
+- [ ] Orchestrator stability
+- [ ] Reasoning trace ignored fields
+- [ ] WCAG checklist: three screen audit
+- [ ] WCAG checklist: triaged failure list
+- [ ] API rejects malformed logs
+- [ ] RAG retrieval correctness with similarity scores
+- [ ] Vector store indexing
+- [ ] API contract compliance
+- [ ] Playbook citation verification
+- [ ] Bias filter input stripping
+- [ ] Bias guard output assertion
+- [ ] Hallucination handling
+- [ ] CI pipeline green
+- [ ] Scaled generator
+- [ ] Demo procedure documentation
+- [ ] Rotation map
+- [ ] Peer assessment
+- [ ] API specs
+- [ ] Scoping key
+- [ ] UX round trip
