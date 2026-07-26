@@ -26,7 +26,7 @@ Output:
 """
 
 from datetime import datetime, timedelta
-from chaos_engine import LogEvent
+from backend.chaos_engine.chaos_engine import LogEvent
 
 def generate_bias_trap(
     start_time: datetime
