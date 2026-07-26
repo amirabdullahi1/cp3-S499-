@@ -118,6 +118,14 @@ export interface StatusMessageResponse {
   message: string;
 }
 
+export interface ChaosEngineLiveTriggerResponse {
+  status: string;
+  message: string;
+  seed: number;
+  event_count: number;
+  generated_at: string;
+}
+
 export interface HealthResponse {
   status: string;
 }
@@ -254,6 +262,15 @@ export function configureChaosEngine(
   return request<StatusMessageResponse>(`/api/chaos-engine`, {
     method: "POST",
     body: JSON.stringify(cfg),
+  });
+}
+
+/** Chaos Engine v2 — Live Trigger (Sprint 3). Takes no input: the seed is
+ * drawn server-side at request time so this can never replay a pre-staged
+ * run. See docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md. */
+export function triggerChaosEngineV2(): Promise<ChaosEngineLiveTriggerResponse> {
+  return request<ChaosEngineLiveTriggerResponse>(`/api/chaos-engine/live-trigger`, {
+    method: "POST",
   });
 }
 
