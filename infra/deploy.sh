@@ -26,6 +26,10 @@
 #                           the frontend JS bundle at build time.
 #                           e.g. http://100.64.0.9:8000
 #                           Without this the frontend defaults to http://localhost:8000.
+#   ACIRO_LLM_ENDPOINT    — Ollama base URL visible from inside the backend container.
+#                           Defaults to http://host.docker.internal:11434 (Ollama on
+#                           the host). Set to empty string to disable the LLM and use
+#                           the deterministic planner instead.
 #   SKIP_PULL             — set to 1 to skip git pull (useful for local testing)
 
 set -euo pipefail
@@ -35,6 +39,7 @@ ACIRO_DIR="${ACIRO_DIR:-${HOME}/aciro}"
 GITLAB_TOKEN="${GITLAB_TOKEN:-}"
 GITLAB_TOKEN_USER="${GITLAB_TOKEN_USER:-}"
 FRONTEND_BACKEND_URL="${FRONTEND_BACKEND_URL:-}"
+ACIRO_LLM_ENDPOINT="${ACIRO_LLM_ENDPOINT:-http://host.docker.internal:11434}"
 SKIP_PULL="${SKIP_PULL:-0}"
 
 HEALTH_URL="http://localhost:8000/health"
@@ -109,6 +114,7 @@ compose_up() {
   # NEXT_PUBLIC_API_BASE_URL is read by docker-compose.yml as a build arg
   # for the frontend service. It must be a URL the *browser* can reach.
   NEXT_PUBLIC_API_BASE_URL="${FRONTEND_BACKEND_URL:-http://localhost:8000}" \
+  ACIRO_LLM_ENDPOINT="${ACIRO_LLM_ENDPOINT}" \
     docker compose up --build --detach --remove-orphans
 }
 
