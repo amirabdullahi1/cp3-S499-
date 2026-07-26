@@ -198,6 +198,15 @@ def make_benign_event(
         weights=list(BENIGN_ACTIONS_WEIGHTS.values()),
     )[0]
 
+    # Only users flagged as sudo-capable perform routine sudo. Emitting benign
+    # sudo for a `has_sudo_history=False` user contradicts the privilege-
+    # escalation IoC ("no prior sudo history"), which planted attacks on those
+    # same users: the stray benign sudo becomes "prior history" and makes a
+    # labelled attack undetectable by definition. Fall back to file_access so
+    # the event budget and action mix stay stable.
+    if action == "sudo_exec" and not user.get("has_sudo_history", False):
+        action = "file_access"
+
     if action == "ssh_connect":
         resource = f"10.0.{rng.randint(1, 5)}.{rng.randint(2, 254)}"
         source = internal_ip(user, rng)

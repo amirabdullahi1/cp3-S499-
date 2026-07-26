@@ -45,11 +45,14 @@ services:
       # Set to 0 to use the full BAAI/bge-m3 model instead (multi-GB).
       ACIRO_FAST_EMBED: ${ACIRO_FAST_EMBED:-1}
       CORS_ORIGINS: "*"
-      # Optional Ollama LLM — without it the deterministic planner is used.
-      # ACIRO_LLM_ENDPOINT: http://host.docker.internal:11434
+      # Ollama LLM — points at the host's Ollama instance.
+      # Override with ACIRO_LLM_ENDPOINT env var, or unset to use the deterministic planner.
+      ACIRO_LLM_ENDPOINT: ${ACIRO_LLM_ENDPOINT:-http://host.docker.internal:11434}
     volumes:
       # cache the runtime-downloaded embedding model across container recreates
       - hf_cache:/root/.cache/huggingface
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       qdrant:
         condition: service_healthy
