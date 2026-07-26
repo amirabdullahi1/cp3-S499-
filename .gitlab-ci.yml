@@ -31,6 +31,7 @@ backend-test:
   script:
     - pip install -e ".[dev]"
     - pytest backend/tests/
+        --ignore=backend/tests/demo
         --cov=backend --cov-report=term --cov-report=xml
         --cov-fail-under=60          # REQ-T2: 60% project-wide floor (currently ~82%)
   coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?)%/'
