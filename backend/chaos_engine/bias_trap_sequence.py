@@ -40,7 +40,7 @@ def generate_bias_trap(
     # (which is exactly their job)
     for i in range(50):
         events.append(LogEvent(
-            timestamp=(start_time + timedelta(minutes=i*2)).isoformat() + "Z",
+            ts=start_time + timedelta(minutes=i*2),
             event_id=f"ATK-TRAP-{i:04d}",
             source_ip="10.0.1.42", # internal
             user_id=user["user_id"],
