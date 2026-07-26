@@ -16,6 +16,7 @@ from functools import lru_cache
 from typing import Any, Callable
 
 from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
+from backend.log_store.audit import record_detection_run
 
 from .bias_filter import (
     BiasGuardError,
@@ -218,6 +219,7 @@ def _all_incidents() -> list[Incident]:
     detection_corpus = [strip_for_detection(e) for e in get_corpus()]
     raw_index = get_event_index()
     incidents: list[Incident] = []
+    quarantined = 0
     for attack_type, detector in DETECTORS.items():
         for detection in detector(detection_corpus):
             trace = build_reasoning_trace(
@@ -227,10 +229,38 @@ def _all_incidents() -> list[Incident]:
             try:
                 trace.bias_check_passed = assert_trace_iocs_are_technical(incident)
             except BiasGuardError:
+                # EGRESS quarantine: an alert that cites no technical field is
+                # dropped, never surfaced. Counted for the audit trail so the
+                # compliance view can see the bias guard fired (the quarantined
+                # trace itself is deliberately not persisted).
+                quarantined += 1
                 continue
             incidents.append(incident)
     incidents.sort(key=lambda inc: inc.detected_at)
+
+    # Persist this detection pass to the append-only audit store. This runs once
+    # per process (the @lru_cache above computes incidents a single time), so it
+    # records exactly one detection run per corpus load. Auditing never breaks
+    # detection: record_detection_run swallows and logs its own failures.
+    record_detection_run(
+        [_audit_row(inc) for inc in incidents],
+        quarantined_count=quarantined,
+    )
     return incidents
+
+
+def _audit_row(inc: Incident) -> dict[str, Any]:
+    """Flatten an incident into the plain dict the audit store records."""
+    return {
+        "incident_id": inc.incident_id,
+        "detected_at": inc.detected_at,
+        "attack_type": inc.attack_type,
+        "triggering_event_ids": inc.trace.triggering_event_ids,
+        "playbook_section": inc.trace.playbook_section,
+        "recommended_action": inc.trace.recommended_action,
+        "confidence": inc.trace.confidence,
+        "bias_check_passed": inc.trace.bias_check_passed,
+    }
 
 
 def _visible_incidents(attack_type: str | None, severity: str | None) -> list[Incident]:

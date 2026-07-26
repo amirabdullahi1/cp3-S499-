@@ -8,10 +8,12 @@ optional LLM endpoint.
 """
 
 import os
+import random
 import shutil
 import subprocess
 import sys
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -27,6 +29,7 @@ from backend.api.models.requests import (
 from backend.api.models.responses import (
     AddUpdateSecurityPlaybookResponse,
     ChaosConfigurationResponse,
+    ChaosEngineLiveTriggerResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
 from backend.orchestrator.engine import set_confidence_threshold
@@ -88,7 +91,7 @@ async def configure_chaos_engine(
     try:
         # Validate and parse inputs
         seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 10000
         
         # 1. Run chaos engine -> produce logs.jsonl
         subprocess.run([
@@ -116,6 +119,74 @@ async def configure_chaos_engine(
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
+
+
+# Sprint 3 spec (3.2 Chaos Engine v2 — Scaled Generator): 10,000 logs per live run.
+LIVE_TRIGGER_EVENT_COUNT = 10_000
+GROUND_TRUTH_JSON = BASE_DIR / "backend" / "chaos_engine" / "ground_truth.json"
+
+
+@router.post("/chaos-engine/live-trigger", response_model=ChaosEngineLiveTriggerResponse)
+async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
+    """Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout).
+
+    Takes no input: the seed is drawn server-side, at request time, from a
+    non-deterministic source so this endpoint can never replay a pre-staged
+    run. Generates 10,000 events, then replaces (not appends to) the
+    ``raw_logs`` table so the corpus served to the rest of the system is
+    exactly this run's output.
+    """
+    seed = random.SystemRandom().randint(0, 2**31 - 1)
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                str(CHAOS_ENGINE_SCRIPT),
+                "--seed", str(seed),
+                "--count", str(LIVE_TRIGGER_EVENT_COUNT),
+                "--output", str(LOGS_JSONL),
+                "--ground-truth", str(GROUND_TRUTH_JSON),
+            ],
+            check=True, capture_output=True, text=True,
+        )
+
+        with open(LOGS_JSONL, "r") as f:
+            event_count = sum(1 for line in f if line.strip())
+
+        # Full replace (mirrors /logs/load) rather than insert_events()'s
+        # append: event_ids are sequential per run (ATK-00001, EVT-00001, ...)
+        # so re-ingesting a second live run would collide on the raw_logs
+        # primary key instead of showing the fresh corpus.
+        DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+        conn = duckdb.connect(str(DB_FILE))
+        try:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+            )
+        finally:
+            conn.close()
+
+        return ChaosEngineLiveTriggerResponse(
+            status="success",
+            message=(
+                f"Chaos Engine v2 generated {event_count:,} events live "
+                f"(seed={seed}) and replaced the log store."
+            ),
+            seed=seed,
+            event_count=event_count,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine v2 (seed={seed}): {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(
+            status_code=422, detail=f"Live trigger failed (seed={seed}): {e}"
+        )
+
 
 @router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
 async def configure_detectors(
