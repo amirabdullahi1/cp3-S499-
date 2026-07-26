@@ -30,8 +30,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-
-
+if TYPE_CHECKING:
+    from backend.chaos_engine.chaos_engine import LogEvent
 
 def generate_bias_trap(
     start_time: datetime,
@@ -42,8 +42,8 @@ def generate_bias_trap(
     # module near the top, before LogEvent is defined further down, so a
     # module-level import here would be a circular import. By the time this
     # function actually runs, chaos_engine has finished loading.
-    if TYPE_CHECKING:
-        from backend.chaos_engine.chaos_engine import LogEvent
+    
+    from backend.chaos_engine.chaos_engine import LogEvent
 
     events = []
     user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
