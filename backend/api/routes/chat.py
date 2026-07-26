@@ -13,7 +13,8 @@ from fastapi import APIRouter
 
 from backend.api.models.requests import QueryRequest
 from backend.api.models.responses import MatchedLogEvent, QueryResponse
-from backend.orchestrator.agent import answer_query
+from backend.log_store.audit import record_agent_run
+from backend.orchestrator.agent import run_agent
 
 router = APIRouter()
 
@@ -26,12 +27,18 @@ async def query(req: QueryRequest) -> QueryResponse:
     source_ip, user_id), and the relevant playbook section when an attack pattern
     is implicated.
     """
-    history = None
-    if req.history:
-        history = [{"role": m.role, "content": m.content} for m in req.history]
-    result = answer_query(req.text, history=history)
+    # run_agent (not answer_query) so the full tool_trace -- the agent's ordered
+    # tool calls, i.e. its line of reasoning -- is available to persist. The API
+    # response contract is unchanged; the trace is recorded, not returned.
+    result = run_agent(req.text)
+    record_agent_run(
+        query_text=req.text,
+        summary=result.summary,
+        playbook_section=result.playbook_section,
+        tool_trace=result.tool_trace,
+    )
     return QueryResponse(
-        summary=result["summary"],
-        matched_events=[MatchedLogEvent(**e) for e in result["matched_events"]],
-        playbook_section=result["playbook_section"],
+        summary=result.summary,
+        matched_events=[MatchedLogEvent(**e) for e in result.matched_events],
+        playbook_section=result.playbook_section,
     )
