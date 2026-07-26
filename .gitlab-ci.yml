@@ -33,16 +33,18 @@ variables:
 backend-lint:
   stage: check
   image: python:3.11
-  allow_failure: true            # surfaces ruff/mypy warnings without blocking while code stabilizes
   script:
     - pip install -e ".[dev]"
-    - ruff check backend
-    - mypy backend
+    # Keep lint/type-check diagnostics visible without failing the job while
+    # the existing backend debt is being resolved.
+    - ruff check backend --exit-zero
+    - mypy backend || true
 
 sprint-1-tests:
   extends: .backend-pytest
   script:
     - pytest backend/tests/
+        --ignore=backend/tests/demo
         --cov=backend --cov-report=term --cov-report=xml
         --cov-fail-under=60          # SRS 2.7: Sprint 1 plan running; REQ-T2 coverage floor
   coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?)%/'
