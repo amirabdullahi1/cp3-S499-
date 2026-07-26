@@ -41,8 +41,42 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
-from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+# ---------------------------------------------------------------------------
+# Data model
+# ---------------------------------------------------------------------------
 
+@dataclass
+class LogEvent:
+    # ts kept as datetime internally for safe sorting; serialized via to_dict
+    ts: datetime
+    event_id: str          # filled in after sort
+    source_ip: str
+    user_id: str
+    department: str
+    seniority: str
+    action: str
+    resource: str
+    status: str
+    session_id: str
+    # Internal-only marker, stripped from output
+    _is_attack: bool = field(default=False, repr=False)
+    _vector: str | None = field(default=None, repr=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "timestamp": self.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "event_id": self.event_id,
+            "source_ip": self.source_ip,
+            "user_id": self.user_id,
+            "department": self.department,
+            "seniority": self.seniority,
+            "action": self.action,
+            "resource": self.resource,
+            "status": self.status,
+            "session_id": self.session_id,
+        }
+
+from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
 
 # ---------------------------------------------------------------------------
 # Schema constants — match spec exactly
@@ -103,43 +137,6 @@ USER_POOL_SIZE = 120
 SUDO_HISTORY_PROBABILITY = 0.25  # Fraction of users who have prior sudo history
 
 BASE_TIME = datetime(2026, 7, 14, 0, 0, 0, tzinfo=timezone.utc)
-
-
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
-
-@dataclass
-class LogEvent:
-    # ts kept as datetime internally for safe sorting; serialized via to_dict
-    ts: datetime
-    event_id: str          # filled in after sort
-    source_ip: str
-    user_id: str
-    department: str
-    seniority: str
-    action: str
-    resource: str
-    status: str
-    session_id: str
-    # Internal-only marker, stripped from output
-    _is_attack: bool = field(default=False, repr=False)
-    _vector: str | None = field(default=None, repr=False)
-
-    def to_dict(self) -> dict:
-        return {
-            "timestamp": self.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "event_id": self.event_id,
-            "source_ip": self.source_ip,
-            "user_id": self.user_id,
-            "department": self.department,
-            "seniority": self.seniority,
-            "action": self.action,
-            "resource": self.resource,
-            "status": self.status,
-            "session_id": self.session_id,
-        }
-
 
 # ---------------------------------------------------------------------------
 # User pool
