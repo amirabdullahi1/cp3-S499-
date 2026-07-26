@@ -25,22 +25,20 @@ paths:
           in: query
           schema:
             type: string
-            enum: [
-              "brute_force_authentication",
-              "data_exfiltration",
-              "lateral_movement",
-              "privilege_escalation"
-            ]
+            enum:
+              - brute_force_authentication
+              - data_exfiltration
+              - lateral_movement
+              - privilege_escalation
         - name: severity
           in: query
           schema:
             type: string
-            enum: [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ]
+            enum:
+              - low
+              - medium
+              - high
+              - critical
       responses:
         '200':
           description: Detected security incident listing listed successfully
