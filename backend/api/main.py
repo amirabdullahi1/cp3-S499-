@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
     # Initialize the log store (DuckDB) so the incident and query endpoints have
     # data. POST /query keyword-searches DuckDB directly (no embedding model),
     # so the server binds in seconds.
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=10000, seed=42)
     insert_events(corpus)
     # Onboard the playbook into the vector store so RAG is live on boot. Gated
     # by ACIRO_SKIP_PLAYBOOK_INGEST=1 for fast test/dev starts that don't need

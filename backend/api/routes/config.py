@@ -88,7 +88,7 @@ async def configure_chaos_engine(
     try:
         # Validate and parse inputs
         seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 10000
         
         # 1. Run chaos engine -> produce logs.jsonl
         subprocess.run([

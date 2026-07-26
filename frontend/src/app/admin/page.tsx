@@ -119,7 +119,7 @@ function ChaosEngineCard({
 }) {
   const [configuration, setConfiguration] = useState("default");
   const [seed, setSeed] = useState("42");
-  const [eventSetSize, setEventSetSize] = useState("2000");
+  const [eventSetSize, setEventSetSize] = useState("10000");
   const [busy, setBusy] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [result, setResult] = useState<{
