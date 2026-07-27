@@ -67,11 +67,11 @@ def initialize_log_store(force_regen: bool = False):
     # must clear the same caches or the reasoning engine keeps serving
     # whatever corpus it saw first (the chaos re-seed split-brain bug).
     from backend.log_store.loader import get_corpus, get_event_index
-    from backend.orchestrator.engine import _all_incidents
+    from backend.orchestrator.engine import invalidate_detection_cache
 
     get_corpus.cache_clear()
     get_event_index.cache_clear()
-    _all_incidents.cache_clear()
+    invalidate_detection_cache()
 
 if __name__ == "__main__":
     initialize_log_store()
