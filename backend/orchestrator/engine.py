@@ -15,8 +15,8 @@ A global confidence threshold filters which detections surface as incidents.
 from functools import lru_cache
 from typing import Any, Callable
 
-from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
 from backend.log_store.audit import record_detection_run
+from backend.log_store.loader import get_corpus, get_event_index
 
 from .bias_filter import (
     BiasGuardError,
