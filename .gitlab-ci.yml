@@ -147,7 +147,7 @@ deploy-prod:
   tags:
     - deploy-shell
   script:
-    - bash /home/owen/aciro/infra/deploy.sh
+    - ACIRO_DIR=/home/owen/aciro bash /home/owen/aciro/infra/deploy.sh
   environment:
     name: production
   rules:
