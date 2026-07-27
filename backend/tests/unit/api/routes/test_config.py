@@ -70,13 +70,13 @@ def test_configure_chaos_engine_default_values(mock_run, mock_connect):
     )
     
     assert response.status_code == 200, response.text
-    # Should fall back to seed 42 and count 2000
+    # Should fall back to seed 42 and count 10000
     assert "seed=42" in response.json()["message"]
-    assert "count=2000" in response.json()["message"]
+    assert "count=10000" in response.json()["message"]
     
     args = mock_run.call_args[0][0]
     assert "42" in args
-    assert "2000" in args
+    assert "10000" in args
 
 
 @patch("backend.api.routes.config.set_confidence_threshold")
