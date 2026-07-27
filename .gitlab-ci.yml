@@ -120,21 +120,22 @@ frontend-e2e:
 
 deploy-prod:
   stage: deploy
-  image: alpine:3.20
+  tags:
+    - linux
   script:
-    - 'echo "Manual prod deploy placeholder - CSC VM setup pending."'
-    - 'echo "When VM exists, add CI variables CSC_VM_HOST, CSC_VM_USER, CSC_VM_SSH_KEY and replace this script with ssh/rsync."'
+    - bash ~/aciro/infra/deploy.sh
   environment:
     name: production
   rules:
-    - if: '$CI_COMMIT_BRANCH == "prod"'
-      when: manual
+    - if: '$CI_COMMIT_BRANCH == "main"'
   needs:
     - sprint-1-tests
     - bias-test-harness
     - final-bias-audit
     - adversarial-test-cases
     - frontend
+    - frontend-test
+    - frontend-e2e
     - openapi-lint
 
 include:
