@@ -19,7 +19,12 @@ from typing import Literal, Optional
 
 import duckdb
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from backend.log_store.loader import insert_events
+from backend.log_store.loader import (
+    get_corpus,
+    get_event_index,
+    ndjson_columns_literal,
+    replace_events,
+)
 from pydantic import BaseModel
 
 from backend.api.models.requests import (
@@ -32,9 +37,23 @@ from backend.api.models.responses import (
     ChaosEngineLiveTriggerResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
-from backend.orchestrator.engine import set_confidence_threshold
+from backend.orchestrator.engine import _all_incidents, set_confidence_threshold
 
 router = APIRouter()
+
+
+def _invalidate_incident_caches() -> None:
+    """Force the reasoning engine to rebuild against the corpus just written.
+
+    get_corpus/get_event_index are cleared by replace_events() itself; this
+    additionally clears _all_incidents, which memoizes detector output over
+    that corpus. Without this, GET /incidents keeps serving incidents
+    detected from whatever corpus was active the first time it was called,
+    regardless of any chaos-engine re-seed (the "split-brain" bug).
+    """
+    get_corpus.cache_clear()
+    get_event_index.cache_clear()
+    _all_incidents.cache_clear()
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 CHAOS_ENGINE_SCRIPT = BASE_DIR / "backend" / "chaos_engine" / "chaos_engine.py"
@@ -101,12 +120,17 @@ async def configure_chaos_engine(
             "--count", str(count_val)
         ], check=True, capture_output=True, text=True)
         
-        # 2. Reads logs.jsonl and inserts into DuckDB via /logs/load endpoint logic
+        # 2. Reads logs.jsonl and replaces the raw_logs table with this run's
+        # corpus. A full replace (not insert_events' append) because every
+        # chaos-engine run renumbers event_ids from ATK-00001/EVT-00001, so a
+        # second reseed would otherwise collide on the event_id PRIMARY KEY
+        # and be silently rejected, leaving the first-ever corpus in place.
         with open(LOGS_JSONL.as_posix(), "r") as f:
             events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
-        
-        insert_events(events)   # from loader.py, writes dicts to DuckDB
-            
+
+        replace_events(events)   # from loader.py, replaces DuckDB raw_logs wholesale
+        _invalidate_incident_caches()
+
         return ChaosConfigurationResponse(
             status="success",
             message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
@@ -162,10 +186,12 @@ async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
         try:
             conn.execute(
                 "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
             )
         finally:
             conn.close()
+
+        _invalidate_incident_caches()
 
         return ChaosEngineLiveTriggerResponse(
             status="success",
@@ -270,10 +296,11 @@ async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
         try:
             conn.execute(
                 "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
             )
         finally:
             conn.close()
+        _invalidate_incident_caches()
         return LogUploadResponse(
             message=f"Loaded {file.filename} ({len(content)} bytes).", status="success"
         )

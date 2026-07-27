@@ -15,8 +15,8 @@ A global confidence threshold filters which detections surface as incidents.
 from functools import lru_cache
 from typing import Any, Callable
 
-from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
 from backend.log_store.audit import record_detection_run
+from backend.log_store.loader import get_corpus, get_event_index
 
 from .bias_filter import (
     BiasGuardError,
@@ -238,10 +238,13 @@ def _all_incidents() -> list[Incident]:
             incidents.append(incident)
     incidents.sort(key=lambda inc: inc.detected_at)
 
-    # Persist this detection pass to the append-only audit store. This runs once
-    # per process (the @lru_cache above computes incidents a single time), so it
-    # records exactly one detection run per corpus load. Auditing never breaks
-    # detection: record_detection_run swallows and logs its own failures.
+    # Persist this detection pass to the append-only audit store. The @lru_cache
+    # above means this runs once per corpus load: once at startup, and again
+    # each time a chaos-engine re-seed clears the cache (see
+    # api/routes/config.py's _invalidate_incident_caches) -- exactly the
+    # "append-only history survives a corpus reload" behavior audit.py is
+    # designed for. Auditing never breaks detection: record_detection_run
+    # swallows and logs its own failures.
     record_detection_run(
         [_audit_row(inc) for inc in incidents],
         quarantined_count=quarantined,
