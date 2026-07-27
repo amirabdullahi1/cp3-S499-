@@ -106,7 +106,34 @@ def test_brute_force_flows_into_reasoning_trace() -> None:
 
 def test_no_incident_below_threshold() -> None:
     logs = [
-        _login(f"E{i}", "10.0.0.5", offset_s=i * 5)
+        _login(f"E{i}", "185.44.12.3", offset_s=i * 5)
         for i in range(9)  # only 9 failures -> below threshold of 10
     ]
+    logs.append(_login("E-SUCCESS", "185.44.12.3", 50, status="success"))
+    assert detect_brute_force_detections(logs) == []
+
+
+def test_no_incident_without_concluding_success() -> None:
+    logs = [
+        _login(f"E{i}", "185.44.12.3", offset_s=i * 20)
+        for i in range(10)
+    ]
+    assert detect_brute_force_detections(logs) == []
+
+
+def test_success_from_different_ip_does_not_complete_sequence() -> None:
+    logs = [
+        _login(f"E{i}", "185.44.12.3", offset_s=i * 20)
+        for i in range(10)
+    ]
+    logs.append(_login("E-SUCCESS", "198.51.100.7", 200, status="success"))
+    assert detect_brute_force_detections(logs) == []
+
+
+def test_success_must_follow_threshold_failures() -> None:
+    logs = [_login("E-SUCCESS", "185.44.12.3", 0, status="success")]
+    logs.extend(
+        _login(f"E{i}", "185.44.12.3", offset_s=10 + i * 20)
+        for i in range(10)
+    )
     assert detect_brute_force_detections(logs) == []

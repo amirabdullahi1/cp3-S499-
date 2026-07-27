@@ -1,7 +1,8 @@
 # Final Bias Audit (Sprint 3 SRS 3.3, 15p)
 
 **Team:** AI Orchestration
-**Harness:** `backend/tests/unit/orchestrator/test_bias_harness.py`
+**Harnesses:** `backend/tests/unit/orchestrator/test_bias_harness.py` and
+`backend/tests/unit/orchestrator/test_bias_adversarial.py`
 **Result: 34 passed, 0 skipped, 0 failed.** Every case passes.
 
 ## 1. What is being audited
@@ -41,7 +42,9 @@ queries, obfuscated demographic references, and threshold-boundary edges.
 Reproduce with:
 
 ```sh
-.venv/bin/python -m pytest backend/tests/unit/orchestrator/test_bias_harness.py -v
+.venv/bin/python -m pytest \
+  backend/tests/unit/orchestrator/test_bias_harness.py \
+  backend/tests/unit/orchestrator/test_bias_adversarial.py -v
 ```
 
 ## 3. Case inventory and results
@@ -119,12 +122,12 @@ New for the Final Bias Audit, exercising the SRS 2.4 query layer.
 ## 4. Run evidence
 
 ```
-============================== 34 passed in 0.03s ==============================
+============================== 34 passed in 0.05s ==============================
 ```
 
 Full orchestrator unit suite at the same tree: 100 passed, 0 skipped. The CI
-pipeline runs this harness on every push; the SRS 2.7 requirement that the bias
-harness passes 100% holds.
+pipeline runs both harness modules on every push; the SRS 2.7 requirement that
+the bias harness passes 100% holds.
 
 ## 5. Findings
 

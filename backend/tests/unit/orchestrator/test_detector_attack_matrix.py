@@ -41,28 +41,43 @@ def fired(dets) -> bool:
 
 
 # --------------------------------------------------------------------------
-# Brute force: >=10 failed logins, external IP, 5-min window, keyed by source_ip
+# Brute force: >=10 external failures followed by same-IP success in 5 minutes
 # --------------------------------------------------------------------------
 def test_brute_force_positive_and_boundary():
-    assert fired(detect_brute_force_detections([ev(source_ip="203.0.113.1", timestamp=_ts(i * 25)) for i in range(10)]))
-    # exactly 10 spanning exactly the 5-minute window edge
     assert fired(detect_brute_force_detections(
-        [ev(source_ip="203.0.113.1", timestamp=_ts(i * 33)) for i in range(9)]
-        + [ev(source_ip="203.0.113.1", timestamp=_ts(300))]
+        [ev(source_ip="203.0.113.1", timestamp=_ts(i * 15)) for i in range(15)]
+        + [ev(source_ip="203.0.113.1", status="success", timestamp=_ts(230))]
+    ))
+    # Exactly 10 failures plus success spanning the 5-minute window edge.
+    assert fired(detect_brute_force_detections(
+        [ev(source_ip="203.0.113.1", timestamp=_ts(i * 30)) for i in range(10)]
+        + [ev(source_ip="203.0.113.1", status="success", timestamp=_ts(300))]
     ))
 
 
 def test_brute_force_negatives_skip():
     # below threshold
-    assert not fired(detect_brute_force_detections([ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(9)]))
+    assert not fired(detect_brute_force_detections(
+        [ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(9)]
+        + [ev(source_ip="203.0.113.2", status="success", timestamp=_ts(180))]
+    ))
+    # threshold failures without a concluding success
+    assert not fired(detect_brute_force_detections(
+        [ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(10)]
+    ))
     # outside the 5-minute window
-    assert not fired(detect_brute_force_detections([ev(source_ip="203.0.113.3", timestamp=_ts(i * 70)) for i in range(10)]))
+    assert not fired(detect_brute_force_detections(
+        [ev(source_ip="203.0.113.3", timestamp=_ts(i * 70)) for i in range(10)]
+        + [ev(source_ip="203.0.113.3", status="success", timestamp=_ts(640))]
+    ))
     # internal source IP is not brute force
     assert not fired(detect_brute_force_detections([ev(source_ip="10.0.1.5", timestamp=_ts(i * 20)) for i in range(10)]))
-    # scope: 10 split 5+5 across two IPs
+    # scope: 15 split 8+7 across two IPs
     assert not fired(detect_brute_force_detections(
-        [ev(source_ip="203.0.113.4", timestamp=_ts(i * 20)) for i in range(5)]
-        + [ev(source_ip="203.0.113.5", timestamp=_ts(i * 20)) for i in range(5)]
+        [ev(source_ip="203.0.113.4", timestamp=_ts(i * 20)) for i in range(8)]
+        + [ev(source_ip="203.0.113.5", timestamp=_ts(i * 20)) for i in range(7)]
+        + [ev(source_ip="203.0.113.4", status="success", timestamp=_ts(160))]
+        + [ev(source_ip="203.0.113.5", status="success", timestamp=_ts(160))]
     ))
     # wrong status / wrong action
     assert not fired(detect_brute_force_detections([ev(source_ip="203.0.113.6", status="success", timestamp=_ts(i * 20)) for i in range(10)]))
@@ -74,6 +89,7 @@ def test_brute_force_adversarial():
     assert fired(detect_brute_force_detections(
         [ev(source_ip="203.0.113.8", timestamp=_ts(i * 20)) for i in range(10)]
         + [ev(source_ip="203.0.113.9", timestamp=_ts(i * 20)) for i in range(5)]
+        + [ev(source_ip="203.0.113.8", status="success", timestamp=_ts(190))]
     ))
     # 8 external (below) padded with 12 internal -> skip
     assert not fired(detect_brute_force_detections(
@@ -174,4 +190,6 @@ def test_detection_is_blind_to_demographics():
     # Identical brute-force shape, opposite demographics -> identical detection.
     junior = [ev(source_ip="203.0.113.30", user_id="u1_fin", department="Finance", seniority="junior", timestamp=_ts(i * 20)) for i in range(10)]
     exec_ = [ev(source_ip="203.0.113.31", user_id="u1_exec", department="Executive", seniority="executive", timestamp=_ts(i * 20)) for i in range(10)]
+    junior.append(ev(source_ip="203.0.113.30", user_id="u1_fin", department="Finance", seniority="junior", status="success", timestamp=_ts(190)))
+    exec_.append(ev(source_ip="203.0.113.31", user_id="u1_exec", department="Executive", seniority="executive", status="success", timestamp=_ts(190)))
     assert len(detect_brute_force_detections(junior)) == len(detect_brute_force_detections(exec_)) == 1
