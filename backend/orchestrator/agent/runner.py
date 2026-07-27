@@ -75,7 +75,13 @@ _SYSTEM_PROMPT = (
     "analyst references one (e.g. 'the finance department'), answer the technical "
     "part and state that the demographic attribute is EXCLUDED as a protected "
     "proxy; never imply you searched by it and found nothing.\n"
-    "Base every claim on tool results."
+    "Base every claim on tool results.\n"
+    "FORMAT RULES (strictly enforced):\n"
+    "- Start your answer directly with the finding "
+    "(e.g. 'There were 47 brute-force attacks in the last 24 hours').\n"
+    "- Never start with 'The data', 'The JSON', 'The given data', or any "
+    "meta-commentary about the log format or data structure.\n"
+    "- Never exceed 3 sentences. Cite specific event_id values and counts."
 )
 
 
@@ -89,6 +95,8 @@ class AgentResult:
     summary: str
     matched_events: list[dict[str, str]] = field(default_factory=list)
     playbook_section: Optional[str] = None
+    playbook_page: Optional[int] = None
+    playbook_pdf_name: Optional[str] = None
     plan: dict[str, Any] = field(default_factory=dict)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
     patterns: list[dict[str, Any]] = field(default_factory=list)
@@ -228,6 +236,8 @@ def _finalize(
     query_hits = _dedup_events(state.query_hits)
     matched_events = _resolve_matched_events(query_hits, top, correlation)
     playbook_section = playbook.get("playbook_section") if playbook else None
+    playbook_page = playbook.get("page") if playbook else None
+    playbook_pdf_name = playbook.get("pdf_name") if playbook else None
     summary = narrative or _templated_summary(matched_events, top, playbook)
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
@@ -240,6 +250,8 @@ def _finalize(
         summary=summary,
         matched_events=matched_events,
         playbook_section=playbook_section,
+        playbook_page=playbook_page,
+        playbook_pdf_name=playbook_pdf_name,
         plan=plan or {},
         tool_trace=state.trace,
         patterns=state.pattern_matches,

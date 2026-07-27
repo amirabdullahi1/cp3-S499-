@@ -41,6 +41,8 @@ async def query(req: QueryRequest) -> QueryResponse:
         summary=result.summary,
         matched_events=[MatchedLogEvent(**e) for e in result.matched_events],
         playbook_section=result.playbook_section,
+        playbook_page=result.playbook_page,
+        playbook_pdf_name=result.playbook_pdf_name,
         tool_trace=result.tool_trace,
         total_elapsed_ms=result.total_elapsed_ms,
     )

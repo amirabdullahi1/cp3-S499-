@@ -257,6 +257,7 @@ export default function ChatQueryPage() {
 
 function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   if (turn.role === "user") {
     return (
@@ -324,7 +325,7 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
                 </tr>
               </thead>
               <tbody>
-                {data.matched_events.slice(0, 12).map((ev, i) => {
+                {data.matched_events.slice(0, showAll ? undefined : 12).map((ev, i) => {
                   const rowKey = `${ev.event_id}-${i}`;
                   const open = openId === rowKey;
                   return (
@@ -359,10 +360,13 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
                 })}
               </tbody>
             </table>
-            {data.matched_events.length > 12 && (
-              <p className="px-3 py-1.5 text-[0.625rem] text-faint">
+            {!showAll && data.matched_events.length > 12 && (
+              <button
+                onClick={() => setShowAll(true)}
+                className="w-full px-3 py-1.5 text-left text-[0.625rem] text-faint hover:text-muted transition-colors"
+              >
                 +{data.matched_events.length - 12} more events
-              </p>
+              </button>
             )}
           </div>
         )}
@@ -401,7 +405,18 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
         {data.playbook_section ? (
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
             <span className="panel-label">Playbook</span>
-            <span className="text-text">{data.playbook_section}</span>
+            {data.playbook_pdf_name ? (
+              <a
+                href={`/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-text underline decoration-dotted hover:decoration-solid"
+              >
+                {data.playbook_section}
+              </a>
+            ) : (
+              <span className="text-text">{data.playbook_section}</span>
+            )}
           </p>
         ) : (
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">

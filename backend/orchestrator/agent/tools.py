@@ -476,6 +476,7 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
                 "reference": None, "snippet": None, "playbook_section": None}
 
     section_str = f"Section {citation['section']}: {citation['title']}"
+    pdf_name, page = _playbook_pdf_info(citation["section"])
     return {
         "attack_type": canon,
         "section": citation["section"],
@@ -483,7 +484,40 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
         "reference": citation["reference"],
         "snippet": _playbook_snippet(query),
         "playbook_section": section_str,
+        "pdf_name": pdf_name,
+        "page": page,
     }
+
+
+def _playbook_pdf_info(section: str) -> tuple[Optional[str], Optional[int]]:
+    """Return (pdf_stem, page_number) for the given section number (e.g. '3.3').
+
+    Scans the latest extracted playbook text for the nearest [[PAGE:n]] marker
+    before the section heading appears. Returns (None, None) when no extracted
+    text is available.
+    """
+    import re as _re
+    if not PLAYBOOKS_EXTRACTED_DIR.exists():
+        return None, None
+    files = list(PLAYBOOKS_EXTRACTED_DIR.glob("*.txt"))
+    if not files:
+        return None, None
+    latest = max(files, key=lambda f: f.stat().st_mtime)
+    try:
+        text = latest.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    # Find the last [[PAGE:n]] that appears before the section number in the text.
+    pattern = _re.compile(r"\[\[PAGE:(\d+)\]\]")
+    section_pos = text.find(section)
+    if section_pos == -1:
+        return latest.stem, None
+    last_page: Optional[int] = None
+    for m in pattern.finditer(text):
+        if m.start() > section_pos:
+            break
+        last_page = int(m.group(1))
+    return latest.stem, last_page
 
 
 def _infer_pattern_from_text(text: str) -> Optional[str]:

@@ -19,6 +19,7 @@ from typing import Literal, Optional
 
 import duckdb
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from backend.log_store.loader import ndjson_columns_literal, replace_events
 from pydantic import BaseModel
 import random 
@@ -280,6 +281,16 @@ async def upload_playbook(
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
+
+
+@router.get("/playbooks/{filename}")
+async def get_playbook_pdf(filename: str) -> FileResponse:
+    """Serve a stored playbook PDF by filename (path traversal safe)."""
+    safe = Path(filename).name
+    path = PLAYBOOKS_DIR / safe
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail="Playbook not found")
+    return FileResponse(str(path), media_type="application/pdf")
 
 
 @router.post("/logs/load", response_model=LogUploadResponse)
