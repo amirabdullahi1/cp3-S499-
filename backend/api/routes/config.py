@@ -18,9 +18,10 @@ from pathlib import Path
 from typing import Literal, Optional
 
 import duckdb
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from backend.log_store.loader import insert_events
 from pydantic import BaseModel
+import random 
 
 from backend.api.models.requests import (
     ChaosConfigurationRequest,
@@ -32,7 +33,11 @@ from backend.api.models.responses import (
     ChaosEngineLiveTriggerResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
-from backend.orchestrator.engine import set_confidence_threshold
+from backend.orchestrator.engine import (
+    _all_incidents,
+    invalidate_detection_cache,
+    set_confidence_threshold,
+)
 
 router = APIRouter()
 
@@ -86,8 +91,15 @@ class LogUploadResponse(BaseModel):
 @router.post("/chaos-engine", response_model=ChaosConfigurationResponse)
 async def configure_chaos_engine(
     config: ChaosConfigurationRequest,
+    background_tasks: BackgroundTasks,
 ) -> ChaosConfigurationResponse:
-    """Regenerate the synthetic corpus and re-ingest it into the log store."""
+    """Regenerate the synthetic corpus, re-ingest it, and start detection immediately.
+
+    Detection is kicked off as a background task so the clock starts running
+    the moment ingestion finishes — not when the Threat Dashboard is first opened.
+    This is critical for meeting the spec §6 latency gate (first reasoning trace
+    within 5 minutes of chaos trigger).
+    """
     try:
         # Validate and parse inputs
         seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
@@ -95,22 +107,30 @@ async def configure_chaos_engine(
         
         # 1. Run chaos engine -> produce logs.jsonl
         subprocess.run([
-            sys.executable, 
-            str(CHAOS_ENGINE_SCRIPT), 
-            "--seed", str(seed_val), 
+            sys.executable,
+            str(CHAOS_ENGINE_SCRIPT),
+            "--seed", str(seed_val),
             "--count", str(count_val)
         ], check=True, capture_output=True, text=True)
-        
+
         # 2. Reads logs.jsonl and inserts into DuckDB via /logs/load endpoint logic
         with open(LOGS_JSONL.as_posix(), "r") as f:
             events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
-        
+
         insert_events(events)   # from loader.py, writes dicts to DuckDB
-            
+
+        # Invalidate the stale cache, then immediately schedule detection as a
+        # background task. FastAPI runs background tasks after the response is
+        # sent, in a thread pool. This means the admin panel response returns
+        # instantly while detection (including parallel RAG + future LLM calls)
+        # runs in the background — maximising the time budget for spec §6.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
+
         return ChaosConfigurationResponse(
             status="success",
             message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
-                    "and data re-ingested.",
+                    "and data re-ingested. Detection running in background.",
         )
     except subprocess.CalledProcessError as e:
         raise HTTPException(
@@ -255,7 +275,10 @@ async def upload_playbook(
 
 
 @router.post("/logs/load", response_model=LogUploadResponse)
-async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
+async def load_logs(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+) -> LogUploadResponse:
     """Upload a JSONL log corpus and re-ingest it into the log store."""
     if not (file.filename or "").endswith(".jsonl"):
         return LogUploadResponse(
@@ -274,8 +297,14 @@ async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
             )
         finally:
             conn.close()
+        # Invalidate the stale cache, then immediately schedule detection as a
+        # background task so the Threat Dashboard starts populating before the
+        # analyst navigates to it — same eager-start pattern as /chaos-engine.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
         return LogUploadResponse(
-            message=f"Loaded {file.filename} ({len(content)} bytes).", status="success"
+            message=f"Loaded {file.filename} ({len(content)} bytes). Detection running in background.",
+            status="success",
         )
     except Exception as e:  # noqa: BLE001
         return LogUploadResponse(message=f"Failed to load logs: {e}", status="error")

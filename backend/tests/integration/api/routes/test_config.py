@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from backend.api.main import app
 from backend.api.routes.config import DB_FILE, LOGS_JSONL
 from backend.log_store.init_db import initialize_log_store
-from backend.orchestrator.engine import get_confidence_threshold, set_confidence_threshold
+from backend.orchestrator.engine import get_confidence_threshold, invalidate_detection_cache, set_confidence_threshold
 
 client = TestClient(app)
 
@@ -26,6 +26,7 @@ def teardown_db():
     if _TRUTH_SNAPSHOT is not None:
         GROUND_TRUTH.write_bytes(_TRUTH_SNAPSHOT)
     initialize_log_store(force_regen=_LOGS_SNAPSHOT is None)
+    invalidate_detection_cache()
 
 def test_chaos_engine_api_integration():
     """

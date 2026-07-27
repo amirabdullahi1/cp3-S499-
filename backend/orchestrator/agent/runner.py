@@ -20,6 +20,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -92,6 +93,7 @@ class AgentResult:
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
     patterns: list[dict[str, Any]] = field(default_factory=list)
     llm_used: bool = False
+    total_elapsed_ms: float = 0.0
 
 
 def run_agent(
@@ -102,16 +104,27 @@ def run_agent(
 ) -> AgentResult:
     """Answer a query. Uses Ollama tool-calling when configured, else the
     deterministic planner; any Ollama failure falls back deterministically."""
+    t_start = time.perf_counter()
     # Safety net: a deterministic full-corpus detector scan, computed up front so
     # the LLM is given the real findings as context (it cannot then deny a real
     # attack) and so open-ended threat-hunt queries always have evidence to show.
     overview = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            return _run_ollama(text, source, overview, history)
+            result = _run_ollama(text, source, overview, history)
         except Exception:
             logger.exception("Ollama call failed; falling back to deterministic agent")
-    return _run_deterministic(text, source, overview)
+            result = _run_deterministic(text, source, overview)
+    else:
+        result = _run_deterministic(text, source, overview)
+    result.total_elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
+    logger.info(
+        "Agent query complete in %.0f ms via %s — %d tool calls",
+        result.total_elapsed_ms,
+        "ollama" if result.llm_used else "deterministic",
+        len(result.tool_trace),
+    )
+    return result
 
 
 def answer_query(
@@ -146,8 +159,10 @@ def _execute_call(
 ) -> dict[str, Any]:
     """Run one tool call, fold its result into ``state``, and return the result
     (so the LLM loop can feed it back to the model)."""
+    t0 = time.perf_counter()
     result = _dispatch(tool, args, source)
-    state.trace.append({"tool": tool, "args": args, "result": result})
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
     elif tool == "find_pattern":

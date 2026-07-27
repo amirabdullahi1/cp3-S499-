@@ -27,10 +27,10 @@ async def query(req: QueryRequest) -> QueryResponse:
     source_ip, user_id), and the relevant playbook section when an attack pattern
     is implicated.
     """
-    # run_agent (not answer_query) so the full tool_trace -- the agent's ordered
-    # tool calls, i.e. its line of reasoning -- is available to persist. The API
-    # response contract is unchanged; the trace is recorded, not returned.
-    result = run_agent(req.text)
+    history = None
+    if req.history:
+        history = [{"role": m.role, "content": m.content} for m in req.history]
+    result = run_agent(req.text, history=history)
     record_agent_run(
         query_text=req.text,
         summary=result.summary,
@@ -41,4 +41,6 @@ async def query(req: QueryRequest) -> QueryResponse:
         summary=result.summary,
         matched_events=[MatchedLogEvent(**e) for e in result.matched_events],
         playbook_section=result.playbook_section,
+        tool_trace=result.tool_trace,
+        total_elapsed_ms=result.total_elapsed_ms,
     )
