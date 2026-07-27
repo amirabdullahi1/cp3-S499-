@@ -19,6 +19,7 @@ import duckdb
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from backend.log_store.loader import insert_events
 from pydantic import BaseModel
+import random 
 
 from backend.api.models.requests import (
     ChaosConfigurationRequest,
@@ -29,7 +30,7 @@ from backend.api.models.responses import (
     ChaosConfigurationResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
-from backend.orchestrator.engine import set_confidence_threshold
+from backend.orchestrator.engine import invalidate_detection_cache, set_confidence_threshold
 
 router = APIRouter()
 
@@ -103,7 +104,11 @@ async def configure_chaos_engine(
             events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
         
         insert_events(events)   # from loader.py, writes dicts to DuckDB
-            
+
+        # Invalidate the detection cache so the next request to /incidents
+        # re-runs the full pipeline over the newly ingested corpus.
+        invalidate_detection_cache()
+
         return ChaosConfigurationResponse(
             status="success",
             message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
@@ -203,6 +208,9 @@ async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
             )
         finally:
             conn.close()
+        # Invalidate the detection cache so uploaded logs are picked up on
+        # the next /incidents request.
+        invalidate_detection_cache()
         return LogUploadResponse(
             message=f"Loaded {file.filename} ({len(content)} bytes).", status="success"
         )

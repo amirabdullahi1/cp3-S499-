@@ -49,9 +49,9 @@ def get_policy_store() -> PolicyStore:
         from backend.orchestrator import reasoning_trace
 
         reasoning_trace.set_policy_store(_store)
-        # Incident traces are cached per corpus; drop them so already-built
-        # incidents rebuild with retrieved citations.
-        from backend.orchestrator.engine import _all_incidents
+        # Incident traces are cached per corpus; invalidate so already-built
+        # incidents rebuild with retrieved citations now that the store is live.
+        from backend.orchestrator.engine import invalidate_detection_cache
 
-        _all_incidents.cache_clear()
+        invalidate_detection_cache()
     return _store
