@@ -4,6 +4,8 @@ import sys
 import subprocess
 from pathlib import Path
 
+from backend.log_store.loader import ndjson_columns_literal
+
 # Constants based on project structure
 # Resolve paths relative to this script's location to ensure portability
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -30,30 +32,46 @@ def initialize_log_store(force_regen: bool = False):
     # 3. Ingest JSONL data
     try:
         conn.execute(f"""
-            CREATE OR REPLACE TABLE raw_logs AS 
-            SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');
+            CREATE OR REPLACE TABLE raw_logs AS
+            SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});
         """)
         
-        # Verify the 10-field schema requirement from docs/sprint-1/data-simulation/schema_definition.md
+        # Verify the 10-field schema requirement from docs/sprint-1/data-simulation/schema_definition.md.
+        # Checked as a NULL scan (not just column presence): columns= now
+        # pins the full 10-field schema up front (see ndjson_columns_literal),
+        # so a field absent from the source data comes back as a NULL column
+        # rather than a missing one -- column presence alone would no longer
+        # catch it.
         required_fields = {
-            "timestamp", "event_id", "source_ip", "user_id", "department", 
+            "timestamp", "event_id", "source_ip", "user_id", "department",
             "seniority", "action", "resource", "status", "session_id"
         }
-        
-        actual_columns = {row[1] for row in conn.execute("PRAGMA table_info('raw_logs')").fetchall()}
 
-        missing = required_fields - actual_columns
+        missing = {
+            field for field in required_fields
+            if conn.execute(f"SELECT count(*) FROM raw_logs WHERE {field} IS NULL").fetchone()[0] > 0
+        }
         if missing:
             raise ValueError(f"Schema validation failed! Missing fields: {missing}")
             
         result = conn.execute("SELECT COUNT(*) FROM raw_logs").fetchone()
         count = result[0] if result is not None else 0
         print(f"[+] Successfully initialized log store with {count} events.")
-        
+
     except Exception as e:
         print(f"[!] Error during ingestion: {e}")
     finally:
         conn.close()
+
+    # This writes raw_logs directly (bypassing loader.replace_events), so it
+    # must clear the same caches or the reasoning engine keeps serving
+    # whatever corpus it saw first (the chaos re-seed split-brain bug).
+    from backend.log_store.loader import get_corpus, get_event_index
+    from backend.orchestrator.engine import _all_incidents
+
+    get_corpus.cache_clear()
+    get_event_index.cache_clear()
+    _all_incidents.cache_clear()
 
 if __name__ == "__main__":
     initialize_log_store()

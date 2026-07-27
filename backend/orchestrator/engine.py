@@ -45,6 +45,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 
+from backend.log_store.audit import record_detection_run
 from backend.log_store.loader import load_corpus_from_db, upsert_detected_incidents
 
 from .bias_filter import (
@@ -472,7 +473,17 @@ def _all_incidents() -> list[Incident]:
             quarantined,
         )
 
-        # --- Step 7: persist to aciro.db --------------------------------------
+        # --- Step 7: audit trail (append-only) --------------------------------
+        # record_detection_run runs once per corpus: once at startup, and again
+        # each time invalidate_detection_cache() is called after a re-seed.
+        # Auditing never breaks detection: record_detection_run swallows its
+        # own failures internally.
+        record_detection_run(
+            [_persistence_row(inc) for inc in incidents],
+            quarantined_count=quarantined,
+        )
+
+        # --- Step 8: persist to aciro.db --------------------------------------
         # detected_incidents is the authoritative output store for the Threat
         # Dashboard. Rebuilt from scratch on every pass so it mirrors the corpus.
         try:
