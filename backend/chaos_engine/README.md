@@ -86,4 +86,15 @@ chaos_engine.py
 build_corpus.py
   --seed N           Random seed (default: 42)
   --out DIR          Output directory (default: corpus)
+
+trigger_v2_live.py   # Sprint 3 Live Trigger — see docs/sprint-3/data-simulation/
+  --load             Also replace the DuckDB raw_logs table with this run's output
 ```
+
+## Sprint 3: Chaos Engine v2 — Live Trigger
+
+`POST /api/chaos-engine/live-trigger` (Admin Panel button) and
+`python -m backend.chaos_engine.trigger_v2_live` (CLI fallback) both
+generate a fresh 10,000-event corpus from a server-drawn seed — no seed
+input accepted, so a run can't be pre-staged. Full procedure and demo script:
+[`docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md`](../../docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md).

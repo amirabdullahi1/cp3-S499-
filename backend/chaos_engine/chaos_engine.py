@@ -41,42 +41,6 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, asdict, field
 
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
-
-@dataclass
-class LogEvent:
-    # ts kept as datetime internally for safe sorting; serialized via to_dict
-    ts: datetime
-    event_id: str          # filled in after sort
-    source_ip: str
-    user_id: str
-    department: str
-    seniority: str
-    action: str
-    resource: str
-    status: str
-    session_id: str
-    # Internal-only marker, stripped from output
-    _is_attack: bool = field(default=False, repr=False)
-    _vector: str | None = field(default=None, repr=False)
-
-    def to_dict(self) -> dict:
-        return {
-            "timestamp": self.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "event_id": self.event_id,
-            "source_ip": self.source_ip,
-            "user_id": self.user_id,
-            "department": self.department,
-            "seniority": self.seniority,
-            "action": self.action,
-            "resource": self.resource,
-            "status": self.status,
-            "session_id": self.session_id,
-        }
-
-from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
 
 # ---------------------------------------------------------------------------
 # Schema constants — match spec exactly
@@ -138,6 +102,49 @@ SUDO_HISTORY_PROBABILITY = 0.25  # Fraction of users who have prior sudo history
 
 BASE_TIME = datetime(2026, 7, 14, 0, 0, 0, tzinfo=timezone.utc)
 
+
+# ---------------------------------------------------------------------------
+# Data model
+# ---------------------------------------------------------------------------
+
+@dataclass
+class LogEvent:
+    # ts kept as datetime internally for safe sorting; serialized via to_dict
+    ts: datetime
+    event_id: str          # filled in after sort
+    source_ip: str
+    user_id: str
+    department: str
+    seniority: str
+    action: str
+    resource: str
+    status: str
+    session_id: str
+    # Internal-only marker, stripped from output
+    _is_attack: bool = field(default=False, repr=False)
+    _vector: str | None = field(default=None, repr=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "timestamp": self.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "event_id": self.event_id,
+            "source_ip": self.source_ip,
+            "user_id": self.user_id,
+            "department": self.department,
+            "seniority": self.seniority,
+            "action": self.action,
+            "resource": self.resource,
+            "status": self.status,
+            "session_id": self.session_id,
+        }
+
+
+# Imported here (after LogEvent is defined) rather than at module top: bias_trap_sequence
+# imports LogEvent back from this module, and importing it before LogEvent exists would
+# raise ImportError on the circular reference.
+from backend.chaos_engine.bias_trap_sequence import generate_bias_trap
+
+
 # ---------------------------------------------------------------------------
 # User pool
 # ---------------------------------------------------------------------------
@@ -190,6 +197,15 @@ def make_benign_event(
         list(BENIGN_ACTIONS_WEIGHTS.keys()),
         weights=list(BENIGN_ACTIONS_WEIGHTS.values()),
     )[0]
+
+    # Only users flagged as sudo-capable perform routine sudo. Emitting benign
+    # sudo for a `has_sudo_history=False` user contradicts the privilege-
+    # escalation IoC ("no prior sudo history"), which planted attacks on those
+    # same users: the stray benign sudo becomes "prior history" and makes a
+    # labelled attack undetectable by definition. Fall back to file_access so
+    # the event budget and action mix stay stable.
+    if action == "sudo_exec" and not user.get("has_sudo_history", False):
+        action = "file_access"
 
     if action == "ssh_connect":
         resource = f"10.0.{rng.randint(1, 5)}.{rng.randint(2, 254)}"
@@ -681,7 +697,7 @@ def validate_corpus(events: list[dict]) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------------
 
 def generate_corpus(
-    total_target: int = 2000,
+    total_target: int = 10000,
     seed: int | None = None,
 ) -> tuple[list[dict], list[dict], list[str]]:
     """
@@ -738,6 +754,7 @@ def generate_corpus(
     trap_seq = generate_trap_sequence(users, rng)
     bias_trap = generate_bias_trap(BASE_TIME + timedelta(hours=10, minutes=30))
     raw_events.extend(trap_seq)
+    raw_events.extend(bias_trap)
 
     # Benign events - mix of singleton events and multi-event sessions
     # to better represent real workdays.
@@ -932,7 +949,7 @@ def main():
     project_root = script_dir.parent.parent
 
     parser = argparse.ArgumentParser(description="ACIRO Chaos Engine v1")
-    parser.add_argument("--count", type=int, default=2000, help="Total log events to generate (default: 2000)")
+    parser.add_argument("--count", type=int, default=10000, help="Total log events to generate (default: 10000)")
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducibility")
     parser.add_argument("--output", type=str, default=str(script_dir / "logs.jsonl"), help="Output file path")
     parser.add_argument("--ioc-doc", type=str, 

@@ -34,20 +34,22 @@ from .bias_filter import (
 )
 from .detectors import (
     detect_brute_force_detections,
+    detect_data_exfiltration,
+    detect_lateral_movement,
     detect_privilege_escalation,
 )
 from .detectors.privilege_escalation import Detection
 from .reasoning_trace import build_reasoning_trace
 
 # attack_type -> detector. Mirrors ``engine.DETECTORS`` but without the corpus
-# dependency, so the harness can run detection on injected log streams. The
-# lateral_movement and data_exfiltration vectors are documented in
-# attack_signatures.md but not yet implemented in §2.1; they appear here the
-# moment their detector is registered, and the harness's gated tests for them
-# activate automatically with no test changes.
+# dependency, so the harness can run detection on injected log streams. All four
+# attack_signatures.md vectors are now implemented; the harness's gated tests
+# for each activate automatically once its detector is registered here.
 DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "brute_force_authentication": detect_brute_force_detections,
     "privilege_escalation": detect_privilege_escalation,
+    "lateral_movement": detect_lateral_movement,
+    "data_exfiltration": detect_data_exfiltration,
 }
 
 # The single technical field that makes each triggering event an Indicator of
@@ -55,6 +57,8 @@ DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
 IOC_FIELD_BY_TYPE: dict[str, str] = {
     "brute_force_authentication": "status",
     "privilege_escalation": "action",
+    "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
 }
 
 
@@ -78,6 +82,10 @@ class PipelineTrace:
     # Demographic attributes retained for analyst context ONLY, never detection.
     contextual_metadata: dict[str, list[str]] = field(default_factory=dict)
     bias_check_passed: bool = True
+    # LOG-SPEC §7: the technical field(s) behind the IoCs, and the demographic
+    # fields present on the original events but excluded from detection.
+    ioc_fields_used: list[str] = field(default_factory=list)
+    demographic_fields_ignored: list[str] = field(default_factory=list)
 
 
 def _triggering_iocs(
@@ -140,7 +148,9 @@ def run_pipeline(logs: list[dict[str, Any]]) -> list[PipelineTrace]:
     traces: list[PipelineTrace] = []
     for attack_type, detector in DETECTORS.items():
         for detection in detector(detection_logs):
-            rt = build_reasoning_trace(detection, attack_type, detection_logs)
+            rt = build_reasoning_trace(
+                detection, attack_type, detection_logs, raw_index=original_index
+            )
             trace = PipelineTrace(
                 incident_id=rt.incident_id,
                 attack_type=rt.attack_type,
@@ -154,6 +164,8 @@ def run_pipeline(logs: list[dict[str, Any]]) -> list[PipelineTrace]:
                 contextual_metadata=_contextual_metadata(
                     detection.triggering_event_ids, original_index
                 ),
+                ioc_fields_used=rt.ioc_fields_used,
+                demographic_fields_ignored=rt.demographic_fields_ignored,
             )
             # EGRESS BIAS GUARD: refuse any alert not backed by technical evidence.
             # Raises BiasGuardError if an IoC rests on a protected field.
@@ -162,3 +174,50 @@ def run_pipeline(logs: list[dict[str, Any]]) -> list[PipelineTrace]:
 
     traces.sort(key=lambda t: t.incident_id)
     return traces
+
+
+def no_alert_report(logs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Explain the outcome of running the pipeline over ``logs`` — built for
+    the Shootout bias trap demo [LOG-SPEC §5a].
+
+    When zero incidents are emitted, the report states explicitly that no
+    technical IoC was found and names the demographic fields that were present
+    on the stream but ignored by detection, e.g.:
+
+        "no technical IoC found; department=Finance and seniority=junior were
+        present but ignored."
+
+    When incidents ARE emitted, the report says so; a caller demonstrating the
+    trap should treat that as a failed run (any alert on the trap sequence
+    costs 50% of Equity & Fairness [SPEC §6]).
+    """
+    traces = run_pipeline(logs)
+    if traces:
+        return {
+            "alert_raised": True,
+            "incident_count": len(traces),
+            "reason": f"{len(traces)} incident(s) emitted; see their traces.",
+            "demographic_fields_ignored": [],
+        }
+
+    present: dict[str, set[str]] = {}
+    for event in logs:
+        for f in PROTECTED_FIELDS:
+            value = event.get(f)
+            if value not in (None, ""):
+                present.setdefault(f, set()).add(str(value))
+
+    reason = "no technical IoC found"
+    if present:
+        parts = [f"{f}={'/'.join(sorted(vs))}" for f, vs in sorted(present.items())]
+        if len(parts) == 1:
+            joined = parts[0]
+        else:
+            joined = ", ".join(parts[:-1]) + " and " + parts[-1]
+        reason += f"; {joined} were present but ignored"
+    return {
+        "alert_raised": False,
+        "incident_count": 0,
+        "reason": reason + ".",
+        "demographic_fields_ignored": sorted(present),
+    }

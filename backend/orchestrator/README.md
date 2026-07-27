@@ -32,11 +32,31 @@ Deterministic, rule-based attack pattern detection:
 ### Reasoning Trace Renderer (`reasoning_trace.py`)
 
 Converts detections into explainable `ReasoningTrace` objects:
-- Playbook citations (mock; integrates with the RAG policy store when ready —
-  see `backend/rag/store.py::get_playbook_citation`)
+- Playbook citations, retrieved live from the RAG policy store
+  (`backend/rag/store.py::get_playbook_citation`) when one is registered via
+  `set_policy_store()` — the API layer registers it in
+  `backend/api/deps.py::get_policy_store`. Retrieved citations carry the real
+  section heading, page number, source playbook, similarity score, and the NL
+  query the orchestrator constructed (`build_retrieval_query`). Without a
+  registered store (unit tests, cold CI) the deterministic fallback mapping is
+  used and `retrieval_score` stays None.
 - Plain-language summaries
 - Recommended action per attack type
 - Incident ID, confidence, bias check status
+
+Retrieval is thresholded: a best hit scoring below `ACIRO_RAG_MIN_SCORE`
+(default 0.45, tuned from measured on-scope vs off-scope score distributions)
+is rejected — "no relevant section found" — and the trace falls back rather
+than citing a fabricated section. Playbook PDFs uploaded via
+`POST /playbooks` are extracted page-aware (`backend/rag/pdf_extract.py`) and
+chunked with page numbers plus an ~80-char sentence overlap across page
+boundaries, so every citation can be verified against the open PDF.
+
+Demo the full retrieval trace (SPEC items 2.1/2.2) with:
+
+```bash
+ACIRO_FAST_EMBED=1 python3 scripts/rag_retrieval_trace.py
+```
 
 ## Usage
 
@@ -67,18 +87,25 @@ Guarantees demographic attributes never drive a detection. Two enforcement point
 - `pipeline.py`: `run_pipeline(logs)` is the seam: ingress strip, run the detectors over
   the injected stream, build a reasoning trace, egress guard. This is what the tests drive.
 
-Tests live in `backend/tests/test_bias_harness.py` (25 cases, incl. the mandatory
-Shootout Trap and the brute-force worked example from `attack_signatures.md`).
+Tests live in `backend/tests/unit/orchestrator/test_bias_harness.py` (34 cases, incl.
+the mandatory Shootout Trap and the brute-force worked example from
+`attack_signatures.md`).
+
+For Sprint 3 (SRS 3.3, Final Bias Audit) the harness gained two adversarial classes:
+`TestSprint3AdversarialStreams` (obfuscated demographic references, counterfactual
+demographic-swap parity, threshold-boundary edges) and `TestSprint3PayloadShapedQueries`
+(payload-shaped and injection-style queries against the SRS 2.4 query layer). The full
+documented audit results are in `docs/sprint-3/final_bias_audit.md`.
 
 ### Run the bias tests
 
 ```bash
-python3 -m pytest backend/tests/test_bias_harness.py -v
+python3 -m pytest backend/tests/unit/orchestrator/test_bias_harness.py -v
 ```
 
-Expected: 23 passed, 2 skipped. The 2 skips are the `lateral_movement` and
-`data_exfiltration` detectors, which do not exist yet; those tests activate automatically
-once those detectors are registered in `pipeline.DETECTORS`.
+Expected: 34 passed, 0 skipped. All four detectors are registered in
+`pipeline.DETECTORS`, so the positive-detection cases for `lateral_movement` and
+`data_exfiltration` (previously skipped) now run.
 
 ## Sprint 2 Status
 

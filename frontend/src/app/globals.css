@@ -40,6 +40,8 @@
 
   html {
     color-scheme: dark;
+    /* Keep focused/anchored elements clear of the sticky navbar (2.4.11). */
+    scroll-padding-top: 6rem;
   }
 
   body {

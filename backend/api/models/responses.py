@@ -50,6 +50,22 @@ class ChaosConfigurationResponse(BaseModel):
     status: str
     message: str
 
+# --- POST /chaos-engine/live-trigger ------------------------------------------
+
+class ChaosEngineLiveTriggerResponse(BaseModel):
+    """Chaos Engine v2 live trigger — Sprint 3 Incident Shootout.
+
+    seed is generated server-side at request time (never client-supplied) so
+    the Admin Panel button and CLI script cannot be used to replay a
+    pre-staged run; the value is echoed back so the presenter can read it out
+    to the room as proof of a fresh, live generation.
+    """
+    status: str
+    message: str
+    seed: int
+    event_count: int
+    generated_at: str
+
 # --- POST /logs/load -------------------------------------------------------
 
 class RejectionReason(BaseModel):
@@ -116,6 +132,10 @@ class TracingCitingResponse(BaseModel):
     confidence: float
     plain_language_summary: str
     bias_check_passed: bool
+    # LOG-SPEC §7 trace format: technical IoC fields cited, demographic fields
+    # present-but-ignored. Defaults keep older cached payloads valid.
+    ioc_fields_used: list[str] = []
+    demographic_fields_ignored: list[str] = []
     contextual_metadata: ContextualMetadata
 
 

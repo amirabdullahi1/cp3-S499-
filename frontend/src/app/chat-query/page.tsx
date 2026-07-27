@@ -1,7 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
-import { ApiError, queryLogs, type QueryResponse } from "@/lib/api";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import {
+  ApiError,
+  queryLogs,
+  type ChatMessage,
+  type QueryResponse,
+} from "@/lib/api";
 import { PageHeader, Spinner } from "@/components/ui";
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
 import { formatTimestamp } from "@/lib/format";
@@ -18,29 +23,103 @@ const EXAMPLES = [
   "Privilege escalation via sudo",
 ];
 
+const STORAGE_KEY = "aciro.chat-query.turns";
+
+// Restored history is untrusted: a stale or hand-edited entry must not be
+// able to crash the render, so every turn is shape-checked on load.
+function isTurn(t: unknown): t is Turn {
+  if (!t || typeof t !== "object") return false;
+  const turn = t as Record<string, unknown>;
+  if (turn.role === "user" || turn.role === "error") {
+    return typeof turn.text === "string";
+  }
+  if (turn.role === "system") {
+    const data = turn.data as Record<string, unknown> | undefined;
+    if (!data || typeof data.summary !== "string" || !Array.isArray(data.matched_events)) {
+      return false;
+    }
+    // The table dereferences ev.event_id/timestamp/source_ip/user_id, so every
+    // element must be an object — a corrupt [null] array would crash the render.
+    return data.matched_events.every(
+      (ev) => ev && typeof ev === "object" && typeof (ev as Record<string, unknown>).event_id === "string",
+    );
+  }
+  return false;
+}
+
 export default function ChatQueryPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
+  const [validation, setValidation] = useState<string | null>(null);
+  const [clearNotice, setClearNotice] = useState("");
+  const validationId = useId();
+  // Gate persistence until the initial load has run, so the empty first render
+  // does not overwrite a saved conversation before we read it back.
+  const [loaded, setLoaded] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Restore the conversation on mount (client only -- reading localStorage
+  // during render would cause an SSR/hydration mismatch).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) setTurns(parsed.filter(isTurn));
+      }
+    } catch {
+      // ignore corrupt/unavailable storage; start with an empty chat
+    }
+    setLoaded(true);
+  }, []);
+
+  // Persist on every change so a refresh or tab switch keeps the history.
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+    } catch {
+      // storage full/unavailable -- non-fatal, the chat just won't persist
+    }
+  }, [turns, loaded]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({
       top: scrollerRef.current.scrollHeight,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
     });
   }, [turns, pending]);
 
   async function send(text: string) {
     const q = text.trim();
-    if (!q || pending) return;
+    if (pending) return;
+    if (!q) {
+      setValidation("Enter a query before sending.");
+      return;
+    }
+    setValidation(null);
+    setClearNotice("");
     setInput("");
+    // Build conversation history from prior turns for multi-turn context.
+    const history: ChatMessage[] = turns.flatMap((t): ChatMessage[] => {
+      if (t.role === "user") return [{ role: "user", content: t.text }];
+      if (t.role === "system") return [{ role: "assistant", content: t.data.summary }];
+      return [];
+    });
     setTurns((t) => [...t, { role: "user", text: q }]);
     setPending(true);
+    // Example chips unmount on first send — keep keyboard focus in the flow.
+    textareaRef.current?.focus();
     try {
-      const data = await queryLogs(q);
+      const data = await queryLogs(q, history);
       setTurns((t) => [...t, { role: "system", data }]);
     } catch (e) {
+      // Keep the failed query in the composer so retrying is one keypress.
+      setInput((cur) => cur || q);
       setTurns((t) => [
         ...t,
         {
@@ -55,7 +134,25 @@ export default function ChatQueryPage() {
 
   return (
     <div className="flex h-[calc(100dvh-13rem)] min-h-112 flex-col gap-4">
-      <PageHeader label="Natural Language Discovery" title="Chat Query" />
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader label="Natural Language Discovery" title="Chat Query" />
+        {turns.length > 0 && (
+          <button
+            onClick={() => {
+              setTurns([]);
+              setClearNotice("Chat cleared.");
+              // The button removes itself — don't strand keyboard focus.
+              textareaRef.current?.focus();
+            }}
+            className="mt-1 shrink-0 rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
+          >
+            Clear chat
+          </button>
+        )}
+      </div>
+      <span role="status" className="sr-only">
+        {clearNotice}
+      </span>
 
       <div
         className="rise panel flex-1 overflow-hidden"
@@ -87,10 +184,17 @@ export default function ChatQueryPage() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
-            {turns.map((turn, i) => (
-              <TurnBubble key={i} turn={turn} />
-            ))}
+          <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
+            {turns.map((turn, i) => {
+              const prev = turns[i - 1];
+              return (
+                <TurnBubble
+                  key={i}
+                  turn={turn}
+                  queryText={prev?.role === "user" ? prev.text : undefined}
+                />
+              );
+            })}
             {pending && (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Spinner className="h-4 w-4" /> retrieving…
@@ -101,6 +205,16 @@ export default function ChatQueryPage() {
        </div>
       </div>
 
+      {validation && (
+        <p
+          id={validationId}
+          role="alert"
+          className="-mb-2 text-xs font-medium"
+          style={{ color: "var(--color-critical)" }}
+        >
+          {validation}
+        </p>
+      )}
       <form
         className="rise flex items-end gap-2"
         style={{ ["--d" as string]: "120ms" }}
@@ -110,10 +224,16 @@ export default function ChatQueryPage() {
         }}
       >
         <textarea
+          ref={textareaRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (validation) setValidation(null);
+          }}
+          aria-describedby={validation ? validationId : undefined}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // isComposing: don't submit mid-IME-composition (e.g. CJK input).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               send(input);
             }
@@ -135,13 +255,14 @@ export default function ChatQueryPage() {
   );
 }
 
-function TurnBubble({ turn }: { turn: Turn }) {
+function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   if (turn.role === "user") {
     return (
       <div className="flex justify-end">
         <div className="max-w-[80%] rounded-[4px] rounded-tr-none border border-accent-dim bg-[color-mix(in_oklab,var(--color-accent)_12%,transparent)] px-3.5 py-2.5 text-sm text-text">
+          <span className="sr-only">You said: </span>
           {turn.text}
         </div>
       </div>
@@ -159,6 +280,7 @@ function TurnBubble({ turn }: { turn: Turn }) {
             color: "var(--color-critical)",
           }}
         >
+          <span className="sr-only">Error: </span>
           {turn.text}
         </div>
       </div>
@@ -169,16 +291,31 @@ function TurnBubble({ turn }: { turn: Turn }) {
   return (
     <div className="flex justify-start">
       <div className="max-w-[88%] rounded-[4px] rounded-tl-none border border-line bg-surface-2 px-3.5 py-3 text-sm">
-        <p className="leading-relaxed text-text">{data.summary}</p>
+        <p className="leading-relaxed text-text">
+          <span className="sr-only">Response: </span>
+          {data.summary}
+        </p>
+
+        {data.matched_events.length === 0 && (
+          <p className="mt-2 text-xs text-muted">
+            No matching events were identified for this query.
+          </p>
+        )}
 
         {data.matched_events.length > 0 && (
-          <div className="mt-3 overflow-x-auto rounded-[3px] border border-line">
+          <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
             <table className="w-full border-collapse text-xs">
+              <caption className="sr-only">
+                {queryText
+                  ? `Log events matching “${queryText.slice(0, 80)}”`
+                  : "Log events matching this query"}
+              </caption>
               <thead>
                 <tr className="border-b border-line text-left">
                   {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
                     <th
                       key={h}
+                      scope="col"
                       className="px-3 py-2 col-head text-[0.5625rem]"
                     >
                       {h}
@@ -230,10 +367,46 @@ function TurnBubble({ turn }: { turn: Turn }) {
           </div>
         )}
 
-        {data.playbook_section && (
+        {Array.isArray(data.chain) &&
+          (() => {
+            const steps = data.chain.filter(
+              (s) => s && typeof s.description === "string",
+            );
+            if (steps.length === 0) return null;
+            return (
+              <div className="mt-3 rounded-[3px] border border-line px-3 py-2.5">
+                <p className="panel-label mb-1.5">Reasoning Chain</p>
+                <ol role="list" className="flex flex-col gap-1.5">
+                  {steps.map((s, i) => (
+                    <li key={i} className="flex gap-2 text-xs leading-relaxed">
+                      <span className="mono shrink-0 font-semibold text-accent">
+                        {i + 1}.
+                      </span>
+                      <span className="text-text">
+                        {s.description}
+                        {Array.isArray(s.event_ids) && s.event_ids.length > 0 && (
+                          <span className="mono text-muted">
+                            {" "}
+                            [{s.event_ids.join(", ")}]
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            );
+          })()}
+
+        {data.playbook_section ? (
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
             <span className="panel-label">Playbook</span>
             <span className="text-text">{data.playbook_section}</span>
+          </p>
+        ) : (
+          <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
+            <span className="panel-label">Playbook</span>
+            <span>No matching playbook section found.</span>
           </p>
         )}
       </div>

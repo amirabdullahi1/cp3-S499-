@@ -1,0 +1,7 @@
+extends:
+  - recommended
+
+rules:
+  security-defined: off
+  # The project is intentionally unlicensed, so there is no license URL.
+  info-license-strict: off

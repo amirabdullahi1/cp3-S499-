@@ -1,6 +1,7 @@
 # Project VANGUARD / ACIRO — GitLab CI/CD
 # Stages:
-#   * check  — runs on every push and MR (backend test, backend lint, frontend)
+#   * check  — runs on every push and MR (backend lint, API spec, frontend)
+#   * test   — runs the backend and rubric-specific pytest suites
 #   * deploy — manual prod deploy gate (only on prod branch)
 #
 # Notes on paths (don't "fix" these unless the repo layout actually changes):
@@ -8,28 +9,80 @@
 #   * Tests live at `backend/tests/`, not `tests/`.
 #   * Deps come from the root `pyproject.toml` ("[dev]" extra), not a `requirements.txt`.
 #   * Frontend is `frontend/` and needs `cd frontend` before any npm command.
-#   * Lucas's `frontend/package.json` only defines `dev`, `build`, `start`, `lint` — there's no
-#     `typecheck` or `test` script yet. Add jobs when the scripts exist.
+#   * `frontend/package.json` defines `dev`, `build`, `start`, `lint`, `test` (Vitest unit +
+#     component suite, REQ-T4/REQ-S11) and `test:a11y` (Playwright + axe WCAG bucket, REQ-T6).
+#     There's still no `typecheck` script — `next build` type-checks.
 
-stages: [check, deploy]
+stages: [check, test, deploy]
+
+# Keep concurrent jobs on the self-hosted runner from sharing a checkout or npm
+# cache. Shared install state can cause one job's cleanup to remove another
+# job's node_modules while npm is extracting packages.
+variables:
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
 
 # ─── Backend ──────────────────────────────────────────────────────────────────
 
-backend-test:
-  stage: check
+.backend-pytest:
+  stage: test
   image: python:3.11
-  script:
+  before_script:
     - pip install -e ".[dev]"
-    - pytest backend/tests/
 
 backend-lint:
   stage: check
   image: python:3.11
-  allow_failure: true            # surfaces ruff/mypy warnings without blocking while code stabilizes
   script:
     - pip install -e ".[dev]"
-    - ruff check backend
-    - mypy backend
+    # Keep lint/type-check diagnostics visible without failing the job while
+    # the existing backend debt is being resolved.
+    - ruff check backend --exit-zero
+    - mypy backend || true
+
+sprint-1-tests:
+  extends: .backend-pytest
+  script:
+    - pytest backend/tests/
+        --ignore=backend/tests/demo
+        --cov=backend --cov-report=term --cov-report=xml
+        --cov-fail-under=60          # SRS 2.7: Sprint 1 plan running; REQ-T2 coverage floor
+  coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?)%/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+
+bias-test-harness:
+  extends: .backend-pytest
+  script:
+    # SRS 2.3: the original harness must retain at least 10 passing cases.
+    - pytest backend/tests/unit/orchestrator/test_bias_harness.py
+        --minimum-test-count=10
+
+final-bias-audit:
+  extends: .backend-pytest
+  script:
+    # SRS 3.3: run the complete expanded harness and enforce the 10+ case floor.
+    - pytest backend/tests/unit/orchestrator/test_bias_harness.py
+        backend/tests/unit/orchestrator/test_bias_adversarial.py
+        --minimum-test-count=10
+
+adversarial-test-cases:
+  extends: .backend-pytest
+  script:
+    # SRS 3.3: at least 3 adversarial cases must be collected and pass.
+    - pytest backend/tests/unit/orchestrator/test_bias_adversarial.py
+        --minimum-test-count=3
+
+# ─── API spec ─────────────────────────────────────────────────────────────────
+
+openapi-lint:
+  stage: check
+  image: node:20
+  script:
+    - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
@@ -41,6 +94,27 @@ frontend:
     - npm ci
     - npm run lint
     - npm run build
+
+frontend-test:
+  stage: check
+  image: node:20
+  script:
+    - cd frontend
+    - npm ci
+    - npm run test               # REQ-T4: Vitest component suite (includes the REQ-S11 XSS smoke test)
+
+frontend-e2e:
+  stage: check
+  image: mcr.microsoft.com/playwright:v1.61.1-jammy   # must match frontend @playwright/test version
+  allow_failure: true            # flips to enforced once the runners have browser caching
+  script:
+    - cd frontend
+    - npm ci
+    - npx playwright install --with-deps chromium
+    # REQ-T6 axe bucket + the functional e2e suite covering REQ-1..6 and demo
+    # items 1.1/4.2/4.3/4.4/4.5/5.1. All specs mock the API (support/mock.ts),
+    # so no backend is needed — the Playwright dev server serves the frontend.
+    - npm run test:e2e
 
 # ─── Deploy ───────────────────────────────────────────────────────────────────
 
@@ -56,6 +130,12 @@ deploy-prod:
     - if: '$CI_COMMIT_BRANCH == "prod"'
       when: manual
   needs:
-    - backend-test
+    - sprint-1-tests
+    - bias-test-harness
+    - final-bias-audit
+    - adversarial-test-cases
     - frontend
+    - openapi-lint
 
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml

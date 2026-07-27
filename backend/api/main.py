@@ -18,11 +18,43 @@ logger = logging.getLogger("aciro.api")
 # Next.js dev server; override with CORS_ORIGINS in deployment.
 _CORS_ORIGINS = [
     o.strip()
-    for o in os.environ.get(
-        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    ).split(",")
+    for o in os.environ.get("CORS_ORIGINS", "*").split(",")
     if o.strip()
 ]
+
+
+def _ingest_playbooks_on_startup() -> None:
+    """Onboard the bundled security playbook into the RAG store at boot.
+
+    Makes reasoning traces cite retrieved sections (real page + similarity
+    score) out of the box after a redeploy — no manual ``POST /api/playbooks``.
+    With ``QDRANT_URL`` set this populates the persistent Qdrant collection;
+    otherwise it fills the in-memory store for this process. Best-effort: any
+    failure (embedder unavailable, missing PDF) is logged and must never block
+    the API from serving the rest of the endpoints.
+    """
+    from pathlib import Path
+
+    try:
+        from backend.api.deps import get_policy_store
+        from backend.rag.pdf_extract import extract_pdf_marked_text
+
+        playbook_dir = Path(__file__).resolve().parents[1] / "playbooks"
+        primary = playbook_dir / "ACIRO Security Playbook.pdf"
+        pdfs = [primary] if primary.exists() else sorted(playbook_dir.glob("*.pdf"))
+        if not pdfs:
+            logger.warning("Playbook auto-ingest: no PDF found in %s", playbook_dir)
+            return
+        store = get_policy_store()
+        pdf = pdfs[0]
+        text = extract_pdf_marked_text(str(pdf))
+        if not text.strip():
+            logger.warning("Playbook auto-ingest: %s extracted no text", pdf.name)
+            return
+        chunks = store.ingest_playbook(pdf.stem, text)
+        logger.info("Playbook auto-ingest: %s -> %d chunks", pdf.name, chunks)
+    except Exception as exc:  # noqa: BLE001 - startup must survive RAG failures
+        logger.warning("Playbook auto-ingest skipped: %s", exc)
 
 
 @asynccontextmanager
@@ -30,8 +62,13 @@ async def lifespan(app: FastAPI):
     # Initialize the log store (DuckDB) so the incident and query endpoints have
     # data. POST /query keyword-searches DuckDB directly (no embedding model),
     # so the server binds in seconds.
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=10000, seed=42)
     insert_events(corpus)
+    # Onboard the playbook into the vector store so RAG is live on boot. Gated
+    # by ACIRO_SKIP_PLAYBOOK_INGEST=1 for fast test/dev starts that don't need
+    # retrieval (the embedder load + ingest adds a few seconds to startup).
+    if os.environ.get("ACIRO_SKIP_PLAYBOOK_INGEST", "").lower() not in {"1", "true", "yes"}:
+        _ingest_playbooks_on_startup()
     yield
 
 

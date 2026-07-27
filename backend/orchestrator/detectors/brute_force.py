@@ -57,6 +57,35 @@ def detect_brute_force(logs: list[dict]) -> list[dict]:
             ]
 
             if len(window_events) >= THRESHOLD:
+                # The successful login that concludes the sequence (credential
+                # compromise marker). Cited alongside the failures per the
+                # trace requirements: first ATK-, last ATK-, AND the success
+                # event id. Not counted as a failure.
+                successes = [
+                    e for e in logs
+                    if e.get("action") == "login"
+                    and e.get("status") == "success"
+                    and e.get("source_ip") == ip
+                    and t0 <= parse_timestamp(e["timestamp"]) <= t0 + WINDOW
+                ]
+                success_event = min(
+                    successes, key=lambda e: e["timestamp"], default=None
+                )
+                cited = [e["event_id"] for e in window_events]
+                summary = (
+                    f"IP {ip} made {len(window_events)} failed login attempts within "
+                    f"5 minutes. This matches a brute force pattern. "
+                )
+                if success_event is not None:
+                    cited.append(success_event["event_id"])
+                    summary += (
+                        f"The sequence concluded with a successful login "
+                        f"({success_event['event_id']}), indicating credential "
+                        f"compromise. "
+                    )
+                summary += (
+                    "Access from this IP should be blocked immediately pending review."
+                )
                 incidents.append({
                     "attack_type": "brute_force",
                     "recommended_action": "BLOCK_IP",
@@ -69,13 +98,9 @@ def detect_brute_force(logs: list[dict]) -> list[dict]:
                         f"Within a {WINDOW_MINUTES}-minute window",
                         f"Window: {window_events[0]['timestamp']} → {window_events[-1]['timestamp']}",
                     ],
-                    "event_ids_cited": [e["event_id"] for e in window_events],
+                    "event_ids_cited": cited,
                     "playbook_ref": "Section 3.2 — Brute Force Response",
-                    "plain_language_summary": (
-                        f"IP {ip} made {len(window_events)} failed login attempts within "
-                        f"5 minutes. This matches a brute force pattern. "
-                        f"Access from this IP should be blocked immediately pending review."
-                    ),
+                    "plain_language_summary": summary,
                 })
                 # Move past this window before looking for another incident from same IP
                 last_incident_end = parse_timestamp(window_events[-1]["timestamp"])

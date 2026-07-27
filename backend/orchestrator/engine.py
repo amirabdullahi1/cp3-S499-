@@ -16,10 +16,18 @@ from functools import lru_cache
 from typing import Any, Callable
 
 from backend.chaos_engine import get_corpus, get_event_index #may need to change this import path if the structure changes (should be loader_S1.py)
+from backend.log_store.audit import record_detection_run
 
+from .bias_filter import (
+    BiasGuardError,
+    assert_trace_iocs_are_technical,
+    strip_for_detection,
+)
 from .detectors.privilege_escalation import Detection
 from .detectors import (
     detect_brute_force_detections,
+    detect_data_exfiltration,
+    detect_lateral_movement,
     detect_privilege_escalation,
 )
 from .reasoning_trace import (
@@ -32,19 +40,31 @@ from .reasoning_trace import (
 DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "brute_force_authentication": detect_brute_force_detections,
     "privilege_escalation": detect_privilege_escalation,
+    "lateral_movement": detect_lateral_movement,
+    "data_exfiltration": detect_data_exfiltration,
 }
 
 # Per-attack-type severity. Placeholder heuristic until a scoring model exists;
 # privilege escalation grants root, so it outranks a (blockable) brute force.
+# Lateral movement means an attacker is actively pivoting across internal hosts.
+# Data exfiltration means data is actively leaving the network.
 SEVERITY_BY_TYPE: dict[str, str] = {
     "privilege_escalation": "critical",
+    "lateral_movement": "critical",
+    "data_exfiltration": "critical",
     "brute_force_authentication": "high",
 }
 
 # The single discriminating field that makes each triggering event an IoC.
+# Lateral movement is defined by the set of distinct internal hosts reached, so
+# the target host (``resource``) is what makes each event an indicator. For data
+# exfiltration the external destination (``source_ip``) is what makes bulk
+# downloads suspicious.
 IOC_FIELD_BY_TYPE: dict[str, str] = {
     "brute_force_authentication": "status",
     "privilege_escalation": "action",
+    "lateral_movement": "resource",
+    "data_exfiltration": "source_ip",
 }
 
 # Global detector confidence threshold (0.0-1.0). Detections below this are
@@ -110,28 +130,49 @@ class Incident:
             "status": "open",
         }
 
-    def trace_response(self, include_context: bool = True) -> dict[str, Any]:
-        """Shape matching TracingCitingResponse."""
-        events = self._triggering_events()
+    @property
+    def triggering_iocs(self) -> list[dict[str, Any]]:
+        """Technical IoC objects, one per triggering event.
+
+        This is the structure the bias egress guard inspects
+        (``assert_trace_iocs_are_technical``): each IoC names the single
+        technical field that makes its event an indicator for this attack type.
+        Exposing it as an attribute lets an ``Incident`` satisfy the bias
+        filter's ``ReasoningTrace`` protocol directly.
+        """
         ioc_field = IOC_FIELD_BY_TYPE.get(self.attack_type, "action")
-        triggering_iocs = [
+        return [
             {
                 "event_id": e["event_id"],
                 "field": ioc_field,
                 "value": str(e.get(ioc_field, "")),
                 "timestamp": e["timestamp"],
             }
-            for e in events
+            for e in self._triggering_events()
         ]
 
-        citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
-        playbook_citation = {
-            "section": citation.get("section", "TBD"),
-            "title": citation.get("title", f"{self.attack_type} Response"),
-            # TODO: page/url are mocked until the RAG pipeline returns real refs.
-            "page": 0,
-            "url": citation.get("reference", "Playbook TBD"),
-        }
+    def trace_response(self, include_context: bool = True) -> dict[str, Any]:
+        """Shape matching TracingCitingResponse."""
+        events = self._triggering_events()
+        triggering_iocs = self.triggering_iocs
+
+        if self.trace.retrieval_score is not None:
+            # Citation came from real RAG retrieval (see build_reasoning_trace).
+            playbook_citation = {
+                "section": self.trace.playbook_section,
+                "title": self.trace.playbook_title or self.trace.playbook_section,
+                "page": self.trace.playbook_page or 0,
+                "url": self.trace.playbook_source or "",
+            }
+        else:
+            # Static fallback: no policy store registered in this process.
+            citation = PLAYBOOK_CITATIONS.get(self.attack_type, {})
+            playbook_citation = {
+                "section": citation.get("section", "TBD"),
+                "title": citation.get("title", f"{self.attack_type} Response"),
+                "page": 0,
+                "url": citation.get("reference", "Playbook TBD"),
+            }
 
         first = events[0] if events else {}
         contextual_metadata = {
@@ -153,21 +194,73 @@ class Incident:
             "confidence": self.trace.confidence,
             "plain_language_summary": self.trace.plain_language_summary,
             "bias_check_passed": self.trace.bias_check_passed,
+            "ioc_fields_used": self.trace.ioc_fields_used,
+            "demographic_fields_ignored": self.trace.demographic_fields_ignored,
             "contextual_metadata": contextual_metadata if include_context else {},
         }
 
 
 @lru_cache(maxsize=1)
 def _all_incidents() -> list[Incident]:
-    """Run every detector over the corpus and build incidents (unfiltered)."""
-    corpus = get_corpus()
+    """Run every detector over the corpus and build incidents (unfiltered).
+
+    The bias filter (§2.3) is enforced on both boundaries, mirroring
+    ``pipeline.run_pipeline``:
+
+    - INGRESS: demographic fields are stripped before any detector sees the
+      corpus (``strip_for_detection``, FR-BF-01). The raw events stay available
+      via ``get_event_index()`` so ``contextual_metadata`` can still show the
+      demographic background that detection ignored.
+    - EGRESS: every built incident is checked by
+      ``assert_trace_iocs_are_technical``. An alert that cites no technical
+      field (or any protected field) is quarantined -- dropped rather than
+      surfaced -- per NFR-EQ-03, and never reaches the API.
+    """
+    detection_corpus = [strip_for_detection(e) for e in get_corpus()]
+    raw_index = get_event_index()
     incidents: list[Incident] = []
+    quarantined = 0
     for attack_type, detector in DETECTORS.items():
-        for detection in detector(corpus):
-            trace = build_reasoning_trace(detection, attack_type, corpus)
-            incidents.append(Incident(detection, attack_type, trace))
+        for detection in detector(detection_corpus):
+            trace = build_reasoning_trace(
+                detection, attack_type, detection_corpus, raw_index=raw_index
+            )
+            incident = Incident(detection, attack_type, trace)
+            try:
+                trace.bias_check_passed = assert_trace_iocs_are_technical(incident)
+            except BiasGuardError:
+                # EGRESS quarantine: an alert that cites no technical field is
+                # dropped, never surfaced. Counted for the audit trail so the
+                # compliance view can see the bias guard fired (the quarantined
+                # trace itself is deliberately not persisted).
+                quarantined += 1
+                continue
+            incidents.append(incident)
     incidents.sort(key=lambda inc: inc.detected_at)
+
+    # Persist this detection pass to the append-only audit store. This runs once
+    # per process (the @lru_cache above computes incidents a single time), so it
+    # records exactly one detection run per corpus load. Auditing never breaks
+    # detection: record_detection_run swallows and logs its own failures.
+    record_detection_run(
+        [_audit_row(inc) for inc in incidents],
+        quarantined_count=quarantined,
+    )
     return incidents
+
+
+def _audit_row(inc: Incident) -> dict[str, Any]:
+    """Flatten an incident into the plain dict the audit store records."""
+    return {
+        "incident_id": inc.incident_id,
+        "detected_at": inc.detected_at,
+        "attack_type": inc.attack_type,
+        "triggering_event_ids": inc.trace.triggering_event_ids,
+        "playbook_section": inc.trace.playbook_section,
+        "recommended_action": inc.trace.recommended_action,
+        "confidence": inc.trace.confidence,
+        "bias_check_passed": inc.trace.bias_check_passed,
+    }
 
 
 def _visible_incidents(attack_type: str | None, severity: str | None) -> list[Incident]:

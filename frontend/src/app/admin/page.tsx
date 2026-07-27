@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
   configureChaosEngine,
   getBiasProxyList,
   getSystemConfig,
+  triggerChaosEngineV2,
   updateDetectorThreshold,
   updateSystemConfig,
   uploadLogs,
   uploadPlaybook,
   type BiasProxyListResponse,
+  type ChaosEngineLiveTriggerResponse,
   type SystemConfig,
 } from "@/lib/api";
 import {
@@ -26,10 +28,35 @@ type Toast = { kind: "ok" | "err"; message: string } | null;
 
 export default function AdminPage() {
   const [toast, setToast] = useState<Toast>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  // Clear any live timer when the panel unmounts (route change) so it can't
+  // fire setToast on an unmounted component.
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  function pauseToastTimer() {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+  }
+
+  function armToastTimer() {
+    pauseToastTimer();
+    toastTimer.current = window.setTimeout(() => setToast(null), 4000);
+  }
+
+  function dismissToast() {
+    pauseToastTimer();
+    setToast(null);
+  }
 
   function flash(t: Exclude<Toast, null>) {
     setToast(t);
-    window.setTimeout(() => setToast(null), 4000);
+    // Re-arm per flash so an older timer can't truncate a newer message.
+    armToastTimer();
   }
 
   return (
@@ -41,6 +68,7 @@ export default function AdminPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <ChaosEngineV2LiveTriggerCard onResult={flash} />
         <ChaosEngineCard onResult={flash} />
         <DetectorCard onResult={flash} />
         <PlaybookUploadCard onResult={flash} />
@@ -52,8 +80,13 @@ export default function AdminPage() {
 
       {toast && (
         <div
-          role="status"
-          className="fixed bottom-6 right-6 z-50 max-w-sm rounded-[4px] border px-4 py-3 text-sm shadow-lg"
+          role={toast.kind === "err" ? "alert" : "status"}
+          // Hovering or focusing the toast holds it open (2.2.1).
+          onMouseEnter={pauseToastTimer}
+          onMouseLeave={armToastTimer}
+          onFocus={pauseToastTimer}
+          onBlur={armToastTimer}
+          className="fixed bottom-6 left-4 right-4 z-50 flex items-start gap-3 rounded-[4px] border px-4 py-3 text-sm shadow-lg sm:left-auto sm:right-6 sm:max-w-sm"
           style={{
             borderColor:
               toast.kind === "ok"
@@ -66,14 +99,79 @@ export default function AdminPage() {
             color: toast.kind === "ok" ? "var(--color-low)" : "var(--color-critical)",
           }}
         >
-          {toast.message}
+          <span className="flex-1">{toast.message}</span>
+          <button
+            onClick={dismissToast}
+            aria-label="Dismiss notification"
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-[3px] leading-none opacity-70 transition-opacity hover:opacity-100"
+          >
+            ✕
+          </button>
         </div>
       )}
     </div>
   );
 }
 
-/* --- Chaos Engine --------------------------------------------------------- */
+/* --- Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout) ---------- */
+
+function ChaosEngineV2LiveTriggerCard({
+  onResult,
+}: {
+  onResult: (t: { kind: "ok" | "err"; message: string }) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ChaosEngineLiveTriggerResponse | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await triggerChaosEngineV2();
+      setResult(res);
+      onResult({ kind: "ok", message: res.message });
+    } catch (e) {
+      onResult({
+        kind: "err",
+        message:
+          e instanceof ApiError ? e.message : "Chaos Engine v2 live trigger failed.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel
+      label="Chaos Engine v2 · Live Trigger"
+      className="rise"
+      style={{ ["--d" as string]: "0ms" }}
+    >
+      <div className="flex flex-col gap-4 px-4 py-4">
+        <p className="text-sm text-muted">
+          Generates 10,000 fresh events (all four attack vectors plus the bias
+          trap) from a seed drawn on the server at click time — no seed input,
+          so this can&apos;t replay a pre-staged run. Press live, during the
+          Incident Shootout.
+        </p>
+        <Button onClick={run} disabled={busy} className="w-fit">
+          {busy ? "Generating 10,000 events…" : "Trigger v2 (Fresh Seed)"}
+        </Button>
+        {result && (
+          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[4px] border border-line bg-surface-2 px-4 py-3 text-sm">
+            <dt className="text-muted">seed</dt>
+            <dd className="font-semibold text-text">{result.seed}</dd>
+            <dt className="text-muted">events</dt>
+            <dd className="font-semibold text-text">{result.event_count.toLocaleString()}</dd>
+            <dt className="text-muted">generated_at</dt>
+            <dd className="font-semibold text-text">{result.generated_at}</dd>
+          </dl>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/* --- Chaos Engine (manual seed / count) ------------------------------------ */
 
 function ChaosEngineCard({
   onResult,
@@ -82,16 +180,45 @@ function ChaosEngineCard({
 }) {
   const [configuration, setConfiguration] = useState("default");
   const [seed, setSeed] = useState("42");
-  const [eventSetSize, setEventSetSize] = useState("2000");
+  const [eventSetSize, setEventSetSize] = useState("10000");
   const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    seed: string;
+    count: string;
+    at: string;
+  } | null>(null);
+  const uid = useId();
 
   async function run() {
+    // Validate here: the backend silently substitutes 42/2000 for anything
+    // it cannot parse, which would mis-echo an assessor-supplied seed.
+    if (!/^-?\d+$/.test(seed.trim())) {
+      setFieldError("Seed must be a whole number (e.g. 42).");
+      return;
+    }
+    const size = Number(eventSetSize.trim());
+    if (!/^\d+$/.test(eventSetSize.trim()) || size < 1 || size > 1_000_000) {
+      setFieldError(
+        "Event set size must be a positive whole number up to 1,000,000.",
+      );
+      return;
+    }
+    setFieldError(null);
+    // Drop any prior run's result so a failure below can't leave a stale,
+    // misleading seed/count panel on screen during the demo.
+    setResult(null);
     setBusy(true);
     try {
       const res = await configureChaosEngine({
         configuration,
-        seed,
-        event_set_size: eventSetSize,
+        seed: seed.trim(),
+        event_set_size: eventSetSize.trim(),
+      });
+      setResult({
+        seed: seed.trim(),
+        count: eventSetSize.trim(),
+        at: new Date().toLocaleTimeString(),
       });
       onResult({ kind: "ok", message: res.message });
     } catch (e) {
@@ -113,32 +240,63 @@ function ChaosEngineCard({
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
-            <Label>Configuration</Label>
+            <Label htmlFor={`${uid}-config`}>Configuration</Label>
             <Input
+              id={`${uid}-config`}
               value={configuration}
               onChange={(e) => setConfiguration(e.target.value)}
             />
           </div>
           <div>
-            <Label>Seed</Label>
+            <Label htmlFor={`${uid}-seed`}>Seed</Label>
             <Input
+              id={`${uid}-seed`}
               value={seed}
               inputMode="numeric"
-              onChange={(e) => setSeed(e.target.value)}
+              onChange={(e) => {
+                setSeed(e.target.value);
+                if (fieldError) setFieldError(null);
+              }}
             />
           </div>
           <div>
-            <Label>Event Set Size</Label>
+            <Label htmlFor={`${uid}-size`}>Event Set Size</Label>
             <Input
+              id={`${uid}-size`}
               value={eventSetSize}
               inputMode="numeric"
-              onChange={(e) => setEventSetSize(e.target.value)}
+              onChange={(e) => {
+                setEventSetSize(e.target.value);
+                if (fieldError) setFieldError(null);
+              }}
             />
           </div>
         </div>
+        {fieldError && (
+          <p
+            role="alert"
+            className="text-xs font-medium"
+            style={{ color: "var(--color-critical)" }}
+          >
+            {fieldError}
+          </p>
+        )}
         <Button onClick={run} disabled={busy} className="w-fit">
           {busy ? "Generating…" : "Generate Corpus"}
         </Button>
+        <span role="status" className="sr-only">
+          {busy ? `Generating ${eventSetSize} events…` : ""}
+        </span>
+        {result && (
+          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[4px] border border-line bg-surface-2 px-4 py-3 text-sm">
+            <dt className="text-muted">seed</dt>
+            <dd className="font-semibold text-text">{result.seed}</dd>
+            <dt className="text-muted">events</dt>
+            <dd className="font-semibold text-text">{result.count}</dd>
+            <dt className="text-muted">completed</dt>
+            <dd className="font-semibold text-text">{result.at}</dd>
+          </dl>
+        )}
       </div>
     </Panel>
   );
@@ -213,6 +371,7 @@ function PlaybookUploadCard({
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   async function submit() {
     const file = fileRef.current?.files?.[0];
@@ -244,16 +403,18 @@ function PlaybookUploadCard({
           Query when an incident matches its guidance.
         </p>
         <div>
-          <Label>Name (optional)</Label>
+          <Label htmlFor={`${uid}-name`}>Name (optional)</Label>
           <Input
+            id={`${uid}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Federal IR Playbook"
           />
         </div>
         <div>
-          <Label>PDF File</Label>
+          <Label htmlFor={`${uid}-pdf`}>PDF File</Label>
           <input
+            id={`${uid}-pdf`}
             ref={fileRef}
             type="file"
             accept="application/pdf,.pdf"
@@ -277,6 +438,7 @@ function LogUploadCard({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   async function submit() {
     const file = fileRef.current?.files?.[0];
@@ -310,8 +472,9 @@ function LogUploadCard({
           re-ingested immediately.
         </p>
         <div>
-          <Label>JSONL File</Label>
+          <Label htmlFor={`${uid}-jsonl`}>JSONL File</Label>
           <input
+            id={`${uid}-jsonl`}
             ref={fileRef}
             type="file"
             accept=".jsonl"
@@ -336,6 +499,7 @@ function SystemConfigCard({
   const [cfg, setCfg] = useState<SystemConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const uid = useId();
 
   useEffect(() => {
     let alive = true;
@@ -377,8 +541,9 @@ function SystemConfigCard({
       ) : (
         <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Label>LLM Endpoint</Label>
+            <Label htmlFor={`${uid}-endpoint`}>LLM Endpoint</Label>
             <Input
+              id={`${uid}-endpoint`}
               value={cfg.llmEndpoint}
               onChange={(e) => setCfg({ ...cfg, llmEndpoint: e.target.value })}
               placeholder="http://localhost:11434/api/generate (Ollama)"
@@ -390,8 +555,9 @@ function SystemConfigCard({
             </p>
           </div>
           <div>
-            <Label>Refresh Interval (s)</Label>
+            <Label htmlFor={`${uid}-refresh`}>Refresh Interval (s)</Label>
             <Input
+              id={`${uid}-refresh`}
               type="number"
               value={cfg.refreshInterval}
               onChange={(e) =>

@@ -1,0 +1,27 @@
+[Unit]
+Description=ACIRO Backend (FastAPI)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f aciro-backend
+# --add-host lets the container reach the host's Qdrant; QDRANT_URL switches the
+# RAG store from in-memory to the persistent Qdrant collection so ingested
+# playbook chunks survive restarts. ACIRO_FAST_EMBED pins the small 384-dim
+# model so boot-time playbook ingest is fast on the Jetson (drop it for the
+# bge-m3 default at the cost of a slower first boot). The model MUST stay
+# consistent across restarts, or the query embedding dim won't match the
+# indexed collection — if you change it, delete the aciro_playbooks collection.
+ExecStart=/usr/bin/docker run --name aciro-backend -p 8000:8000 \
+  --add-host=host.docker.internal:host-gateway \
+  -e CORS_ORIGINS=* \
+  -e QDRANT_URL=http://host.docker.internal:6333 \
+  -e ACIRO_FAST_EMBED=1 \
+  aciro-backend
+ExecStop=/usr/bin/docker stop aciro-backend
+
+[Install]
+WantedBy=multi-user.target

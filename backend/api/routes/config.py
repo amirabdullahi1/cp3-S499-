@@ -7,10 +7,13 @@ chat query), JSONL log loading, and an in-memory system config that holds the
 optional LLM endpoint.
 """
 
+import os
+import random
 import shutil
 import subprocess
 import sys
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -26,6 +29,7 @@ from backend.api.models.requests import (
 from backend.api.models.responses import (
     AddUpdateSecurityPlaybookResponse,
     ChaosConfigurationResponse,
+    ChaosEngineLiveTriggerResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
 from backend.orchestrator.engine import set_confidence_threshold
@@ -42,9 +46,13 @@ PLAYBOOKS_DIR.mkdir(parents=True, exist_ok=True)
 PLAYBOOKS_EXTRACTED_DIR.mkdir(parents=True, exist_ok=True)
 
 # In-memory system config (Sprint 2). The LLM endpoint is read by the chat route
-# to optionally generate a narrative summary.
+# to optionally generate a narrative summary. It seeds from ACIRO_LLM_ENDPOINT so
+# launching with e.g. ACIRO_LLM_ENDPOINT=http://localhost:11434 turns Ollama on
+# and survives a reload; the Admin panel can override it at runtime. Note this is
+# process memory only -- a full restart resets to whatever the env var provides.
+_DEFAULT_LLM_ENDPOINT = "https://api.example.com/v1"
 _system_config: dict[str, object] = {
-    "llmEndpoint": "https://api.example.com/v1",
+    "llmEndpoint": os.environ.get("ACIRO_LLM_ENDPOINT") or _DEFAULT_LLM_ENDPOINT,
     "refreshInterval": 30,
     "enableNotifications": True,
 }
@@ -52,6 +60,16 @@ _system_config: dict[str, object] = {
 
 def get_llm_endpoint() -> str:
     return str(_system_config.get("llmEndpoint", ""))
+
+
+def _sync_llm_endpoint() -> None:
+    """Mirror the configured endpoint into the env var the orchestrator agent
+    reads (``ACIRO_LLM_ENDPOINT``), so the Admin panel controls the agent's LLM
+    without the orchestrator importing the API layer."""
+    os.environ["ACIRO_LLM_ENDPOINT"] = get_llm_endpoint()
+
+
+_sync_llm_endpoint()
 
 
 class SystemConfig(BaseModel):
@@ -73,7 +91,7 @@ async def configure_chaos_engine(
     try:
         # Validate and parse inputs
         seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 10000
         
         # 1. Run chaos engine -> produce logs.jsonl
         subprocess.run([
@@ -102,6 +120,74 @@ async def configure_chaos_engine(
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
 
+
+# Sprint 3 spec (3.2 Chaos Engine v2 — Scaled Generator): 10,000 logs per live run.
+LIVE_TRIGGER_EVENT_COUNT = 10_000
+GROUND_TRUTH_JSON = BASE_DIR / "backend" / "chaos_engine" / "ground_truth.json"
+
+
+@router.post("/chaos-engine/live-trigger", response_model=ChaosEngineLiveTriggerResponse)
+async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
+    """Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout).
+
+    Takes no input: the seed is drawn server-side, at request time, from a
+    non-deterministic source so this endpoint can never replay a pre-staged
+    run. Generates 10,000 events, then replaces (not appends to) the
+    ``raw_logs`` table so the corpus served to the rest of the system is
+    exactly this run's output.
+    """
+    seed = random.SystemRandom().randint(0, 2**31 - 1)
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                str(CHAOS_ENGINE_SCRIPT),
+                "--seed", str(seed),
+                "--count", str(LIVE_TRIGGER_EVENT_COUNT),
+                "--output", str(LOGS_JSONL),
+                "--ground-truth", str(GROUND_TRUTH_JSON),
+            ],
+            check=True, capture_output=True, text=True,
+        )
+
+        with open(LOGS_JSONL, "r") as f:
+            event_count = sum(1 for line in f if line.strip())
+
+        # Full replace (mirrors /logs/load) rather than insert_events()'s
+        # append: event_ids are sequential per run (ATK-00001, EVT-00001, ...)
+        # so re-ingesting a second live run would collide on the raw_logs
+        # primary key instead of showing the fresh corpus.
+        DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+        conn = duckdb.connect(str(DB_FILE))
+        try:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+            )
+        finally:
+            conn.close()
+
+        return ChaosEngineLiveTriggerResponse(
+            status="success",
+            message=(
+                f"Chaos Engine v2 generated {event_count:,} events live "
+                f"(seed={seed}) and replaced the log store."
+            ),
+            seed=seed,
+            event_count=event_count,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine v2 (seed={seed}): {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(
+            status_code=422, detail=f"Live trigger failed (seed={seed}): {e}"
+        )
+
+
 @router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
 async def configure_detectors(
     config: UpdateDetectorConfidenceThresholdRequest,
@@ -129,10 +215,11 @@ async def upload_playbook(
 
         extracted = ""
         try:
-            from pypdf import PdfReader
+            from backend.rag.pdf_extract import extract_pdf_marked_text
 
-            reader = PdfReader(str(destination))
-            extracted = "\n".join((page.extract_text() or "") for page in reader.pages)
+            # Page-marked text ([[PAGE:n]] between pages) so chunk_playbook can
+            # record the page number every citation needs.
+            extracted = extract_pdf_marked_text(destination)
         except Exception as e:  # noqa: BLE001 - extraction is best-effort
             print(f"[playbooks] text extraction skipped: {e}")
 
@@ -141,9 +228,27 @@ async def upload_playbook(
                 extracted, encoding="utf-8"
             )
 
+        # Index into the vector store so retrieval/citations work immediately.
+        # Best-effort: uploading still succeeds if the embedding model is not
+        # available in this environment, but the response says so.
+        indexed = 0
+        index_note = ""
+        if extracted.strip():
+            try:
+                from backend.api.deps import get_policy_store
+
+                indexed = get_policy_store().ingest_playbook(stem, extracted)
+            except Exception as e:  # noqa: BLE001
+                index_note = f" Vector indexing skipped: {e}"
+                print(f"[playbooks] vector indexing skipped: {e}")
+
         return AddUpdateSecurityPlaybookResponse(
             status="success",
-            message=f"Playbook '{stem}' saved as {safe_name}.",
+            message=(
+                f"Playbook '{stem}' saved as {safe_name}."
+                + (f" Indexed {indexed} chunk(s) into the vector store."
+                   if indexed else index_note)
+            ),
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
@@ -184,4 +289,5 @@ async def get_system_config() -> SystemConfig:
 @router.put("/system-config", response_model=SystemConfig)
 async def update_system_config(config: SystemConfig) -> SystemConfig:
     _system_config.update(config.model_dump())
+    _sync_llm_endpoint()
     return SystemConfig(**_system_config)  # type: ignore[arg-type]

@@ -44,4 +44,14 @@ def get_policy_store() -> PolicyStore:
             # Team default (bge-m3) — SentenceTransformerEmbedder's own default.
             embedder = SentenceTransformerEmbedder()
         _store = PolicyStore(embedder=embedder)
+        # Register with the orchestrator so reasoning traces cite retrieved
+        # playbook sections (page + score) instead of the static fallback.
+        from backend.orchestrator import reasoning_trace
+
+        reasoning_trace.set_policy_store(_store)
+        # Incident traces are cached per corpus; drop them so already-built
+        # incidents rebuild with retrieved citations.
+        from backend.orchestrator.engine import _all_incidents
+
+        _all_incidents.cache_clear()
     return _store
