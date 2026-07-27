@@ -26,12 +26,16 @@ variables:
 
 .backend-pytest:
   stage: test
+  tags:
+    - docker-ci
   image: python:3.11
   before_script:
     - pip install -e ".[dev]"
 
 backend-lint:
   stage: check
+  tags:
+    - docker-ci
   image: python:3.11
   script:
     - pip install -e ".[dev]"
@@ -41,6 +45,8 @@ backend-lint:
     - mypy backend || true
 
 sprint-1-tests:
+  tags:
+    - docker-ci
   extends: .backend-pytest
   script:
     - pytest backend/tests/
@@ -55,6 +61,8 @@ sprint-1-tests:
         path: coverage.xml
 
 bias-test-harness:
+  tags:
+    - docker-ci
   extends: .backend-pytest
   script:
     # SRS 2.3: the original harness must retain at least 10 passing cases.
@@ -62,6 +70,8 @@ bias-test-harness:
         --minimum-test-count=10
 
 final-bias-audit:
+  tags:
+    - docker-ci
   extends: .backend-pytest
   script:
     # SRS 3.3: run the complete expanded harness and enforce the 10+ case floor.
@@ -70,16 +80,24 @@ final-bias-audit:
         --minimum-test-count=10
 
 adversarial-test-cases:
+  tags:
+    - docker-ci
   extends: .backend-pytest
   script:
     # SRS 3.3: at least 3 adversarial cases must be collected and pass.
     - pytest backend/tests/unit/orchestrator/test_bias_adversarial.py
         --minimum-test-count=3
 
+secret_detection:
+  tags:
+    - docker-ci
+
 # ─── API spec ─────────────────────────────────────────────────────────────────
 
 openapi-lint:
   stage: check
+  tags:
+    - docker-ci
   image: node:20
   script:
     - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
@@ -88,6 +106,8 @@ openapi-lint:
 
 frontend:
   stage: check
+  tags:
+    - docker-ci
   image: node:20
   script:
     - cd frontend
@@ -97,6 +117,8 @@ frontend:
 
 frontend-test:
   stage: check
+  tags:
+    - docker-ci
   image: node:20
   script:
     - cd frontend
@@ -105,6 +127,8 @@ frontend-test:
 
 frontend-e2e:
   stage: check
+  tags:
+    - docker-ci
   image: mcr.microsoft.com/playwright:v1.61.1-jammy   # must match frontend @playwright/test version
   allow_failure: true            # flips to enforced once the runners have browser caching
   script:
