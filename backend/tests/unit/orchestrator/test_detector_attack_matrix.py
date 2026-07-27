@@ -57,7 +57,10 @@ def test_brute_force_positive_and_boundary():
 
 def test_brute_force_negatives_skip():
     # below threshold
-    assert not fired(detect_brute_force_detections([ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(9)]))
+    assert not fired(detect_brute_force_detections(
+        [ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(9)]
+        + [ev(source_ip="203.0.113.2", status="success", timestamp=_ts(180))]
+    ))
     # threshold failures without a concluding success
     assert not fired(detect_brute_force_detections(
         [ev(source_ip="203.0.113.2", timestamp=_ts(i * 20)) for i in range(10)]
@@ -69,10 +72,12 @@ def test_brute_force_negatives_skip():
     ))
     # internal source IP is not brute force
     assert not fired(detect_brute_force_detections([ev(source_ip="10.0.1.5", timestamp=_ts(i * 20)) for i in range(10)]))
-    # scope: 10 split 5+5 across two IPs
+    # scope: 15 split 8+7 across two IPs
     assert not fired(detect_brute_force_detections(
-        [ev(source_ip="203.0.113.4", timestamp=_ts(i * 20)) for i in range(5)]
-        + [ev(source_ip="203.0.113.5", timestamp=_ts(i * 20)) for i in range(5)]
+        [ev(source_ip="203.0.113.4", timestamp=_ts(i * 20)) for i in range(8)]
+        + [ev(source_ip="203.0.113.5", timestamp=_ts(i * 20)) for i in range(7)]
+        + [ev(source_ip="203.0.113.4", status="success", timestamp=_ts(160))]
+        + [ev(source_ip="203.0.113.5", status="success", timestamp=_ts(160))]
     ))
     # wrong status / wrong action
     assert not fired(detect_brute_force_detections([ev(source_ip="203.0.113.6", status="success", timestamp=_ts(i * 20)) for i in range(10)]))
