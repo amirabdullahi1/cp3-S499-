@@ -29,6 +29,8 @@ class QueryResponse(BaseModel):
     summary: str
     matched_events: list[MatchedLogEvent]
     playbook_section: Optional[str] = None
+    tool_trace: list[dict] = []
+    total_elapsed_ms: float = 0.0
 
 
 class UpdateDetectorConfidenceThresholdResponse(BaseModel):
