@@ -12,21 +12,37 @@ together into the data that backs the incident API endpoints:
 Pipeline flow (end-to-end):
   1. Admin Panel triggers the chaos engine (or uploads logs).
   2. raw_logs table in aciro.db is updated with the new corpus.
-  3. Config route calls ``invalidate_detection_cache()``.
-  4. Next request to /incidents triggers ``_all_incidents()``.
-  5. ``_all_incidents()`` reads raw_logs from aciro.db via ``load_corpus_from_db()``.
-  6. Demographic fields are stripped (bias ingress guard, FR-BF-01) before any
+  3. Config route calls ``invalidate_detection_cache()`` then schedules
+     ``_all_incidents()`` as a FastAPI BackgroundTask, so detection starts
+     running immediately — before the first dashboard request arrives.
+  4. ``_all_incidents()`` reads raw_logs from aciro.db via ``load_corpus_from_db()``.
+  5. Demographic fields are stripped (bias ingress guard, FR-BF-01) before any
      detector sees the corpus; the unstripped index is kept separately so
-     ``contextual_metadata`` can still show department/seniority to analysts.
-  7. All four detectors run over the stripped corpus.
-  8. Each detection gets a ReasoningTrace with a RAG playbook citation.
-  9. Bias egress guard (NFR-EQ-03) validates every trace; any alert that cites
+     ``contextual_metadata`` can show department/seniority to analysts.
+  6. All four detectors run in parallel via ThreadPoolExecutor.
+  7. Reasoning traces (RAG citation + future LLM reasoning) are built in
+     parallel, one per detection. Parallelism here is the primary latency win:
+     when LLM reasoning is added each trace will take multiple seconds — running
+     them concurrently keeps total time at max(traces) instead of sum(traces).
+  8. Bias egress guard (NFR-EQ-03) validates every trace; any alert that cites
      a protected field or no technical field is quarantined (dropped).
-  10. Surviving incidents are written to the detected_incidents table in aciro.db
-      so the Threat Dashboard has a durable, restart-safe snapshot.
+  9. Surviving incidents are written to the detected_incidents table in aciro.db
+     so the Threat Dashboard has a durable, restart-safe snapshot.
+
+Latency design (spec §6 — first trace within 5 minutes of chaos trigger):
+  - Eager start: detection begins the moment ingestion finishes (step 3 above),
+    not when the dashboard is first opened. This overlaps chaos-engine idle time
+    with detection work.
+  - Parallel execution: detectors and trace-builds run concurrently (steps 6–7),
+    so adding expensive LLM calls per trace does not multiply total latency.
+  - Thread safety: ``_incidents_cache`` is guarded by ``_detection_lock`` with
+    double-checked locking so concurrent reads from the dashboard while a
+    background write is in progress are safe without contention on the fast path.
 """
 
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 
 from backend.log_store.loader import load_corpus_from_db, upsert_detected_incidents
@@ -56,7 +72,8 @@ logger = logging.getLogger("aciro.engine")
 # ---------------------------------------------------------------------------
 
 # Maps attack_type label -> detector callable. Each detector accepts the
-# bias-stripped corpus and returns a list of Detection objects.
+# bias-stripped corpus and returns a list of Detection objects. All four are
+# independent and run in parallel during a detection pass.
 DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "brute_force_authentication": detect_brute_force_detections,
     "privilege_escalation": detect_privilege_escalation,
@@ -95,15 +112,17 @@ IOC_FIELD_BY_TYPE: dict[str, str] = {
 # suppressed from API responses. Updated via POST /detectors.
 _confidence_threshold: float = 0.0
 
-# Incident cache for the current corpus. None means "not yet computed".
-# _all_incidents() populates this on first call and returns it on subsequent
-# calls. invalidate_detection_cache() resets it to None so the next call
-# re-runs the full pipeline over whatever is currently in raw_logs.
+# Incident cache for the current corpus. None means "not yet computed for the
+# current corpus". _all_incidents() populates this after each detection pass.
+# invalidate_detection_cache() resets it to None when raw_logs changes.
 #
-# This replaces the previous @lru_cache(maxsize=1) approach, which had no
-# external invalidation hook and therefore never reflected corpus changes made
-# through the Admin Panel after startup.
+# _detection_lock serialises writes and protects the double-checked locking
+# pattern used in _all_incidents(). Reads from the API (list_incidents,
+# get_incident_trace) do NOT acquire the lock — they hit the fast path
+# (cache is not None) and read without contention. Only a background
+# detection task, which runs once per corpus, ever acquires the lock.
 _incidents_cache: list["Incident"] | None = None
+_detection_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -122,21 +141,23 @@ def get_confidence_threshold() -> float:
 
 
 def invalidate_detection_cache() -> None:
-    """Discard cached detection results so the next request re-runs the pipeline.
+    """Discard cached detection results so the next run re-processes the corpus.
 
-    Must be called after any operation that replaces or appends to raw_logs
-    in aciro.db so the dashboard reflects the new data:
+    Must be called (and is called) by config routes after any operation that
+    replaces or appends to raw_logs in aciro.db:
 
-    - POST /chaos-engine        (chaos engine regeneration)
-    - POST /chaos-engine/live-trigger  (live 10 k-event run)
-    - POST /logs/load           (manual JSONL upload)
+    - POST /chaos-engine              (chaos engine regeneration)
+    - POST /logs/load                 (manual JSONL upload)
 
-    Without this call the dashboard would continue serving stale incidents
-    derived from whatever corpus was loaded at startup.
+    After calling this, the config route schedules _all_incidents() as a
+    FastAPI BackgroundTask so detection starts immediately — before the first
+    dashboard request arrives — maximising the time available to meet the
+    spec §6 latency gate (first trace within 5 minutes of chaos trigger).
     """
     global _incidents_cache
-    _incidents_cache = None
-    logger.info("Detection cache invalidated — next /incidents request re-runs pipeline")
+    with _detection_lock:
+        _incidents_cache = None
+    logger.info("Detection cache invalidated — background detection pass starting")
 
 
 # ---------------------------------------------------------------------------
@@ -177,8 +198,8 @@ class Incident:
         """Return the raw (un-stripped) events that triggered this detection.
 
         Uses the DuckDB-sourced raw_index injected at construction time.
-        Demographic fields are present here because this data is only used for
-        ``contextual_metadata`` (analyst transparency), never for detection logic.
+        Demographic fields are present here because this data is only surfaced
+        to analysts via ``contextual_metadata``, never passed to detectors.
         """
         events = [
             self._raw_index[eid]
@@ -286,109 +307,184 @@ class Incident:
 # Core detection pipeline
 # ---------------------------------------------------------------------------
 
+def _run_detector(
+    attack_type: str,
+    detector: Callable[[list[dict[str, Any]]], list[Detection]],
+    detection_corpus: list[dict[str, Any]],
+) -> tuple[str, list[Detection]]:
+    """Run one detector and return (attack_type, detections).
+
+    Isolated as a named function so ThreadPoolExecutor can pickle it on
+    platforms that require it, and so exceptions surface with the attack_type
+    in the log rather than a generic future error.
+    """
+    try:
+        return attack_type, detector(detection_corpus)
+    except Exception:
+        logger.exception("Detector %s raised an unexpected error", attack_type)
+        return attack_type, []
+
+
+def _build_incident(
+    attack_type: str,
+    detection: Detection,
+    detection_corpus: list[dict[str, Any]],
+    raw_index: dict[str, dict[str, Any]],
+) -> "Incident | None":
+    """Build a trace and validate one detection; return None if quarantined.
+
+    This function is the unit of work executed by the trace-building thread
+    pool (step 7 of the pipeline). Each call is independent: it reads shared
+    data (detection_corpus, raw_index) but never writes to it. When LLM
+    reasoning is added here, all N calls will execute concurrently, keeping
+    total trace-build time at max(N trace times) instead of sum(N trace times).
+    """
+    trace = build_reasoning_trace(
+        detection, attack_type, detection_corpus, raw_index=raw_index
+    )
+    incident = Incident(detection, attack_type, trace, raw_index)
+    try:
+        trace.bias_check_passed = assert_trace_iocs_are_technical(incident)
+        return incident
+    except BiasGuardError:
+        # EGRESS quarantine: alert cites a protected field or no technical
+        # field. Return None so the caller counts it without surfacing it.
+        return None
+
+
 def _all_incidents() -> list[Incident]:
     """Run every detector over the DuckDB corpus and return all incidents.
 
-    Results are stored in ``_incidents_cache`` for the lifetime of the current
-    corpus. Call ``invalidate_detection_cache()`` to force a fresh run after
-    the corpus in aciro.db changes (e.g. chaos engine triggered from Admin Panel).
+    Results are stored in ``_incidents_cache`` guarded by ``_detection_lock``
+    (double-checked locking). Reads from the API hit the fast path (cache is
+    not None, no lock acquired). Only this function, which runs once per
+    corpus, ever acquires the lock.
+
+    Call ``invalidate_detection_cache()`` to force a re-run after the corpus
+    in aciro.db changes. Config routes do this immediately after ingestion and
+    then schedule this function as a BackgroundTask so detection starts before
+    the dashboard is opened, not when it is.
 
     Pipeline steps executed here:
 
     1. Read raw_logs from aciro.db via ``load_corpus_from_db()``.
     2. Build a raw event index (event_id -> full event) for contextual lookups.
-       Demographic fields are present in this index — they are only surfaced
-       to analysts via ``contextual_metadata``, never passed to detectors.
-    3. Strip demographic fields from every event (bias ingress guard, FR-BF-01)
-       to produce the ``detection_corpus`` that detectors receive.
-    4. Run all four detectors over the stripped corpus.
-    5. Build a ReasoningTrace (with RAG playbook citation) for each detection.
-    6. Validate each trace via the bias egress guard (NFR-EQ-03). Any alert
-       that cites a protected field or no technical field is quarantined —
-       counted but never surfaced or persisted.
-    7. Write surviving incidents to the detected_incidents table in aciro.db
-       so the Threat Dashboard has a durable snapshot that survives restarts.
+       Demographic fields are present in this index but never passed to detectors.
+    3. Strip demographic fields from every event (bias ingress guard, FR-BF-01).
+    4. Run all four detectors in parallel (ThreadPoolExecutor).
+    5. Build a ReasoningTrace (RAG citation + future LLM reasoning) for each
+       detection in parallel. This is where adding LLM calls will be expensive;
+       parallel execution keeps total time at max(traces) not sum(traces).
+    6. Validate each trace via the bias egress guard (NFR-EQ-03). Quarantined
+       traces are counted but never surfaced or persisted.
+    7. Write surviving incidents to detected_incidents in aciro.db so the
+       Threat Dashboard has a durable snapshot that survives restarts.
     """
     global _incidents_cache
+
+    # --- Fast path: cache already populated (no lock) -------------------------
     if _incidents_cache is not None:
         return _incidents_cache
 
-    # --- Step 1: load corpus from DuckDB --------------------------------------
-    raw_corpus = load_corpus_from_db()
-    if not raw_corpus:
-        logger.warning(
-            "raw_logs table is empty or aciro.db does not exist — "
-            "returning no incidents. Run the chaos engine from the Admin Panel "
-            "to populate the corpus."
-        )
-        _incidents_cache = []
-        return _incidents_cache
+    with _detection_lock:
+        # Double-check after acquiring lock: another thread (e.g. a concurrent
+        # API request that also found cache=None) may have populated it first.
+        if _incidents_cache is not None:
+            return _incidents_cache
 
-    # --- Step 2: build raw index for contextual lookups -----------------------
-    # event_id -> full event (with department/seniority intact). Passed into
-    # each Incident so _triggering_events() can surface demographic context to
-    # analysts without ever letting that context reach detectors.
-    raw_index: dict[str, dict[str, Any]] = {
-        event["event_id"]: event for event in raw_corpus
-    }
-
-    # --- Step 3: bias ingress guard -------------------------------------------
-    # Remove all protected fields before any detector sees the corpus.
-    detection_corpus = [strip_for_detection(e) for e in raw_corpus]
-
-    logger.info(
-        "Detection pass starting: %d events loaded from DuckDB", len(detection_corpus)
-    )
-
-    # --- Steps 4–6: detect, trace, egress-guard --------------------------------
-    incidents: list[Incident] = []
-    quarantined: int = 0
-
-    for attack_type, detector in DETECTORS.items():
-        for detection in detector(detection_corpus):
-            trace = build_reasoning_trace(
-                detection, attack_type, detection_corpus, raw_index=raw_index
+        # --- Step 1: load corpus from DuckDB ----------------------------------
+        raw_corpus = load_corpus_from_db()
+        if not raw_corpus:
+            logger.warning(
+                "raw_logs table is empty or aciro.db does not exist — "
+                "returning no incidents. Run the chaos engine from the Admin Panel."
             )
-            # raw_index is injected into Incident directly so _triggering_events()
-            # does not depend on any module-level corpus reference.
-            incident = Incident(detection, attack_type, trace, raw_index)
-            try:
-                trace.bias_check_passed = assert_trace_iocs_are_technical(incident)
-            except BiasGuardError:
-                # EGRESS quarantine: alert cites a protected field or no
-                # technical field. Drop it entirely; only the count is
-                # recorded in the audit trail (the trace itself is not stored).
-                quarantined += 1
-                continue
-            incidents.append(incident)
+            _incidents_cache = []
+            return _incidents_cache
 
-    incidents.sort(key=lambda inc: inc.detected_at)
+        # --- Step 2: build raw index for contextual lookups ------------------
+        # event_id -> full event (department/seniority intact). Each Incident
+        # stores this index so _triggering_events() can surface demographic
+        # context to analysts without letting it reach detectors.
+        raw_index: dict[str, dict[str, Any]] = {
+            event["event_id"]: event for event in raw_corpus
+        }
 
-    logger.info(
-        "Detection pass complete: %d incidents surfaced, %d quarantined",
-        len(incidents),
-        quarantined,
-    )
+        # --- Step 3: bias ingress guard ---------------------------------------
+        detection_corpus = [strip_for_detection(e) for e in raw_corpus]
 
-    # --- Step 7: persist detected incidents to aciro.db -----------------------
-    # The detected_incidents table is the authoritative output store for the
-    # Threat Dashboard. It is rebuilt from scratch on every detection pass so
-    # it always mirrors the current corpus exactly.
-    try:
-        upsert_detected_incidents([_persistence_row(inc) for inc in incidents])
-    except Exception:
-        # Persistence failure must never break the in-flight request. The
-        # in-memory cache still serves the dashboard for this process lifetime,
-        # but data will not survive a restart if this path keeps failing.
-        logger.exception(
-            "Failed to write detected_incidents to aciro.db — "
-            "incidents will be served from memory only until next restart"
+        logger.info(
+            "Detection pass starting: %d events from DuckDB, %d detectors running in parallel",
+            len(detection_corpus),
+            len(DETECTORS),
         )
 
-    # Populate the cache so subsequent calls skip all the above work until the
-    # next invalidate_detection_cache() call.
-    _incidents_cache = incidents
-    return _incidents_cache
+        # --- Step 4: run all detectors in parallel ----------------------------
+        # Detectors are pure functions over read-only data — safe to parallelise.
+        all_detections: list[tuple[str, Detection]] = []
+        with ThreadPoolExecutor(max_workers=len(DETECTORS)) as pool:
+            detector_futures = {
+                pool.submit(_run_detector, attack_type, detector, detection_corpus): attack_type
+                for attack_type, detector in DETECTORS.items()
+            }
+            for future in as_completed(detector_futures):
+                attack_type, detections = future.result()
+                for detection in detections:
+                    all_detections.append((attack_type, detection))
+
+        logger.info(
+            "Detectors produced %d raw detections; building traces in parallel",
+            len(all_detections),
+        )
+
+        # --- Steps 5–6: build traces and run egress guard in parallel ---------
+        # Each _build_incident call is independent (reads shared data, writes
+        # nothing). Running them concurrently is the primary latency win once
+        # LLM reasoning (seconds per trace) is added to build_reasoning_trace.
+        incidents: list[Incident] = []
+        quarantined: int = 0
+
+        if all_detections:
+            max_workers = min(len(all_detections), 8)
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                trace_futures = [
+                    pool.submit(
+                        _build_incident,
+                        attack_type,
+                        detection,
+                        detection_corpus,
+                        raw_index,
+                    )
+                    for attack_type, detection in all_detections
+                ]
+                for future in as_completed(trace_futures):
+                    result = future.result()
+                    if result is None:
+                        quarantined += 1
+                    else:
+                        incidents.append(result)
+
+        incidents.sort(key=lambda inc: inc.detected_at)
+
+        logger.info(
+            "Detection pass complete: %d incidents surfaced, %d quarantined",
+            len(incidents),
+            quarantined,
+        )
+
+        # --- Step 7: persist to aciro.db --------------------------------------
+        # detected_incidents is the authoritative output store for the Threat
+        # Dashboard. Rebuilt from scratch on every pass so it mirrors the corpus.
+        try:
+            upsert_detected_incidents([_persistence_row(inc) for inc in incidents])
+        except Exception:
+            logger.exception(
+                "Failed to write detected_incidents to aciro.db — "
+                "incidents served from memory only until next restart"
+            )
+
+        _incidents_cache = incidents
+        return _incidents_cache
 
 
 # ---------------------------------------------------------------------------
@@ -400,8 +496,7 @@ def _persistence_row(inc: Incident) -> dict[str, Any]:
 
     Combines the dashboard summary fields from ``summary_row()`` with the
     additional fields the Threat Dashboard detail view needs so the persistent
-    store is self-contained and the dashboard never needs to re-run detection
-    to fill in missing columns.
+    store is self-contained.
     """
     summary = inc.summary_row()
     return {

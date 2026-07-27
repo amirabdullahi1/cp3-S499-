@@ -2,6 +2,7 @@ import duckdb
 import json
 import os
 import uuid
+from datetime import date, datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -133,7 +134,13 @@ def load_corpus_from_db(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
             return []
         cur = conn.execute("SELECT * FROM raw_logs")
         cols = [d[0] for d in cur.description or []]
-        return [dict(zip(cols, row)) for row in cur.fetchall()]
+        return [
+            {
+                k: v.isoformat() if isinstance(v, (datetime, date)) else v
+                for k, v in zip(cols, row)
+            }
+            for row in cur.fetchall()
+        ]
     finally:
         conn.close()
 
