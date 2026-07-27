@@ -121,7 +121,7 @@ frontend-e2e:
 deploy-prod:
   stage: deploy
   tags:
-    - shell-deploy
+    - deploy-shell
   script:
     - bash ~/aciro/infra/deploy.sh
   environment:
