@@ -1,0 +1,14 @@
+# Backend image build context (root Containerfile only COPYs pyproject.toml
+# and backend/) — keep everything else out of the upload.
+.git
+.venv
+frontend
+docs
+infra
+scripts
+**/__pycache__
+*.db
+.gitlab-ci.yml
+Containerfile
+docker-compose.yml
+.dockerignore

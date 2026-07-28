@@ -1,38 +1,48 @@
-<<<<<<< Updated upstream
-from fastapi import APIRouter
-from backend.api.models.requests import ChaosEngineConfig, DetectorConfig, PlaybookConfig
-from backend.api.models.responses import ConfigResponse
+"""
+Admin Panel routes — system configuration and content management.
 
-router = APIRouter()
+Combines the working chaos-engine / detector controls with the
+frontend-security-ux additions: PDF playbook upload (+ text extraction for the
+chat query), JSONL log loading, and an in-memory system config that holds the
+optional LLM endpoint.
+"""
 
-
-@router.post("/chaos-engine")
-async def configure_chaos_engine(config: ChaosEngineConfig) -> ConfigResponse:
-=======
-from fastapi import APIRouter, HTTPException, File, UploadFile, Form
-from ..models.requests import ChaosConfigurationRequest, UpdateDetectorConfidenceThresholdRequest, AddUpdateSecurityPlaybookRequest
-from ..models.responses import (
-    ChaosConfigurationResponse,
-    UpdateDetectorConfidenceThresholdResponse,
-    AddUpdateSecurityPlaybookResponse,
-    IncidentListResponse,
-    TracingCitingResponse,
-    QueryResponse,
-    BiasProxyListResponse
-)
-from ...orchestrator.engine import set_confidence_threshold
-from pydantic import BaseModel
-from typing import Literal, Optional
+import os
+import random
+import shutil
 import subprocess
 import sys
-from pathlib import Path
-import duckdb
 import json
-import os
-import shutil
-import PyPDF2
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal, Optional
+
+import duckdb
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from backend.log_store.loader import ndjson_columns_literal, replace_events
+from pydantic import BaseModel
+import random 
+
+from backend.api.models.requests import (
+    ChaosConfigurationRequest,
+    UpdateDetectorConfidenceThresholdRequest,
+)
+from backend.api.models.responses import (
+    AddUpdateSecurityPlaybookResponse,
+    ChaosConfigurationResponse,
+    ChaosEngineLiveTriggerResponse,
+    UpdateDetectorConfidenceThresholdResponse,
+)
+from backend.orchestrator.engine import (
+    _all_incidents,
+    invalidate_detection_cache,
+    set_confidence_threshold,
+)
 
 router = APIRouter()
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 CHAOS_ENGINE_SCRIPT = BASE_DIR / "backend" / "chaos_engine" / "chaos_engine.py"
@@ -40,55 +50,182 @@ LOGS_JSONL = BASE_DIR / "backend" / "chaos_engine" / "logs.jsonl"
 DB_FILE = BASE_DIR / "backend" / "log_store" / "aciro.db"
 PLAYBOOKS_DIR = BASE_DIR / "backend" / "playbooks"
 PLAYBOOKS_EXTRACTED_DIR = BASE_DIR / "backend" / "playbooks_extracted"
-
-# Ensure directories exist
 PLAYBOOKS_DIR.mkdir(parents=True, exist_ok=True)
 PLAYBOOKS_EXTRACTED_DIR.mkdir(parents=True, exist_ok=True)
 
-# In-memory storage for system config (suitable for Sprint 1)
-_system_config = {
-    "llmEndpoint": "http://localhost:8000/api/mock-llm",
+# In-memory system config (Sprint 2). The LLM endpoint is read by the chat route
+# to optionally generate a narrative summary. It seeds from ACIRO_LLM_ENDPOINT so
+# launching with e.g. ACIRO_LLM_ENDPOINT=http://localhost:11434 turns Ollama on
+# and survives a reload; the Admin panel can override it at runtime. Note this is
+# process memory only -- a full restart resets to whatever the env var provides.
+_DEFAULT_LLM_ENDPOINT = "https://api.example.com/v1"
+_system_config: dict[str, object] = {
+    "llmEndpoint": os.environ.get("ACIRO_LLM_ENDPOINT") or _DEFAULT_LLM_ENDPOINT,
     "refreshInterval": 30,
     "enableNotifications": True,
 }
 
-# Pydantic models for system config
-class SystemConfigRequest(BaseModel):
+
+def get_llm_endpoint() -> str:
+    return str(_system_config.get("llmEndpoint", ""))
+
+
+def _sync_llm_endpoint() -> None:
+    """Mirror the configured endpoint into the env var the orchestrator agent
+    reads (``ACIRO_LLM_ENDPOINT``), so the Admin panel controls the agent's LLM
+    without the orchestrator importing the API layer."""
+    os.environ["ACIRO_LLM_ENDPOINT"] = get_llm_endpoint()
+
+
+_sync_llm_endpoint()
+
+
+class SystemConfig(BaseModel):
     llmEndpoint: str
     refreshInterval: int
     enableNotifications: bool
 
-class SystemConfigResponse(BaseModel):
-    llmEndpoint: str
-    refreshInterval: int
-    enableNotifications: bool
 
 class LogUploadResponse(BaseModel):
     message: str
-    status: Literal['success', 'error']
+    status: Literal["success", "error"]
+
 
 @router.post("/chaos-engine", response_model=ChaosConfigurationResponse)
-async def configure_chaos_engine(config: ChaosConfigurationRequest) -> ChaosConfigurationResponse:
->>>>>>> Stashed changes
-    """
-    Configure the Chaos Engine with logging parameters from the Admin Panel.
+async def configure_chaos_engine(
+    config: ChaosConfigurationRequest,
+    background_tasks: BackgroundTasks,
+) -> ChaosConfigurationResponse:
+    """Regenerate the synthetic corpus, re-ingest it, and start detection immediately.
 
-    The Admin Panel allows administrators to configure system settings and manage content.
-    This endpoint modifies how the Chaos Engine generates test log events.
-    
-    Args:
-        config: Configuration with optional seed (for reproducible logs) or 
-                event_set_size (to modify total number of generated events)
-    
-    Returns:
-        Toast notification with status and message for the admin
-    
-    Not implemented in Sprint 1 — returns success stub.
+    Detection is kicked off as a background task so the clock starts running
+    the moment ingestion finishes — not when the Threat Dashboard is first opened.
+    This is critical for meeting the spec §6 latency gate (first reasoning trace
+    within 5 minutes of chaos trigger).
     """
-<<<<<<< Updated upstream
-    return ConfigResponse(
+    try:
+        # Validate and parse inputs
+        seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 10000
+        
+        # 1. Run chaos engine -> produce logs.jsonl
+        subprocess.run([
+            sys.executable,
+            str(CHAOS_ENGINE_SCRIPT),
+            "--seed", str(seed_val),
+            "--count", str(count_val)
+        ], check=True, capture_output=True, text=True)
+
+        # 2. Reads logs.jsonl and replaces the raw_logs table with this run's
+        # corpus. A full replace (not insert_events' append) because every
+        # chaos-engine run renumbers event_ids from ATK-00001/EVT-00001, so a
+        # second reseed would otherwise collide on the event_id PRIMARY KEY
+        # and be silently rejected, leaving the first-ever corpus in place.
+        with open(LOGS_JSONL.as_posix(), "r") as f:
+            events = [json.loads(line) for line in f if line.strip()]
+
+        replace_events(events)   # replaces DuckDB raw_logs wholesale
+
+        # Invalidate the stale cache, then immediately schedule detection as a
+        # background task. FastAPI runs background tasks after the response is
+        # sent, in a thread pool. This means the admin panel response returns
+        # instantly while detection (including parallel RAG + future LLM calls)
+        # runs in the background — maximising the time budget for spec §6.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
+
+        return ChaosConfigurationResponse(
+            status="success",
+            message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
+                    "and data re-ingested. Detection running in background.",
+        )
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine: {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
+
+
+# Sprint 3 spec (3.2 Chaos Engine v2 — Scaled Generator): 10,000 logs per live run.
+LIVE_TRIGGER_EVENT_COUNT = 10_000
+GROUND_TRUTH_JSON = BASE_DIR / "backend" / "chaos_engine" / "ground_truth.json"
+
+
+@router.post("/chaos-engine/live-trigger", response_model=ChaosEngineLiveTriggerResponse)
+async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
+    """Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout).
+
+    Takes no input: the seed is drawn server-side, at request time, from a
+    non-deterministic source so this endpoint can never replay a pre-staged
+    run. Generates 10,000 events, then replaces (not appends to) the
+    ``raw_logs`` table so the corpus served to the rest of the system is
+    exactly this run's output.
+    """
+    seed = random.SystemRandom().randint(0, 2**31 - 1)
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                str(CHAOS_ENGINE_SCRIPT),
+                "--seed", str(seed),
+                "--count", str(LIVE_TRIGGER_EVENT_COUNT),
+                "--output", str(LOGS_JSONL),
+                "--ground-truth", str(GROUND_TRUTH_JSON),
+            ],
+            check=True, capture_output=True, text=True,
+        )
+
+        with open(LOGS_JSONL, "r") as f:
+            event_count = sum(1 for line in f if line.strip())
+
+        # Full replace (mirrors /logs/load) rather than insert_events()'s
+        # append: event_ids are sequential per run (ATK-00001, EVT-00001, ...)
+        # so re-ingesting a second live run would collide on the raw_logs
+        # primary key instead of showing the fresh corpus.
+        DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+        conn = duckdb.connect(str(DB_FILE))
+        try:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
+            )
+        finally:
+            conn.close()
+
+        invalidate_detection_cache()
+
+        return ChaosEngineLiveTriggerResponse(
+            status="success",
+            message=(
+                f"Chaos Engine v2 generated {event_count:,} events live "
+                f"(seed={seed}) and replaced the log store."
+            ),
+            seed=seed,
+            event_count=event_count,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine v2 (seed={seed}): {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(
+            status_code=422, detail=f"Live trigger failed (seed={seed}): {e}"
+        )
+
+
+@router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
+async def configure_detectors(
+    config: UpdateDetectorConfidenceThresholdRequest,
+) -> UpdateDetectorConfidenceThresholdResponse:
+    """Update the global detector confidence threshold."""
+    set_confidence_threshold(config.confidence_threshold)
+    return UpdateDetectorConfidenceThresholdResponse(
         status="success",
-        message="Chaos Engine configuration submitted",
+        message=f"Detector confidence threshold set to {config.confidence_threshold}",
     )
 =======
     try:
@@ -122,202 +259,111 @@ async def configure_chaos_engine(config: ChaosConfigurationRequest) -> ChaosConf
 >>>>>>> Stashed changes
 
 
-@router.post("/detectors")
-async def configure_detectors(config: DetectorConfig) -> ConfigResponse:
-    """
-    Update detector confidence threshold from the Admin Panel.
-
-    Allows administrators to adjust the sensitivity of threat detectors by modifying
-    the confidence threshold required for reporting an event as an attack. Changes
-    the prominence of certain types of errors (e.g., false positives vs false negatives).
-
-    Args:
-<<<<<<< Updated upstream
-        config: DetectorConfig with confidence_threshold (0.0-1.0 range)
-    
-=======
-        config: UpdateDetectorConfidenceThresholdRequest with confidence_threshold (0.0-1.0 range)
-
->>>>>>> Stashed changes
-    Returns:
-        Toast notification with status and message for the admin
-    
-    Not implemented in Sprint 1 — returns success stub.
-    """
-    return ConfigResponse(
-        status="success",
-        message="Detector configuration updated",
-    )
-
-
-@router.post("/playbooks")
-<<<<<<< Updated upstream
-async def configure_playbooks(config: PlaybookConfig) -> ConfigResponse:
-=======
-async def configure_playbooks(
+@router.post("/playbooks", response_model=AddUpdateSecurityPlaybookResponse)
+async def upload_playbook(
     file: UploadFile = File(...),
-    name: Optional[str] = Form(None)
+    name: Optional[str] = Form(None),
 ) -> AddUpdateSecurityPlaybookResponse:
->>>>>>> Stashed changes
-    """
-    Add or update a security playbook in the dataset from the Admin Panel.
-
-    Allows administrators to keep playbooks current with recently published security
-    recommendations. This endpoint adds a new playbook or updates an existing one
-    with a matching name.
-
-    Args:
-<<<<<<< Updated upstream
-        config: PlaybookConfig with playbook name and content
-    
-=======
-        file: The uploaded playbook file (expected PDF format)
-        name: Optional name for the playbook. If not provided, the filename (without extension) is used.
-
->>>>>>> Stashed changes
-    Returns:
-        Toast notification with status and message for the admin
-    """
-<<<<<<< Updated upstream
-    return ConfigResponse(
-        status="success",
-        message=f"Playbook '{config.name}' configured successfully",
-    )
-
-=======
+    """Upload a PDF playbook, store it, and extract its text for chat citations."""
     try:
-        # Ensure the playbooks directory exists
-        PLAYBOOKS_DIR.mkdir(parents=True, exist_ok=True)
-
-        # Determine the playbook name
-        if name is None or name.strip() == "":
-            # Use the filename without extension as the name
-            original_filename = file.filename
-            if original_filename:
-                name = Path(original_filename).stem
-            else:
-                name = "uploaded_playbook"
-        else:
-            name = name.strip()
-
-        # Sanitize the filename to prevent directory traversal
-        safe_filename = f"{name}.pdf"
-        # Further sanitize by removing any path components
-        safe_filename = Path(safe_filename).name
-        destination = PLAYBOOKS_DIR / safe_filename
-
-        # Save the uploaded file
+        stem = (name or "").strip() or Path(file.filename or "playbook").stem
+        safe_name = Path(f"{stem}.pdf").name
+        destination = PLAYBOOKS_DIR / safe_name
         with open(destination, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        # Extract text from the PDF and save it for RAG pipeline
-        extracted_text = ""
+        extracted = ""
         try:
-            with open(destination, "rb") as pdf_file:
-                pdf_reader = PyPDF2.PdfReader(pdf_file)
-                for page_num in range(len(pdf_reader.pages)):
-                    page = pdf_reader.pages[page_num]
-                    extracted_text += page.extract_text() + "\n"
-        except Exception as e:
-            # Log the error but don't fail the upload
-            print(f"Warning: Failed to extract text from PDF: {e}")
+            from backend.rag.pdf_extract import extract_pdf_marked_text
 
-        # Save extracted text to a file
-        if extracted_text:
-            text_filename = f"{name}.txt"
-            text_destination = PLAYBOOKS_EXTRACTED_DIR / text_filename
-            with open(text_destination, "w", encoding="utf-8") as text_file:
-                text_file.write(extracted_text)
+            # Page-marked text ([[PAGE:n]] between pages) so chunk_playbook can
+            # record the page number every citation needs.
+            extracted = extract_pdf_marked_text(destination)
+        except Exception as e:  # noqa: BLE001 - extraction is best-effort
+            print(f"[playbooks] text extraction skipped: {e}")
+
+        if extracted.strip():
+            (PLAYBOOKS_EXTRACTED_DIR / f"{stem}.txt").write_text(
+                extracted, encoding="utf-8"
+            )
+
+        # Index into the vector store so retrieval/citations work immediately.
+        # Best-effort: uploading still succeeds if the embedding model is not
+        # available in this environment, but the response says so.
+        indexed = 0
+        index_note = ""
+        if extracted.strip():
+            try:
+                from backend.api.deps import get_policy_store
+
+                indexed = get_policy_store().ingest_playbook(stem, extracted)
+            except Exception as e:  # noqa: BLE001
+                index_note = f" Vector indexing skipped: {e}"
+                print(f"[playbooks] vector indexing skipped: {e}")
 
         return AddUpdateSecurityPlaybookResponse(
             status="success",
-            message=f"Playbook '{name}' saved successfully as {safe_filename}",
+            message=(
+                f"Playbook '{stem}' saved as {safe_name}."
+                + (f" Indexed {indexed} chunk(s) into the vector store."
+                   if indexed else index_note)
+            ),
         )
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"Failed to save playbook: {str(e)}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
+
+
+@router.get("/playbooks/{filename}")
+async def get_playbook_pdf(filename: str) -> FileResponse:
+    """Serve a stored playbook PDF by filename (path traversal safe)."""
+    safe = Path(filename).name
+    path = PLAYBOOKS_DIR / safe
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail="Playbook not found")
+    return FileResponse(str(path), media_type="application/pdf")
 
 
 @router.post("/logs/load", response_model=LogUploadResponse)
-async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
-    """
-    Upload and load log corpus from JSONL file.
-
-    Accepts a JSONL file upload, validates it, and loads it into the log store.
-    This replaces the current log corpus with the uploaded data.
-    """
+async def load_logs(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+) -> LogUploadResponse:
+    """Upload a JSONL log corpus and re-ingest it into the log store."""
+    if not (file.filename or "").endswith(".jsonl"):
+        return LogUploadResponse(
+            message="Invalid file type. Please upload a .jsonl file.", status="error"
+        )
     try:
-        # Validate file type
-        if not file.filename.endswith('.jsonl'):
-            return LogUploadResponse(
-                message="Invalid file type. Please upload a JSONL file.",
-                status="error"
-            )
-
-        # Read file content
         content = await file.read()
-
-        # Save to logs.jsonl location
-        # Ensure directory exists
         LOGS_JSONL.parent.mkdir(parents=True, exist_ok=True)
-
-        # Write the uploaded file
         with open(LOGS_JSONL, "wb") as f:
             f.write(content)
-
-        # Re-ingest into DuckDB
         conn = duckdb.connect(str(DB_FILE))
         try:
-            conn.execute(f"CREATE OR REPLACE TABLE raw_logs AS SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');")
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
+            )
         finally:
             conn.close()
-
-        # Also regenerate the in-memory corpus to reflect new data
-        # For Sprint 1, we'll just note that a reload is needed
-        # In a full implementation, we'd regenerate the corpus from the new data
-
+        # Same eager-start pattern as /chaos-engine.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
         return LogUploadResponse(
-            message=f"Successfully loaded {file.filename} ({len(content)} bytes)",
-            status="success"
+            message=f"Loaded {file.filename} ({len(content)} bytes). Detection running in background.",
+            status="success",
         )
-    except Exception as e:
-        return LogUploadResponse(
-            message=f"Failed to load logs: {str(e)}",
-            status="error"
-        )
+    except Exception as e:  # noqa: BLE001
+        return LogUploadResponse(message=f"Failed to load logs: {e}", status="error")
 
 
-@router.get("/system-config", response_model=SystemConfigResponse)
-async def get_system_config() -> SystemConfigResponse:
-    """
-    Get current system configuration.
-
-    Returns the current system configuration including LLM endpoint,
-    refresh interval, and notification settings.
-    """
-    return SystemConfigResponse(**_system_config)
+@router.get("/system-config", response_model=SystemConfig)
+async def get_system_config() -> SystemConfig:
+    return SystemConfig(**_system_config)  # type: ignore[arg-type]
 
 
-@router.put("/system-config", response_model=SystemConfigResponse)
-async def update_system_config(config: SystemConfigRequest) -> SystemConfigResponse:
-    """
-    Update system configuration.
-
-    Updates the system configuration with new values for LLM endpoint,
-    refresh interval, and notification settings.
-    """
-    global _system_config
-    _system_config.update({
-        "llmEndpoint": config.llmEndpoint,
-        "refreshInterval": config.refreshInterval,
-        "enableNotifications": config.enableNotifications,
-    })
-    return SystemConfigResponse(**_system_config)
-
-
-@router.post("/mock-llm")
-async def mock_llm():
-    """
-    Mock LLM endpoint that returns a canned response for testing.
-    """
-    return {"text": "This is a mock LLM response. In a real deployment, this would be replaced with an actual LLM service."}
->>>>>>> Stashed changes
+@router.put("/system-config", response_model=SystemConfig)
+async def update_system_config(config: SystemConfig) -> SystemConfig:
+    _system_config.update(config.model_dump())
+    _sync_llm_endpoint()
+    return SystemConfig(**_system_config)  # type: ignore[arg-type]

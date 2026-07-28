@@ -1,15 +1,32 @@
-// API service for ACIRO frontend
-// Maps frontend components to backend API endpoints
+/**
+ * Typed client for the ACIRO backend.
+ *
+ * One function per endpoint, mirroring docs/sprint-2/devops-red-team/
+ * open_api_endpoints.yaml as implemented on the backend. Routes are mounted
+ * under /api (except /health at the root). The base URL comes from
+ * NEXT_PUBLIC_API_BASE_URL and defaults to the local FastAPI dev server.
+ */
 
-import { mockIncidents, mockReasoningTraces, mockBiasProxyList, mockSystemConfig } from './mockData';
+const BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
+  "http://localhost:8000";
 
-// Mock data delay simulator
-const mockDelay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// ---------------------------------------------------------------------------
+// Shared types (mirror backend/api/models/responses.py)
+// ---------------------------------------------------------------------------
 
-export interface Incident {
+export type AttackType =
+  | "brute_force_authentication"
+  | "data_exfiltration"
+  | "lateral_movement"
+  | "privilege_escalation";
+
+export type Severity = "low" | "medium" | "high" | "critical";
+
+export interface IncidentListItem {
   incident_id: string;
   attack_type: string;
-  severity: 'low' | 'medium' | 'high' | 'critical';
+  severity: string;
   detected_at: string;
   source_ip: string;
   target_user: string;
@@ -18,13 +35,13 @@ export interface Incident {
 }
 
 export interface IncidentListResponse {
-  incidents: Incident[];
+  incidents: IncidentListItem[];
   total_count: number;
   limit: number;
   offset: number;
 }
 
-export interface TriggeringIoC {
+export interface IocItem {
   event_id: string;
   field: string;
   value: string;
@@ -34,31 +51,34 @@ export interface TriggeringIoC {
 export interface PlaybookCitation {
   section: string;
   title: string;
-  page?: number;
-  url?: string;
+  page: number;
+  url: string;
+  /** Cosine similarity of the retrieved chunk; null on the static-fallback
+   * path (no RAG store registered). */
+  score?: number | null;
+  /** Source playbook stem, for deep-linking into the served PDF at `page`. */
+  pdf_name?: string | null;
+  /** The retrieved chunk verbatim — the exact sentences the citation rests on. */
+  excerpt?: string | null;
 }
 
 export interface ContextualMetadata {
-  target_user_department?: string;
-  target_user_seniority?: string;
-  note?: string;
+  target_user_department: string;
+  target_user_seniority: string;
+  note: string;
 }
 
-export interface ReasoningTrace {
+export interface TracingCitingResponse {
   incident_id: string;
   detected_at: string;
   attack_type: string;
-  triggering_iocs: TriggeringIoC[];
+  triggering_iocs: IocItem[];
   playbook_citation: PlaybookCitation;
   recommended_action: string;
   confidence: number;
   plain_language_summary: string;
   bias_check_passed: boolean;
-  contextual_metadata?: ContextualMetadata;
-}
-
-export interface QueryRequest {
-  text: string;
+  contextual_metadata: ContextualMetadata | Record<string, never>;
 }
 
 export interface MatchedLogEvent {
@@ -66,24 +86,226 @@ export interface MatchedLogEvent {
   timestamp: string;
   source_ip: string;
   user_id: string;
-  action: string;
-  status: string;
 }
 
 export interface QueryResponse {
   summary: string;
   matched_events: MatchedLogEvent[];
-  playbook_section?: string;
+  playbook_section: string | null;
+  playbook_page?: number | null;
+  playbook_pdf_name?: string | null;
+  /** Tier-3 correlation steps (optional — proposed to AI Orchestration for
+   * the causal-chain demo; rendered only when present and well-formed). */
+  chain?: CausalChainStep[];
+  tool_trace?: ToolTraceEntry[];
+  total_elapsed_ms?: number;
+}
+
+export interface ToolTraceEntry {
+  tool: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  elapsed_ms?: number;
+}
+
+export interface CausalChainStep {
+  step: number;
+  description: string;
+  event_ids: string[];
 }
 
 export interface BiasProxyListResponse {
-  [key: string]: string; // field -> description
+  department: string;
+  seniority: string;
+  job_title: string;
+  location: string;
+  nationality: string;
 }
 
-export interface LogUploadResponse {
-  message: string;
-  status: 'success' | 'error';
+export interface EventDetail {
+  event_id: string;
+  /** The underlying raw-log fields (user_id bias-sanitised). */
+  fields: Record<string, string | null>;
+  /** Protected attributes — shown for transparency, never a detection signal. */
+  context: Record<string, string | null>;
+  context_note: string;
 }
+
+export interface StatusMessageResponse {
+  status: string;
+  message: string;
+}
+
+export interface ChaosEngineLiveTriggerResponse {
+  status: string;
+  message: string;
+  seed: number;
+  event_count: number;
+  generated_at: string;
+}
+
+export interface HealthResponse {
+  status: string;
+}
+
+// Request shapes (mirror backend/api/models/requests.py — note the backend
+// currently takes seed/event_set_size as strings).
+export interface ChaosConfigurationRequest {
+  configuration: string;
+  seed: string;
+  event_set_size: string;
+}
+
+// ---------------------------------------------------------------------------
+// Fetch wrapper
+// ---------------------------------------------------------------------------
+
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+  constructor(status: number, message: string, body: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      ...init,
+    });
+  } catch (cause) {
+    throw new ApiError(
+      0,
+      `Cannot reach the API at ${BASE_URL}. Is the backend running?`,
+      cause,
+    );
+  }
+
+  return parseResponse<T>(res);
+}
+
+/** Shared response handling: tolerant of non-JSON bodies, and surfaces a
+ * plain-string `detail` verbatim (stringifying it showed literal JSON quotes). */
+async function parseResponse<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Non-JSON error bodies (e.g. a proxy's HTML 502) must not crash here.
+    data = text;
+  }
+
+  if (!res.ok) {
+    const rawDetail =
+      data && typeof data === "object" && "detail" in data
+        ? (data as { detail: unknown }).detail
+        : null;
+    const detail =
+      (typeof rawDetail === "string"
+        ? rawDetail
+        : rawDetail != null
+          ? JSON.stringify(rawDetail)
+          : res.statusText) || `HTTP ${res.status}`;
+    throw new ApiError(res.status, detail, data);
+  }
+  return data as T;
+}
+
+function qs(params: Record<string, string | number | boolean | undefined>): string {
+  const usable = Object.entries(params).filter(([, v]) => v !== undefined && v !== "");
+  if (usable.length === 0) return "";
+  const sp = new URLSearchParams();
+  for (const [k, v] of usable) sp.set(k, String(v));
+  return `?${sp.toString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Endpoints
+// ---------------------------------------------------------------------------
+
+export interface IncidentFilters {
+  limit?: number;
+  offset?: number;
+  attack_type?: AttackType;
+  severity?: Severity;
+}
+
+export function listIncidents(filters: IncidentFilters = {}): Promise<IncidentListResponse> {
+  return request<IncidentListResponse>(`/api/incidents${qs({ ...filters })}`);
+}
+
+export function getIncidentTrace(
+  incidentId: string,
+  includeContext = true,
+): Promise<TracingCitingResponse> {
+  return request<TracingCitingResponse>(
+    `/api/incidents/${encodeURIComponent(incidentId)}/trace${qs({
+      include_context: includeContext,
+    })}`,
+  );
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export function queryLogs(
+  text: string,
+  history?: ChatMessage[],
+): Promise<QueryResponse> {
+  return request<QueryResponse>(`/api/query`, {
+    method: "POST",
+    body: JSON.stringify({ text, history: history?.length ? history : undefined }),
+  });
+}
+
+export function getBiasProxyList(): Promise<BiasProxyListResponse> {
+  return request<BiasProxyListResponse>(`/api/bias-proxy-list`);
+}
+
+export function getEvent(eventId: string): Promise<EventDetail> {
+  return request<EventDetail>(`/api/events/${encodeURIComponent(eventId)}`);
+}
+
+export function configureChaosEngine(
+  cfg: ChaosConfigurationRequest,
+): Promise<StatusMessageResponse> {
+  return request<StatusMessageResponse>(`/api/chaos-engine`, {
+    method: "POST",
+    body: JSON.stringify(cfg),
+  });
+}
+
+/** Chaos Engine v2 — Live Trigger (Sprint 3). Takes no input: the seed is
+ * drawn server-side at request time so this can never replay a pre-staged
+ * run. See docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md. */
+export function triggerChaosEngineV2(): Promise<ChaosEngineLiveTriggerResponse> {
+  return request<ChaosEngineLiveTriggerResponse>(`/api/chaos-engine/live-trigger`, {
+    method: "POST",
+  });
+}
+
+export function updateDetectorThreshold(
+  confidenceThreshold: number,
+): Promise<StatusMessageResponse> {
+  return request<StatusMessageResponse>(`/api/detectors`, {
+    method: "POST",
+    body: JSON.stringify({ confidence_threshold: confidenceThreshold }),
+  });
+}
+
+export function health(): Promise<HealthResponse> {
+  return request<HealthResponse>(`/health`);
+}
+
+// --- Admin: uploads + system config ---------------------------------------
 
 export interface SystemConfig {
   llmEndpoint: string;
@@ -91,378 +313,45 @@ export interface SystemConfig {
   enableNotifications: boolean;
 }
 
-export interface ChaosEngineConfig {
-  seed?: string;
-  eventSetSize?: string;
-}
-
-export interface DetectorConfig {
-  confidenceThreshold: number;
-}
-
-export interface PlaybookConfig {
-  name: string;
-  content: string;
-}
-
-// API base URL - in production this would be configured via environment variables
-const API_BASE_URL = '/api';
-
-// Helper function to handle API responses
-async function handleResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    const message = errorData.detail || errorData.message || `HTTP error! status: ${response.status}`;
-    throw new Error(message);
+/** Multipart upload helper — must NOT set Content-Type (the browser adds the
+ * multipart boundary itself). */
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { method: "POST", body: form });
+  } catch (cause) {
+    throw new ApiError(0, `Cannot reach the API at ${BASE_URL}.`, cause);
   }
-  return response.json();
+  return parseResponse<T>(res);
 }
 
-// Helper to convert mock data to API response format
-const getMockIncidents = (params: { limit?: number; offset?: number; attack_type?: string; severity?: string } = {}): IncidentListResponse => {
-  let filtered = [...mockIncidents];
+export function uploadPlaybook(
+  file: File,
+  name?: string,
+): Promise<StatusMessageResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  if (name) form.append("name", name);
+  return upload<StatusMessageResponse>(`/api/playbooks`, form);
+}
 
-  if (params.attack_type) {
-    filtered = filtered.filter(incident => incident.attackType === params.attack_type);
-  }
-  if (params.severity) {
-    filtered = filtered.filter(incident => incident.severity === params.severity);
-  }
+export function uploadLogs(
+  file: File,
+): Promise<{ message: string; status: "success" | "error" }> {
+  const form = new FormData();
+  form.append("file", file);
+  return upload(`/api/logs/load`, form);
+}
 
-  const limit = params.limit ?? 50;
-  const offset = params.offset ?? 0;
-  const paginated = filtered.slice(offset, offset + limit);
+export function getSystemConfig(): Promise<SystemConfig> {
+  return request<SystemConfig>(`/api/system-config`);
+}
 
-  const apiIncidents = paginated.map(incident => ({
-    incident_id: incident.id,
-    attack_type: incident.attackType,
-    severity: incident.severity,
-    detected_at: incident.timestamp,
-    source_ip: '10.0.0.1', // Mock data - in real app would come from logs
-    target_user: incident.id.includes('001') ? 'u0010_exec' : incident.id.includes('002') ? 'u0025_dev' : 'user_unknown',
-    summary: incident.description,
-    status: incident.status
-  }));
+export function updateSystemConfig(cfg: SystemConfig): Promise<SystemConfig> {
+  return request<SystemConfig>(`/api/system-config`, {
+    method: "PUT",
+    body: JSON.stringify(cfg),
+  });
+}
 
-  return {
-    incidents: apiIncidents,
-    total_count: filtered.length,
-    limit,
-    offset
-  };
-};
-
-// API endpoints with fallback to mock data
-export const api = {
-  // Incidents (Threat Map)
-  getIncidents: async (params: {
-    limit?: number;
-    offset?: number;
-    attack_type?: string;
-    severity?: string;
-  } = {}): Promise<IncidentListResponse> => {
-    try {
-      const queryParams = new URLSearchParams();
-      if (params.limit !== undefined) queryParams.append('limit', params.limit.toString());
-      if (params.offset !== undefined) queryParams.append('offset', params.offset.toString());
-      if (params.attack_type) queryParams.append('attack_type', params.attack_type);
-      if (params.severity) queryParams.append('severity', params.severity);
-
-      const response = await fetch(`${API_BASE_URL}/incidents?${queryParams.toString()}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<IncidentListResponse>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock data for getIncidents:', error.message);
-      // Simulate network delay
-      await mockDelay(300);
-      return getMockIncidents(params);
-    }
-  },
-
-  // Incident trace (Reasoning Dashboard)
-  getIncidentTrace: async (incidentId: string, includeContext: boolean = true): Promise<ReasoningTrace> => {
-    try {
-      const queryParams = new URLSearchParams();
-      queryParams.append('include_context', includeContext.toString());
-
-      const response = await fetch(`${API_BASE_URL}/incidents/${incidentId}/trace?${queryParams.toString()}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<ReasoningTrace>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock data for getIncidentTrace:', error.message);
-      // Simulate network delay
-      await mockDelay(300);
-
-      // Return mock trace or create a basic one if not found
-      const mockTrace = mockReasoningTraces[incidentId];
-      if (mockTrace) {
-        // Convert mock trace to API format
-        return {
-          incident_id: mockTrace.incidentId,
-          detected_at: mockTrace.detectedAt,
-          attack_type: mockTrace.attackType,
-          triggering_iocs: mockTrace.triggeringIocs.map(ioc => ({
-            event_id: ioc.eventId,
-            field: ioc.type.toLowerCase().replace(' ', '_'), // Simplified conversion
-            value: ioc.value,
-            timestamp: new Date().toISOString() // Mock timestamp
-          })),
-          playbook_citation: {
-            section: mockTrace.playbookCitation.section,
-            title: mockTrace.playbookCitation.title,
-            page: mockTrace.playbookCitation.page
-          },
-          recommended_action: mockTrace.recommendedAction,
-          confidence: mockTrace.confidence,
-          plain_language_summary: mockTrace.plainLanguageSummary,
-          bias_check_passed: true, // Assume mock data passes bias check
-          contextual_metadata: {
-            target_user_department: 'finance',
-            target_user_seniority: 'mid',
-            note: 'Demographic fields included for reasoning transparency only; detection logic uses only technical indicators.'
-          }
-        };
-      } else {
-        // Fallback basic trace
-        return {
-          incident_id,
-          detected_at: new Date().toISOString(),
-          attack_type: 'unknown',
-          triggering_iocs: [],
-          playbook_citation: {
-            section: 'Unknown',
-            title: 'Unknown Playbook',
-            page: 1
-          },
-          recommended_action: 'MONITOR_ONLY',
-          confidence: 0.5,
-          plain_language_summary: 'Unable to retrieve incident details. Using fallback data.',
-          bias_check_passed: true,
-          contextual_metadata: undefined
-        };
-      }
-    }
-  },
-
-  // Query (Chat)
-  postQuery: async (request: QueryRequest): Promise<QueryResponse> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/query`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<QueryResponse>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock data for postQuery:', error.message);
-      // Simulate network delay
-      await mockDelay(500);
-
-      // Return mock query response based on the query text
-      const queryText = request.text.toLowerCase();
-      let matchedEvents;
-      let summary;
-      let playbookSection;
-
-      if (queryText.includes('login') || queryText.includes('authentication') || queryText.includes('brute force')) {
-        matchedEvents = [
-          {
-            event_id: 'ATK-A1B2C3D4',
-            timestamp: '2026-05-30T09:15:23Z',
-            source_ip: '185.44.12.3',
-            user_id: 'u0042_fin',
-            action: 'login',
-            status: 'failure'
-          },
-          {
-            event_id: 'ATK-B2C3D4E5',
-            timestamp: '2026-05-30T09:17:45Z',
-            source_ip: '185.44.12.3',
-            user_id: 'u0042_fin',
-            action: 'login',
-            status: 'failure'
-          }
-        ];
-        summary = 'Detected 2 brute-force authentication attempts from external IPs targeting finance users between 09:00 and 14:30 UTC today.';
-        playbookSection = '3.2 Brute-Force Authentication Response';
-      } else if (queryText.includes('data') || queryText.includes('exfiltration') || queryText.includes('download')) {
-        matchedEvents = [
-          {
-            event_id: 'EVT-DATA123',
-            timestamp: '2026-05-30T14:30:15Z',
-            source_ip: '10.0.5.22',
-            user_id: 'u0015_dev',
-            action: 'file_download',
-            status: 'success'
-          }
-        ];
-        summary = 'Detected large file transfer to external IP indicating potential data exfiltration.';
-        playbookSection = '4.1.3 Data Exfiltration Response';
-      } else {
-        // Generic response
-        matchedEvents = [
-          {
-            event_id: 'EVT-GENERIC',
-            timestamp: new Date().toISOString(),
-            source_ip: '192.168.1.100',
-            user_id: 'user_unknown',
-            action: 'unknown',
-            status: 'info'
-          }
-        ];
-        summary = 'No specific threats detected matching your query.';
-        playbookSection = '1.0 General Monitoring Guidelines';
-      }
-
-      return {
-        summary,
-        matched_events: matchedEvents,
-        playbook_section: playbookSection
-      };
-    }
-  },
-
-  // Bias proxy list (Admin Panel)
-  getBiasProxyList: async (): Promise<BiasProxyListResponse> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/bias-proxy-list`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<BiasProxyListResponse>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock data for getBiasProxyList:', error.message);
-      // Simulate network delay
-      await mockDelay(200);
-
-      // Convert mock bias proxy list to the expected format
-      const result: BiasProxyListResponse = {};
-      mockBiasProxyList.forEach(item => {
-        result[item.field] = item.whyProtected;
-      });
-      return result;
-    }
-  },
-
-  // Log upload (Admin Panel)
-  postLogUpload: async (file: File): Promise<LogUploadResponse> => {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const response = await fetch(`${API_BASE_URL}/logs/load`, {
-        method: 'POST',
-        body: formData,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<LogUploadResponse>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock response for postLogUpload:', error.message);
-      // Simulate network delay
-      await mockDelay(1000);
-
-      // Simulate successful upload
-      return {
-        message: `Successfully uploaded ${file.name} (${Math.floor(file.size / 1024)} KB)`,
-        status: 'success'
-      };
-    }
-  },
-
-  // System configuration (Admin Panel)
-  getSystemConfig: async (): Promise<SystemConfig> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/system-config`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<SystemConfig>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock data for getSystemConfig:', error.message);
-      // Simulate network delay
-      await mockDelay(200);
-      return mockSystemConfig;
-    }
-  },
-
-  updateSystemConfig: async (config: SystemConfig): Promise<{ message: string }> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/system-config`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(config),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<{ message: string }>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock response for updateSystemConfig:', error.message);
-      // Simulate network delay
-      await mockDelay(500);
-      return { message: 'Configuration saved successfully! (Mock response)' };
-    }
-  },
-
-  // Chaos engine configuration (Admin Panel)
-  postChaosEngineConfig: async (config: ChaosEngineConfig): Promise<{ status: string; message: string }> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/chaos-engine`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(config),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<any>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock response for postChaosEngineConfig:', error.message);
-      // Simulate network delay
-      await mockDelay(800);
-      return { status: 'success', message: 'Chaos engine configured successfully! (Mock response)' };
-    }
-  },
-
-  // Detector configuration (Admin Panel)
-  postDetectorConfig: async (config: DetectorConfig): Promise<{ status: string; message: string }> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/detectors`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(config),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<any>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock response for postDetectorConfig:', error.message);
-      // Simulate network delay
-      await mockDelay(500);
-      return { status: 'success', message: 'Detector configuration updated successfully! (Mock response)' };
-    }
-  },
-
-  // Playbook configuration (Admin Panel) - Updated to accept file upload
-  postPlaybookFile: async (file: File, name: string): Promise<{ status: string; message: string }> => {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      if (name) {
-        formData.append('name', name);
-      }
-
-      const response = await fetch(`${API_BASE_URL}/playbooks`, {
-        method: 'POST',
-        body: formData,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await handleResponse<any>(response);
-    } catch (error) {
-      console.warn('API request failed, using mock response for postPlaybookFile:', error.message);
-      // Simulate network delay
-      await mockDelay(1000);
-      return { status: 'success', message: `Playbook "${name}" saved successfully! (Mock response)` };
-    }
-  },
-};
+export { BASE_URL };

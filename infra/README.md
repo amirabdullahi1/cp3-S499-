@@ -95,22 +95,28 @@ Definition: [`.gitlab-ci.yml`](../.gitlab-ci.yml) at the repo root.
 
 | Stage | Job | Branches | Notes |
 |---|---|---|---|
-| `check` | `backend` | all | `pip install -e ".[dev]" && pytest backend/tests/` |
-| `check` | `frontend` | all | `npm ci && npm run lint && npm run build` |
-| `deploy` | `deploy-prod` | `prod` only | `when: manual`, placeholder script, `needs: [backend, frontend]` |
+| `check` | `backend-lint` | all | Ruff + strict mypy; non-blocking while existing warnings are resolved |
+| `check` | `openapi-lint` | all | Redocly validation of the OpenAPI contract |
+| `check` | `frontend` | all | `npm ci`, lint, and production build |
+| `check` | `frontend-test` | all | Vitest unit and component suite |
+| `check` | `frontend-e2e` | all | Playwright functional + WCAG suite; currently non-blocking |
+| `test` | `sprint-1-tests` | all | Full backend suite with coverage |
+| `test` | `bias-test-harness` | all | Sprint 2 §2.3 baseline cases; minimum 10 |
+| `test` | `final-bias-audit` | all | Sprint 3 §3.3 complete harness; minimum 10 |
+| `test` | `adversarial-test-cases` | all | Sprint 3 §3.3 adversarial cases; minimum 3 |
+| `deploy` | `deploy-prod` | `prod` only | Manual placeholder; needs every blocking test and contract job |
 
 Behaviour matrix:
 
-| Branch | `backend` | `frontend` | `deploy-prod` |
-|---|---|---|---|
-| `team/*` | ✅ | ✅ | — |
-| `dev` | ✅ | ✅ | — |
-| `prod` | ✅ | ✅ | ✅ manual button |
+| Branch | Check + test jobs | `deploy-prod` |
+|---|---|---|
+| `team/*` | ✅ | — |
+| `dev` | ✅ | — |
+| `prod` | ✅ | ✅ manual button |
 
 Deliberately deferred (add when needed):
-- `ruff` + `mypy` (existing code needs cleanup before strict checks pass)
+- Make `backend-lint` blocking after existing Ruff and mypy warnings are resolved
 - `rules:changes:` per-folder filtering (only needed once pipelines start being slow)
-- Pip/npm caching (only needed once installs dominate runtime)
 - Pages auto-deploy on dev (needs static export, see Frontend Deployment)
 
 ---
@@ -130,4 +136,8 @@ Currently: no branch protection, anyone with project access can push, anyone wit
 
 ## Sprint 3 — Adversarial Test Harness
 
-Future home: `infra/redteam/`. Owned by DevOps & Red Team. Out of scope tonight.
+The automated adversarial cases live in
+`backend/tests/unit/orchestrator/test_bias_adversarial.py` and run independently
+in the `adversarial-test-cases` CI job.
+They cover obfuscated demographic references, counterfactual parity,
+threshold-boundary behavior, and payload-shaped analyst queries.

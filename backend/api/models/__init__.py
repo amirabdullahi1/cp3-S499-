@@ -1,4 +1,43 @@
-from .requests import QueryRequest
-from .responses import IncidentResponse, QueryResponse
+from .requests import (
+    QueryRequest,
+    ChaosConfigurationRequest,
+    UpdateDetectorConfidenceThresholdRequest,
+    AddUpdateSecurityPlaybookRequest,
+)
+from .responses import (
+    MatchedLogEvent,
+    IncidentResponse,
+    QueryResponse,
+    UpdateDetectorConfidenceThresholdResponse,
+    AddUpdateSecurityPlaybookResponse,
+    HealthStateResponse,
+    IncidentListItem,
+    IncidentListResponse,
+    IocItem,
+    PlaybookCitation,
+    ContextualMetadata,
+    TracingCitingResponse,
+    BiasProxyListResponse,
+)
 
-__all__ = ["QueryRequest", "IncidentResponse", "QueryResponse"]
+__all__ = [
+    # requests
+    "QueryRequest",
+    "ChaosConfigurationRequest",
+    "UpdateDetectorConfidenceThresholdRequest",
+    "AddUpdateSecurityPlaybookRequest",
+    # responses
+    "MatchedLogEvent",
+    "IncidentResponse",
+    "QueryResponse",
+    "UpdateDetectorConfidenceThresholdResponse",
+    "AddUpdateSecurityPlaybookResponse",
+    "HealthStateResponse",
+    "IncidentListItem",
+    "IncidentListResponse",
+    "IocItem",
+    "PlaybookCitation",
+    "ContextualMetadata",
+    "TracingCitingResponse",
+    "BiasProxyListResponse",
+]

@@ -14,6 +14,7 @@ build/
 # testing
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 
 # environment variables
@@ -27,6 +28,16 @@ htmlcov/
 # vector store (built at runtime from playbook PDF)
 backend/rag/vector_store/
 
+# ── Data & Simulation Outputs ─────────────────────────
+backend/chaos_engine/logs.json
+backend/chaos_engine/logs.jsonl
+backend/chaos_engine/ground_truth.json
+backend/chaos_engine/ioc_documentation.json
+backend/chaos_engine/corpus/
+
+# ── AI Orchestration Outputs ──────────────────────────
+embeddings.jsonl
+
 # ── Next.js / Frontend ────────────────────────────────
 frontend/.next/
 frontend/out/
@@ -35,6 +46,10 @@ frontend/.env.local
 frontend/.env.development.local
 frontend/.env.test.local
 frontend/.env.production.local
+
+# frontend test outputs (Playwright)
+frontend/test-results/
+frontend/playwright-report/
 
 # ── OS ────────────────────────────────────────────────
 .DS_Store
@@ -50,4 +65,18 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
-.context/
+
+# ── Next.js generated ─────────────────────────────────
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# ── Local dev/test scratch (screenshots, Playwright MCP, smoke artifacts) ──
+.playwright-mcp/
+/*.png
+/scratch_wireframes/
+backend/playbooks/Smoke.pdf
+backend/playbooks_extracted/Smoke.txt
+tmp/
+
+docs/sprint-3/demo_grade.md
+frontend/public/pdfjs/

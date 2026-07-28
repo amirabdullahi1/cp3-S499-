@@ -1,0 +1,116 @@
+import duckdb
+from fastapi.testclient import TestClient
+
+from backend.api.main import app
+from backend.api.routes.config import DB_FILE, LOGS_JSONL
+from backend.log_store.init_db import initialize_log_store
+from backend.orchestrator.engine import get_confidence_threshold, invalidate_detection_cache, set_confidence_threshold
+
+client = TestClient(app)
+
+# Both endpoints under test overwrite the repo's pinned corpus files
+# (logs.jsonl, and the chaos engine also rewrites ground_truth.json), not just
+# the database. Snapshot them before any test runs so teardown can put back the
+# exact checked-in bytes — regenerating with the same seed is not equivalent
+# once the generator changes.
+GROUND_TRUTH = LOGS_JSONL.parent / "ground_truth.json"
+_LOGS_SNAPSHOT = LOGS_JSONL.read_bytes() if LOGS_JSONL.exists() else None
+_TRUTH_SNAPSHOT = GROUND_TRUTH.read_bytes() if GROUND_TRUTH.exists() else None
+
+
+def teardown_db():
+    """Restore the corpus files to their pre-test content and re-ingest, so
+    later tests (and the working tree) see the standard corpus."""
+    if _LOGS_SNAPSHOT is not None:
+        LOGS_JSONL.write_bytes(_LOGS_SNAPSHOT)
+    if _TRUTH_SNAPSHOT is not None:
+        GROUND_TRUTH.write_bytes(_TRUTH_SNAPSHOT)
+    initialize_log_store(force_regen=_LOGS_SNAPSHOT is None)
+    invalidate_detection_cache()
+
+def test_chaos_engine_api_integration():
+    """
+    True integration test for the /chaos-engine endpoint.
+    Restores the database to 2000 events afterwards.
+    """
+    try:
+        with duckdb.connect(DB_FILE.as_posix()) as conn:
+            conn.execute("DROP TABLE IF EXISTS raw_logs")
+
+        response = client.post(
+            "/api/chaos-engine",
+            json={
+                "configuration": "integration-test",
+                "seed": "999",
+                "event_set_size": "50"
+            }
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "success"
+        assert DB_FILE.exists()
+
+        with duckdb.connect(DB_FILE.as_posix()) as conn:
+            count = conn.execute("SELECT count(*) FROM raw_logs").fetchone()[0]
+            assert count > 0, f"Expected logs after chaos engine run, found {count}"
+
+            cols = {row[1] for row in conn.execute("PRAGMA table_info('raw_logs')").fetchall()}
+            assert {"event_id", "source_ip", "status", "action"}.issubset(cols)
+
+    finally:
+        teardown_db()
+
+
+def test_configure_detectors_integration():
+    """
+    True integration test for the /detectors endpoint.
+    Verifies that posting a new confidence threshold actually updates the engine's internal state.
+    """
+    original = get_confidence_threshold()
+    try:
+        response = client.post(
+            "/api/detectors",
+            json={"confidence_threshold": 0.85}
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "success"
+
+        assert get_confidence_threshold() == 0.85
+    finally:
+        set_confidence_threshold(original)
+
+
+def test_logs_load_api_integration():
+    """
+    True integration test for the POST /api/logs/load endpoint.
+    HTTP -> /api/logs/load -> DuckDB
+    """
+    import json
+    import io
+    try:
+        events = [
+            {
+                "event_id": "EVT-99991",
+                "timestamp": "2026-07-14T00:00:16Z",
+                "source_ip": "10.0.3.93",
+                "user_id": "u1366_hr",
+                "department": "Human Resources",
+                "seniority": "senior",
+                "action": "login",
+                "resource": "/var/log/system.log",
+                "status": "success",
+                "session_id": "b3705463"
+            }
+        ]
+        jsonl_content = "\n".join(json.dumps(e) for e in events).encode()
+
+        response = client.post(
+            "/api/logs/load",
+            files={"file": ("test_logs.jsonl", io.BytesIO(jsonl_content), "application/jsonl")}
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "success"
+
+    finally:
+        teardown_db()
