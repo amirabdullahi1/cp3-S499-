@@ -19,7 +19,8 @@ from typing import Literal, Optional
 
 import duckdb
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
-from backend.log_store.loader import insert_events
+from fastapi.responses import FileResponse
+from backend.log_store.loader import ndjson_columns_literal, replace_events
 from pydantic import BaseModel
 import random 
 
@@ -40,6 +41,8 @@ from backend.orchestrator.engine import (
 )
 
 router = APIRouter()
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 CHAOS_ENGINE_SCRIPT = BASE_DIR / "backend" / "chaos_engine" / "chaos_engine.py"
@@ -113,11 +116,15 @@ async def configure_chaos_engine(
             "--count", str(count_val)
         ], check=True, capture_output=True, text=True)
 
-        # 2. Reads logs.jsonl and inserts into DuckDB via /logs/load endpoint logic
+        # 2. Reads logs.jsonl and replaces the raw_logs table with this run's
+        # corpus. A full replace (not insert_events' append) because every
+        # chaos-engine run renumbers event_ids from ATK-00001/EVT-00001, so a
+        # second reseed would otherwise collide on the event_id PRIMARY KEY
+        # and be silently rejected, leaving the first-ever corpus in place.
         with open(LOGS_JSONL.as_posix(), "r") as f:
-            events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
+            events = [json.loads(line) for line in f if line.strip()]
 
-        insert_events(events)   # from loader.py, writes dicts to DuckDB
+        replace_events(events)   # replaces DuckDB raw_logs wholesale
 
         # Invalidate the stale cache, then immediately schedule detection as a
         # background task. FastAPI runs background tasks after the response is
@@ -182,10 +189,12 @@ async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
         try:
             conn.execute(
                 "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
             )
         finally:
             conn.close()
+
+        invalidate_detection_cache()
 
         return ChaosEngineLiveTriggerResponse(
             status="success",
@@ -274,6 +283,16 @@ async def upload_playbook(
         raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
 
 
+@router.get("/playbooks/{filename}")
+async def get_playbook_pdf(filename: str) -> FileResponse:
+    """Serve a stored playbook PDF by filename (path traversal safe)."""
+    safe = Path(filename).name
+    path = PLAYBOOKS_DIR / safe
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail="Playbook not found")
+    return FileResponse(str(path), media_type="application/pdf")
+
+
 @router.post("/logs/load", response_model=LogUploadResponse)
 async def load_logs(
     background_tasks: BackgroundTasks,
@@ -293,13 +312,11 @@ async def load_logs(
         try:
             conn.execute(
                 "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
             )
         finally:
             conn.close()
-        # Invalidate the stale cache, then immediately schedule detection as a
-        # background task so the Threat Dashboard starts populating before the
-        # analyst navigates to it — same eager-start pattern as /chaos-engine.
+        # Same eager-start pattern as /chaos-engine.
         invalidate_detection_cache()
         background_tasks.add_task(_all_incidents)
         return LogUploadResponse(
