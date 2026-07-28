@@ -12,7 +12,7 @@ narrative through the configured LLM endpoint when one is set.
 from fastapi import APIRouter
 
 from backend.api.models.requests import QueryRequest
-from backend.api.models.responses import MatchedLogEvent, QueryResponse
+from backend.api.models.responses import CausalChainStep, MatchedLogEvent, QueryResponse
 from backend.log_store.audit import record_agent_run
 from backend.orchestrator.agent import run_agent
 
@@ -43,4 +43,5 @@ async def query(req: QueryRequest) -> QueryResponse:
         playbook_section=result.playbook_section,
         tool_trace=result.tool_trace,
         total_elapsed_ms=result.total_elapsed_ms,
+        chain=[CausalChainStep(**s) for s in result.chain],
     )

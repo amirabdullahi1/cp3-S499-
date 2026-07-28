@@ -10,6 +10,19 @@ class MatchedLogEvent(BaseModel):
     user_id: str
 
 
+class CausalChainStep(BaseModel):
+    """One step in a multi-phase causal attack chain (Tier 3)."""
+    label: str
+    event_ids: list[str]
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    source_ip: Optional[str] = None
+    user_id: Optional[str] = None
+    session_id: Optional[str] = None
+    action_summary: str = ""
+    link_to_next: Optional[str] = None
+
+
 class IncidentResponse(BaseModel):
     incident_id: str
     attack_type: str
@@ -31,6 +44,7 @@ class QueryResponse(BaseModel):
     playbook_section: Optional[str] = None
     tool_trace: list[dict] = []
     total_elapsed_ms: float = 0.0
+    chain: list[CausalChainStep] = []
 
 
 class UpdateDetectorConfidenceThresholdResponse(BaseModel):
