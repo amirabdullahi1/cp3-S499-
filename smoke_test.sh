@@ -331,6 +331,14 @@ http_post "$BACKEND/api/query" \
 assert_status 200 "POST /api/query — multi-turn follow-up"
 echo "  answer preview: ${LAST_BODY}"
 
+# Aggregate query — exercises the aggregate_logs tool path
+http_post "$BACKEND/api/query" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Which source IPs generated the most failed login attempts?"}'
+assert_status 200 "POST /api/query — aggregate: top failed-login IPs"
+assert_json_field "summary" "aggregate query response has summary field"
+echo "  answer preview: ${LAST_BODY}"
+
 # Empty text — should 4xx or handle gracefully
 http_post "$BACKEND/api/query" \
   -H "Content-Type: application/json" \

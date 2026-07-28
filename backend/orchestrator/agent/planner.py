@@ -157,8 +157,11 @@ def demographic_fields(text: str) -> list[str]:
 
 _AGGREGATE_TRIGGERS = [
     "how many distinct", "how many unique", "how many total",
+    "how many file_", "how many failed", "how many login", "how many logout",
+    "how many ssh", "how many sudo", "how many upload", "how many download",
     "which.*most", "most active", "most failed", "most events",
     "most logins", "top source", "top ip", "highest count",
+    "most frequent", "most common", "distribution of", "breakdown of",
     "number of distinct", "total distinct", "count by",
 ]
 
