@@ -167,8 +167,9 @@ test("playbook citation deep-links into the source PDF at the cited page", async
   const pdfLink = page.getByRole("link", { name: /Credential Access/ });
   await expect(pdfLink).toBeVisible();
   const href = await pdfLink.getAttribute("href");
-  expect(href).toContain("/api/playbooks/ACIRO%20Security%20Playbook.pdf");
-  expect(href).toContain("#page=12");
-  // Absolute, for the same cross-origin reason as the Reasoning Dashboard.
-  expect(href).toMatch(/^https?:\/\//);
+  // Routed through the in-app PDF.js viewer so the passage is highlighted.
+  expect(href).toMatch(/^\/playbook\?/);
+  const q = new URLSearchParams(href!.split("?")[1]);
+  expect(q.get("page")).toBe("12");
+  expect(q.get("file")).toMatch(/^https?:\/\/.*\/api\/playbooks\/ACIRO%20Security%20Playbook\.pdf$/);
 });

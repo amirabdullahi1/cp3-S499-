@@ -26,6 +26,23 @@ const EXAMPLES = [
 
 const STORAGE_KEY = "aciro.chat-query.turns";
 
+/** Link into the in-app PDF.js viewer so the cited passage is highlighted --
+ * Chrome's built-in PDF viewer ignores #search=. The PDF url stays absolute
+ * (BASE_URL): there is no /api rewrite, so a relative one would hit Next. */
+function playbookViewerHref(
+  pdfName: string,
+  page: number | null | undefined,
+  section: string | null | undefined,
+): string {
+  const pdf = `${BASE_URL}/api/playbooks/${encodeURIComponent(pdfName + ".pdf")}`;
+  const q = new URLSearchParams({ file: pdf });
+  if (page) q.set("page", String(page));
+  // The chat response carries the section label rather than the chunk text;
+  // it is still a distinctive phrase to highlight on the page.
+  if (section) q.set("search", section.replace(/\s*\(p\.\s*\d+\)\s*$/i, "").trim());
+  return `/playbook?${q.toString()}`;
+}
+
 // Restored history is untrusted: a stale or hand-edited entry must not be
 // able to crash the render, so every turn is shape-checked on load.
 function isTurn(t: unknown): t is Turn {
@@ -409,9 +426,11 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
                   resolve against the Next server and 404. */}
               {data.playbook_pdf_name ? (
                 <a
-                  href={`${BASE_URL}/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  href={playbookViewerHref(
+                    data.playbook_pdf_name,
+                    data.playbook_page,
+                    data.playbook_section,
+                  )}
                   className="text-text underline decoration-dotted hover:decoration-solid"
                 >
                   {data.playbook_section}
@@ -445,13 +464,13 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
               >
                 ▶
               </span>
-              Responded in {data.total_elapsed_ms} ms
+              Responded in ~{Math.round(data.total_elapsed_ms)} ms
             </button>
 
             {traceOpen &&
               data.tool_trace?.map((t, i) => (
                 <p key={i} className="mt-2 text-xs text-muted">
-                  {toolLabel(t.tool)} {t.elapsed_ms ?? 0} ms
+                  {toolLabel(t.tool)} ~{Math.round(t.elapsed_ms ?? 0)} ms
                 </p>
               ))}
           </div>

@@ -103,14 +103,15 @@ test("RAG provenance: similarity score shown and playbook PDF deep-links to the 
   const pdfLink = page.getByRole("link", { name: /Open playbook at page 12/ });
   await expect(pdfLink).toBeVisible();
   const href = await pdfLink.getAttribute("href");
-  expect(href).toContain("/api/playbooks/ACIRO%20Security%20Playbook.pdf");
-  expect(href).toContain("page=12");
-  // Viewers that support it (PDF.js/Acrobat) jump to AND highlight the phrase;
-  // Chrome ignores search= and still lands on the right page.
-  expect(href).toContain("search=");
-  // Must be absolute (the API is a different origin than the Next server);
-  // a relative /api/... URL would 404 against the frontend.
-  expect(href).toMatch(/^https?:\/\//);
+  // Routed through the in-app PDF.js viewer: Chrome's built-in viewer ignores
+  // #search=, so /playbook is what makes the passage actually highlight.
+  expect(href).toMatch(/^\/playbook\?/);
+  const q = new URLSearchParams(href!.split("?")[1]);
+  expect(q.get("page")).toBe("12");
+  expect(q.get("search")).toBeTruthy();
+  // The PDF url itself must stay absolute — the API is a different origin, so
+  // a relative /api/... would resolve against the Next server and 404.
+  expect(q.get("file")).toMatch(/^https?:\/\/.*\/api\/playbooks\/ACIRO%20Security%20Playbook\.pdf$/);
 });
 
 test("the retrieved playbook text is shown verbatim and marked", async ({ page }) => {

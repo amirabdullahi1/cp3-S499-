@@ -13,10 +13,12 @@
     "test:e2e": "playwright test",
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "axe:report": "node scripts/axe-report.mjs",
-    "axe:contrast": "node scripts/contrast-report.mjs"
+    "axe:contrast": "node scripts/contrast-report.mjs",
+    "postinstall": "node -e \"require('fs').mkdirSync('public/pdfjs',{recursive:true});require('fs').copyFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'),'public/pdfjs/pdf.worker.min.mjs')\""
   },
   "dependencies": {
     "next": "16.2.6",
+    "pdfjs-dist": "^6.1.200",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
