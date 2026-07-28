@@ -27,7 +27,7 @@ _TEST_CORPUS_SIZE = 2000
 @pytest.fixture(autouse=True)
 def _seeded_corpus(tmp_path):
     db_file = tmp_path / "test_aciro.db"
-    corpus, _meta, _trap_ids = generate_corpus(total_target=_TEST_CORPUS_SIZE, seed=_TEST_SEED)
+    corpus, _meta, _trap_ids, _compound = generate_corpus(total_target=_TEST_CORPUS_SIZE, seed=_TEST_SEED)
 
     with patch.object(loader, "DB_FILE", db_file):
         loader.replace_events(corpus)  # also clears get_corpus/get_event_index caches

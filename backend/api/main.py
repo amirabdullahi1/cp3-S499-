@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
     # so a restart against a leftover aciro.db from a prior run doesn't
     # silently no-op on event_id PRIMARY KEY collisions -- every boot starts
     # from this exact seed=42/10000 corpus, deterministically.
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=10000, seed=42)
+    corpus, _attack_metadata, _trap_ids, _compound = generate_corpus(total_target=10000, seed=42)
     replace_events(corpus)
     # Onboard the playbook into the vector store so RAG is live on boot. Gated
     # by ACIRO_SKIP_PLAYBOOK_INGEST=1 for fast test/dev starts that don't need

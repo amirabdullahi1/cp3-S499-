@@ -73,4 +73,5 @@ backend/playbooks_extracted/Smoke.txt
 tmp/
 
 docs/sprint-3/demo_grade.md
+.worktreeinclude
 frontend/public/pdfjs/

@@ -44,7 +44,7 @@ def test_full_pipeline_initialization(mock_db):
     Integration test verifying the full pipeline:
     generate_corpus() -> insert_events() -> DuckDB.
     """
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    corpus, _attack_metadata, _trap_ids, _compound = generate_corpus(total_target=2000, seed=42)
     result = insert_events(corpus)
 
     # Verify insert_events() return counts
@@ -66,7 +66,7 @@ def test_full_pipeline_no_duplicate_event_ids(mock_db):
     """
     Verifies that all event_ids in the corpus are unique after ingestion.
     """
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    corpus, _attack_metadata, _trap_ids, _compound = generate_corpus(total_target=2000, seed=42)
     insert_events(corpus)
 
     with duckdb.connect(mock_db.as_posix()) as conn:
@@ -80,7 +80,7 @@ def test_full_pipeline_repeated_ingestion(mock_db):
     Verifies that re-ingesting the same corpus doesn't duplicate events
     due to PRIMARY KEY constraint on event_id.
     """
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
+    corpus, _attack_metadata, _trap_ids, _compound = generate_corpus(total_target=2000, seed=42)
     insert_events(corpus)
     result = insert_events(corpus)
 

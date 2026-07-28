@@ -28,11 +28,12 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 from . import ollama
-from .planner import demographic_fields, plan_query
+from .planner import demographic_fields, is_tier3_query, plan_query
 from .tools import (
     TOOL_DEFINITIONS,
     TOOL_IMPLEMENTATIONS,
     LogSource,
+    correlate_causal_chain,
     _infer_pattern_from_text,
     correlate_sequence,
     find_pattern,
@@ -91,6 +92,7 @@ class AgentResult:
     """Everything the agent produced for one query. ``summary`` /
     ``matched_events`` / ``playbook_section`` back the API response; ``plan`` and
     ``tool_trace`` expose the reasoning for debugging and the reasoning-trace UI.
+    ``chain`` carries the Tier 3 causal chain steps when present.
     """
 
     summary: str
@@ -103,6 +105,7 @@ class AgentResult:
     patterns: list[dict[str, Any]] = field(default_factory=list)
     llm_used: bool = False
     total_elapsed_ms: float = 0.0
+    chain: list[dict[str, Any]] = field(default_factory=list)
 
 
 def run_agent(
@@ -161,6 +164,7 @@ class _RunState:
     pattern_matches: list[dict[str, Any]] = field(default_factory=list)
     playbook: Optional[dict[str, Any]] = None
     trace: list[dict[str, Any]] = field(default_factory=list)
+    causal_chains: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _execute_call(
@@ -176,6 +180,8 @@ def _execute_call(
         state.query_hits.extend(result.get("events", []))
     elif tool == "find_pattern":
         state.pattern_matches.extend(result.get("matches", []))
+    elif tool == "correlate_causal_chain":
+        state.causal_chains.extend(result.get("causal_chains", []))
     elif tool == "retrieve_playbook":
         state.playbook = result
     return result
@@ -234,10 +240,22 @@ def _finalize(
         elif _is_threat_hunt(text):
             state.pattern_matches = list(overview)
 
+    # Tier 3 fallback: if this is a causal query but the LLM didn't call
+    # correlate_causal_chain (e.g. Ollama routed to find_pattern instead),
+    # run correlation deterministically so the chain field is always populated.
+    if is_tier3_query(text) and not state.causal_chains:
+        cc_result = correlate_causal_chain(query_hint=text, source=source)
+        chains = cc_result.get("causal_chains", [])
+        state.causal_chains.extend(chains)
+        state.trace.append(
+            {"tool": "correlate_causal_chain",
+             "args": {"query_hint": text}, "result": cc_result}
+        )
+
     top = _strongest(state.pattern_matches)
 
     correlation = None
-    if top:
+    if top and not state.causal_chains:
         correlation = correlate_sequence(top["event_ids"], source=source)
         state.trace.append(
             {"tool": "correlate_sequence",
@@ -257,7 +275,31 @@ def _finalize(
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
-    summary = narrative or _templated_summary(matched_events, top, playbook)
+
+    # Build chain output from the best (longest) causal chain found.
+    best_chain = (
+        max(state.causal_chains, key=lambda c: len(c.get("steps", [])))
+        if state.causal_chains else None
+    )
+    chain_steps = best_chain["steps"] if best_chain else []
+
+    # If a chain was found, include all its event_ids in matched_events.
+    if chain_steps:
+        chain_eids = {eid for step in chain_steps for eid in step.get("event_ids", [])}
+        existing_eids = {e["event_id"] for e in matched_events}
+        new_eids = chain_eids - existing_eids
+        if new_eids:
+            chain_event_index = {
+                str(e.get("event_id")): e
+                for e in (source or _noop_source()).all_events()
+                if str(e.get("event_id")) in new_eids
+            }
+            for eid in sorted(new_eids):
+                e = chain_event_index.get(eid)
+                if e:
+                    matched_events.append(matched_event(e))
+
+    summary = narrative or _templated_summary(matched_events, top, playbook, best_chain)
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
     # exclusion is stated regardless of how the LLM (or template) phrased things.
@@ -275,6 +317,7 @@ def _finalize(
         tool_trace=state.trace,
         patterns=state.pattern_matches,
         llm_used=llm_used,
+        chain=chain_steps,
     )
 
 
@@ -396,12 +439,38 @@ def _resolve_matched_events(
     return [matched_event(e) for e in query_hits]
 
 
+def _noop_source():
+    """Empty log source for when we only need matched_events enrichment but
+    have no source available (avoids a DuckDB round-trip for an empty set)."""
+    from .tools import InMemoryLogSource
+    return InMemoryLogSource([])
+
+
 def _templated_summary(
     matched_events: list[dict[str, str]],
     top: Optional[dict[str, Any]],
     playbook: Optional[dict[str, Any]],
+    best_chain: Optional[dict[str, Any]] = None,
 ) -> str:
     sentences: list[str] = []
+
+    if best_chain and best_chain.get("steps"):
+        steps = best_chain["steps"]
+        narrative = best_chain.get("narrative", "")
+        sentences.append(
+            f"Causal attack chain detected: {narrative} "
+            f"({len(steps)} phases)."
+        )
+        sample_ids = [
+            eid
+            for step in steps[:2]
+            for eid in (step.get("event_ids") or [])[:2]
+        ]
+        if sample_ids:
+            sentences.append(
+                f"Supporting events include {', '.join(sample_ids)}."
+            )
+        return " ".join(sentences)
 
     if top:
         vector = top["attack_type"].replace("_", " ")
