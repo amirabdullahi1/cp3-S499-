@@ -9,7 +9,8 @@
 # Note on DuckDB: it is an embedded, in-process database (like SQLite), not a
 # server — the backend opens backend/log_store/aciro.db directly inside its own
 # container, so there is no separate DuckDB service. The log corpus is re-seeded
-# deterministically on every backend startup, so it needs no volume either.
+# on every backend startup. The log_store directory is bind-mounted so the host
+# can query aciro.db directly (e.g. via the duckdb CLI in test scripts).
 
 services:
   qdrant:
@@ -51,6 +52,8 @@ services:
     volumes:
       # cache the runtime-downloaded embedding model across container recreates
       - hf_cache:/root/.cache/huggingface
+      # expose the DuckDB corpus to the host so test scripts can query it directly
+      - ./backend/log_store:/app/backend/log_store
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
