@@ -23,6 +23,7 @@ import {
   Panel,
   StateBlock,
 } from "@/components/ui";
+import ApiHealthCard from "@/components/ApiHealthCard";
 
 type Toast = { kind: "ok" | "err"; message: string } | null;
 
@@ -73,6 +74,7 @@ export default function AdminPage() {
         <DetectorCard onResult={flash} />
         <PlaybookUploadCard onResult={flash} />
         <LogUploadCard onResult={flash} />
+        <ApiHealthCard onResult={flash} />
       </div>
 
       <SystemConfigCard onResult={flash} />

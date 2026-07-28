@@ -102,6 +102,19 @@ openapi-lint:
   script:
     - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
 
+# docs/api/openapi.json is the committed copy of the spec FastAPI generates
+# from the route code (the same document served live at /openapi.json and
+# probed by the Admin panel's API Health card). This job fails any push that
+# changes a route without re-running `python scripts/export_openapi.py`.
+openapi-drift:
+  stage: check
+  tags:
+    - docker-ci
+  image: python:3.11
+  script:
+    - pip install -e .
+    - python scripts/export_openapi.py --check
+
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
 frontend:
@@ -161,6 +174,7 @@ deploy-prod:
     - frontend-test
     - frontend-e2e
     - openapi-lint
+    - openapi-drift
 
 include:
   - template: Jobs/Secret-Detection.gitlab-ci.yml
