@@ -632,6 +632,99 @@
         ],
         "title": "Body_upload_playbook_api_playbooks_post"
       },
+      "CausalChainStep": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Ids"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "source_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ip"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "action_summary": {
+            "type": "string",
+            "title": "Action Summary",
+            "default": ""
+          },
+          "link_to_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link To Next"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "event_ids"
+        ],
+        "title": "CausalChainStep",
+        "description": "One step in a multi-phase causal attack chain (Tier 3)."
+      },
       "ChaosConfigurationRequest": {
         "properties": {
           "configuration": {
@@ -951,6 +1044,39 @@
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "pdf_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Name"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
           }
         },
         "type": "object",
@@ -1049,6 +1175,14 @@
             "type": "number",
             "title": "Total Elapsed Ms",
             "default": 0.0
+          },
+          "chain": {
+            "items": {
+              "$ref": "#/components/schemas/CausalChainStep"
+            },
+            "type": "array",
+            "title": "Chain",
+            "default": []
           }
         },
         "type": "object",

@@ -44,11 +44,25 @@ def main() -> int:
             return 0
         print(f"DRIFT: {TARGET.relative_to(ROOT)} does not match the backend code.")
         if committed is not None:
-            new, old = operations(generated), operations(committed)
-            for op in sorted(new - old):
+            new_spec, old_spec = json.loads(generated), json.loads(committed)
+            new_ops, old_ops = operations(generated), operations(committed)
+            for op in sorted(new_ops - old_ops):
                 print(f"  + {op} (in code, not in committed spec)")
-            for op in sorted(old - new):
+            for op in sorted(old_ops - new_ops):
                 print(f"  - {op} (in committed spec, not in code)")
+            for op in sorted(new_ops & old_ops):
+                method, path = op.split(" ", 1)
+                if new_spec["paths"][path][method.lower()] != old_spec["paths"][path][method.lower()]:
+                    print(f"  ~ {op} (operation definition changed)")
+            new_schemas = new_spec.get("components", {}).get("schemas", {})
+            old_schemas = old_spec.get("components", {}).get("schemas", {})
+            for name in sorted(new_schemas.keys() - old_schemas.keys()):
+                print(f"  + schema {name}")
+            for name in sorted(old_schemas.keys() - new_schemas.keys()):
+                print(f"  - schema {name}")
+            for name in sorted(new_schemas.keys() & old_schemas.keys()):
+                if new_schemas[name] != old_schemas[name]:
+                    print(f"  ~ schema {name} (changed)")
         print("Fix: python scripts/export_openapi.py  (then commit the result)")
         return 1
 
