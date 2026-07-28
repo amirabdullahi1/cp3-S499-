@@ -267,6 +267,10 @@ class Incident:
                 "title": self.trace.playbook_title or self.trace.playbook_section,
                 "page": self.trace.playbook_page or 0,
                 "url": self.trace.playbook_source or "",
+                # Retrieval provenance (item 2.1 asks for the similarity score;
+                # pdf_name + page let the UI deep-link into the source PDF).
+                "score": self.trace.retrieval_score,
+                "pdf_name": self.trace.playbook_pdf_name,
             }
         else:
             # Static fallback: no policy store registered in this process.
@@ -276,6 +280,9 @@ class Incident:
                 "title": citation.get("title", f"{self.attack_type} Response"),
                 "page": 0,
                 "url": citation.get("reference", "Playbook TBD"),
+                # Static fallback: nothing was retrieved, so no score/PDF.
+                "score": None,
+                "pdf_name": None,
             }
 
         first = events[0] if events else {}

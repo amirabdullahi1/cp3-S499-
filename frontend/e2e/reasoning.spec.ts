@@ -36,7 +36,9 @@ test("REQ-4: detail shows all five trace elements", async ({ page }) => {
   // 4. playbook citation with a real page number
   await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
   await expect(page.getByText("Credential Access — Brute Force")).toBeVisible();
-  await expect(page.getByText(/page\s*12/i)).toBeVisible();
+  // Exact match: the citation panel now also renders an "Open playbook at
+  // page 12" deep link, so a loose /page 12/ regex matches two elements.
+  await expect(page.getByText("page 12", { exact: true })).toBeVisible();
 
   // 5. contextual metadata names the ignored demographic fields (bias status)
   await expect(page.getByRole("heading", { name: "Contextual Metadata" })).toBeVisible();
@@ -84,4 +86,26 @@ test("404: unknown incident shows a not-found state, not a crash", async ({ page
   await page.goto("/reasoning/INC-does-not-exist");
   await expect(page.getByText("Incident not found")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to Threat Map" })).toBeVisible();
+});
+
+test("RAG provenance: similarity score shown and playbook PDF deep-links to the cited page", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto(`/reasoning/${INCIDENT}`);
+  await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
+
+  // Item 2.1: the retrieval similarity is visible in the UI, proving the
+  // citation was retrieved rather than hardcoded.
+  await expect(page.getByText(/similarity 0\.70/)).toBeVisible();
+
+  // Item 2.5: the citation deep-links into the source PDF at the cited page.
+  const pdfLink = page.getByRole("link", { name: /Open playbook at page 12/ });
+  await expect(pdfLink).toBeVisible();
+  const href = await pdfLink.getAttribute("href");
+  expect(href).toContain("/api/playbooks/ACIRO%20Security%20Playbook.pdf");
+  expect(href).toContain("#page=12");
+  // Must be absolute (the API is a different origin than the Next server);
+  // a relative /api/... URL would 404 against the frontend.
+  expect(href).toMatch(/^https?:\/\//);
 });

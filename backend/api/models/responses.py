@@ -118,6 +118,11 @@ class PlaybookCitation(BaseModel):
     title: str
     page: int
     url: str
+    # Cosine similarity of the retrieved chunk (None on the static-fallback
+    # path). Surfaced so the Reasoning Dashboard can show retrieval provenance.
+    score: Optional[float] = None
+    # Source playbook stem, used to deep-link GET /api/playbooks/{name}.pdf#page=N
+    pdf_name: Optional[str] = None
 
 
 class ContextualMetadata(BaseModel):

@@ -44,6 +44,7 @@ class ReasoningTrace:
     playbook_title: str | None = None
     playbook_source: str | None = None
     retrieval_score: float | None = None
+    playbook_pdf_name: str | None = None
     retrieval_query: str | None = None
 
 
@@ -210,6 +211,7 @@ def build_reasoning_trace(
         playbook_title = citation["title"]
         playbook_source = citation.get("name") or citation.get("chunk_id")
         retrieval_score = citation["score"]
+        playbook_pdf_name = citation.get("name")
     else:
         playbook = PLAYBOOK_CITATIONS.get(
             attack_type,

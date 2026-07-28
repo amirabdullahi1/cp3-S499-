@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
+  BASE_URL,
   queryLogs,
   type ChatMessage,
   type QueryResponse,
@@ -407,7 +408,7 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
             <span className="panel-label">Playbook</span>
             {data.playbook_pdf_name ? (
               <a
-                href={`/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
+                href={`${BASE_URL}/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-text underline decoration-dotted hover:decoration-solid"

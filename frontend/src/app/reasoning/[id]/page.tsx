@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import {
   ApiError,
+  BASE_URL,
   getIncidentTrace,
   type TracingCitingResponse,
 } from "@/lib/api";
@@ -219,7 +220,30 @@ export default function ReasoningDetailPage() {
                   <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted">
                     <span>§ {trace.playbook_citation.section || "—"}</span>
                     <span>page {trace.playbook_citation.page || "—"}</span>
+                    {/* Retrieval provenance: proves the citation was retrieved
+                        (similarity score) rather than hardcoded. */}
+                    {typeof trace.playbook_citation.score === "number" && (
+                      <span title="Cosine similarity of the retrieved playbook chunk">
+                        similarity {trace.playbook_citation.score.toFixed(2)}
+                      </span>
+                    )}
                   </div>
+                  {trace.playbook_citation.pdf_name && (
+                    <a
+                      href={`${BASE_URL}/api/playbooks/${encodeURIComponent(
+                        trace.playbook_citation.pdf_name + ".pdf",
+                      )}${
+                        trace.playbook_citation.page
+                          ? `#page=${trace.playbook_citation.page}`
+                          : ""
+                      }`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mono w-fit text-xs text-accent hover:underline"
+                    >
+                      Open playbook at page {trace.playbook_citation.page || "—"} ›
+                    </a>
+                  )}
                   {trace.playbook_citation.url && (
                     <p className="mono break-all text-xs text-faint">
                       {trace.playbook_citation.url}
