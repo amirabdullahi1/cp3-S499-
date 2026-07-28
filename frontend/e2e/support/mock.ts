@@ -86,6 +86,8 @@ export function trace(incidentId: string, overrides: Record<string, unknown> = {
       // Retrieval provenance: similarity score + source PDF for the deep link.
       score: 0.7016,
       pdf_name: "ACIRO Security Playbook",
+      excerpt:
+        "A brute-force authentication attack, including credential stuffing, is indicated by ten or more failed login attempts within a five minute window originating from a single external source IP address.",
     },
     recommended_action: "REVOKE_ACCESS",
     confidence: 0.95,

@@ -123,6 +123,9 @@ class PlaybookCitation(BaseModel):
     score: Optional[float] = None
     # Source playbook stem, used to deep-link GET /api/playbooks/{name}.pdf#page=N
     pdf_name: Optional[str] = None
+    # The retrieved chunk verbatim, so the UI can show (and highlight) the exact
+    # playbook sentences the recommendation rests on.
+    excerpt: Optional[str] = None
 
 
 class ContextualMetadata(BaseModel):

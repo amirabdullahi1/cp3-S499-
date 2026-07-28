@@ -271,6 +271,7 @@ class Incident:
                 # pdf_name + page let the UI deep-link into the source PDF).
                 "score": self.trace.retrieval_score,
                 "pdf_name": self.trace.playbook_pdf_name,
+                "excerpt": self.trace.playbook_excerpt,
             }
         else:
             # Static fallback: no policy store registered in this process.
@@ -283,6 +284,7 @@ class Incident:
                 # Static fallback: nothing was retrieved, so no score/PDF.
                 "score": None,
                 "pdf_name": None,
+                "excerpt": None,
             }
 
         first = events[0] if events else {}

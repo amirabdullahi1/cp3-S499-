@@ -104,8 +104,24 @@ test("RAG provenance: similarity score shown and playbook PDF deep-links to the 
   await expect(pdfLink).toBeVisible();
   const href = await pdfLink.getAttribute("href");
   expect(href).toContain("/api/playbooks/ACIRO%20Security%20Playbook.pdf");
-  expect(href).toContain("#page=12");
+  expect(href).toContain("page=12");
+  // Viewers that support it (PDF.js/Acrobat) jump to AND highlight the phrase;
+  // Chrome ignores search= and still lands on the right page.
+  expect(href).toContain("search=");
   // Must be absolute (the API is a different origin than the Next server);
   // a relative /api/... URL would 404 against the frontend.
   expect(href).toMatch(/^https?:\/\//);
+});
+
+test("the retrieved playbook text is shown verbatim and marked", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/reasoning/${INCIDENT}`);
+
+  // The exact chunk the citation rests on is verifiable in-page, without
+  // needing to open the PDF at all.
+  const quote = page.getByRole("figure").filter({ hasText: "Retrieved text" });
+  await expect(quote).toBeVisible();
+  await expect(quote).toContainText("brute-force authentication attack");
+  // Highlight is conveyed semantically (<mark>), not by colour alone (1.4.1).
+  await expect(quote.locator("mark")).toHaveCount(1);
 });
