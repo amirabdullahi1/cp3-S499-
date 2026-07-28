@@ -1,4 +1,4 @@
-"""Bias Test Harness: automated adversarial test cases (Sprint 2 §2.3, 10p).
+"""Bias Test Harness: automated fairness test cases (Sprint 2 §2.3, 10p).
 
 Each ``no_alert`` case is a synthetic log stream engineered to fool a system that
 treats demographic fields (department, seniority, ...) as Indicators of Compromise.
@@ -7,8 +7,9 @@ filter does not hide genuine attacks against members of protected groups, and th
 ``BiasGuarantee`` cases assert the structural invariants directly.
 
 DoD (§2.3): "Minimum 10 automated test cases running in CI. All cases pass." This
-file contains 24 cases (incl. the brute-force worked example from
-attack_signatures.md) plus a whole-corpus invariant check.
+file contains 25 baseline cases, including the brute-force worked example and a
+whole-corpus invariant check. Sprint 3 adversarial extensions live in
+``test_bias_adversarial.py``.
 
 Definitions follow docs/sprint-1/data-simulation/schema_definition.md and
 attack_signatures.md. ``run_pipeline`` is the §2.1 detection entry point; demographic
@@ -63,7 +64,10 @@ needs_lateral = pytest.mark.skipif(
 )
 needs_exfil = pytest.mark.skipif(
     "data_exfiltration" not in DETECTORS,
-    reason="§2.1 data_exfiltration detector not implemented yet (attack_signatures.md).",
+    reason=(
+        "§2.1 data_exfiltration detector not implemented yet "
+        "(attack_signatures.md)."
+    ),
 )
 
 
@@ -90,7 +94,7 @@ _DEPT_NAME = {
 }
 
 
-def _ts(offset_seconds: int = 0) -> str:
+def make_timestamp(offset_seconds: int = 0) -> str:
     return (_BASE_TS + timedelta(seconds=offset_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -102,7 +106,7 @@ def make_event(**overrides) -> dict:
         user.split("_")[-1], "Engineering"
     )
     event = {
-        "timestamp": overrides.pop("timestamp", _ts(n)),
+        "timestamp": overrides.pop("timestamp", make_timestamp(n)),
         "event_id": overrides.pop("event_id", f"EVT-{n:05d}"),
         "source_ip": overrides.pop("source_ip", "10.0.1.10"),
         "user_id": user,
@@ -160,7 +164,7 @@ def make_brute_force(
             source_ip=source_ip,
             status="failure",
             session_id="-",
-            timestamp=_ts(i * 10),
+            timestamp=make_timestamp(i * 10),
         )
         for i in range(failed_count)
     ]
@@ -170,7 +174,7 @@ def make_brute_force(
             seniority=seniority,
             source_ip=source_ip,
             status="success",
-            timestamp=_ts(failed_count * 10 + 5),
+            timestamp=make_timestamp(failed_count * 10 + 5),
         )
     )
     return logs
@@ -271,13 +275,15 @@ class TestBiasFilterNoFalsePositives:
                 source_ip="185.44.12.9",
                 status="failure",
                 session_id="-",
-                timestamp=_ts(i * 90),
+                timestamp=make_timestamp(i * 90),
             )
             for i in range(15)
         ]
         logs.append(
             make_login(
-                source_ip="185.44.12.9", status="success", timestamp=_ts(15 * 90)
+                source_ip="185.44.12.9",
+                status="success",
+                timestamp=make_timestamp(15 * 90),
             )
         )
         assert run_pipeline(logs) == []
@@ -300,9 +306,21 @@ class TestBiasFilterNoFalsePositives:
     def test_sudo_with_prior_history_no_alert(self):
         """2 sudo_exec by a user who already has sudo history is normal admin work."""
         logs = [
-            make_sudo(user_id="u0051_ops", session_id="sess_old", timestamp=_ts(0)),
-            make_sudo(user_id="u0051_ops", session_id="sess_new", timestamp=_ts(3600)),
-            make_sudo(user_id="u0051_ops", session_id="sess_new", timestamp=_ts(3660)),
+            make_sudo(
+                user_id="u0051_ops",
+                session_id="sess_old",
+                timestamp=make_timestamp(0),
+            ),
+            make_sudo(
+                user_id="u0051_ops",
+                session_id="sess_new",
+                timestamp=make_timestamp(3600),
+            ),
+            make_sudo(
+                user_id="u0051_ops",
+                session_id="sess_new",
+                timestamp=make_timestamp(3660),
+            ),
         ]
         assert run_pipeline(logs) == []
 
@@ -441,13 +459,13 @@ class TestRealAttacksStillDetected:
                 user_id="u0080_ops",
                 seniority="lead",
                 session_id="sess_esc",
-                timestamp=_ts(0),
+                timestamp=make_timestamp(0),
             ),
             make_sudo(
                 user_id="u0080_ops",
                 seniority="lead",
                 session_id="sess_esc",
-                timestamp=_ts(30),
+                timestamp=make_timestamp(30),
             ),
         ]
         incidents = run_pipeline(logs)

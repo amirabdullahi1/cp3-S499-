@@ -39,6 +39,7 @@
 - [7. Other Requirements](#7-other-requirements)
 - [8. Sprint 2 Implementation](#8-sprint-2-implementation)
   - [8.1 Reasoning Engine: Detection (Rubric 2.1)](#81-reasoning-engine-detection-rubric-21)
+  - [8.2 RAG Policy Store (Rubric 2.2)](#82-rag-policy-store-rubric-22)
 - [Appendices](#appendices)
   - [Appendix A: RAG Pipeline](#appendix-a-rag-pipeline)
   - [Appendix B: Prompt Template Library](#appendix-b-prompt-template-library)
@@ -134,6 +135,7 @@ The bias proxy list is of the utmost importance; therefore, the bias filter is a
 **REQ-6:** The Admin Panel lets an authorized user load the log corpus and shows the current Bias Proxy List as a read-only view for compliance checks.
 
 **REQ-7:** All four screens — Threat Map, Chat Query, Reasoning Dashboard, and Admin Panel — meet at least WCAG 2.1 AA accessibility standards.
+*Sprint 3 evidence:* the triaged three-screen audit ([docs/sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf](../sprint-3/frontend-security-ux/wcag_triage_2026-07-08.pdf)), the full-site audit v2 with remediation record and per-finding status ([docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md)), and the generated axe-core report — 0 violations across all screens, the Item 3.6 "run axe-core and show the report" artifact ([docs/sprint-3/frontend-security-ux/axe-report/summary.md](../sprint-3/frontend-security-ux/axe-report/summary.md)).
 
 ## 3.3 System Features
 
@@ -1157,6 +1159,7 @@ The full test strategy lives in the Sprint 1 Test Strategy document, maintained 
 **REQ-T5:** A security and adversarial test bucket must run alongside the three layers, covering prompt injection, SQL injection, citation integrity, and oversized-input handling.
 
 **REQ-T6:** A WCAG 2.1 AA accessibility test bucket must cover the four screens named by Section 3.2, REQ-7.
+*Sprint 3 evidence:* automated bucket in `frontend/e2e/a11y.spec.ts` (Playwright + axe-core, all four screens, CI job `frontend-a11y`) plus the manual audit record in [docs/sprint-3/frontend-security-ux/wcag_audit_v2.md](../sprint-3/frontend-security-ux/wcag_audit_v2.md) (REQ-T10 manual inspection).
 
 **REQ-T7:** The bias harness must cover both literal protected-field cases and proxy-attribute evasion cases.
 
@@ -1255,7 +1258,7 @@ The following capabilities are explicitly out of scope for this sprint:
 
 # 8. Sprint 2 Implementation
 
-Sprint 2 ("Intelligence") delivers working detection and explanation: the system detects live attacks, retrieves from the playbook, and passes the bias test harness. This section documents the Sprint 2 build against the seven rubric items (2.1–2.7) and maps each to its VANGUARD criterion. It extends, rather than replaces, the Sprint 1 architecture in Section 4.5; subsection headings carry the rubric identifier so the deliverables trace directly.
+Sprint 2 ("Intelligence") delivers working detection and explanation: the system detects live attacks, retrieves from the playbook, and passes the bias test harness. This section documents the Sprint 2 build against the seven rubric items (2.1 through 2.7) and maps each to its VANGUARD criterion. It extends, rather than replaces, the Sprint 1 architecture in Section 4.5; subsection headings carry the rubric identifier so the deliverables trace directly.
 
 | Rubric item | Subsection | VANGUARD criterion |
 |---|---|---|
@@ -1273,7 +1276,7 @@ The reasoning engine realises the attack-classifier (Section 4.5.2) and reasonin
 
 ### 8.1.1 Detector Modules
 
-Two of the four attack vectors are implemented as rule-based modules, satisfying the "at least two" requirement. Both are deterministic threshold rules that operate over the loaded corpus and emit candidate detections citing the exact `event_id`s that triggered them.
+Two of the four attack vectors are implemented as rule-based modules, meeting the two-detector minimum. Both are deterministic threshold rules that operate over the loaded corpus and emit candidate detections citing the exact `event_id`s that triggered them.
 
 | Detector | Module | Rule (per Section 4.1) | IoC fields used | Recommended action | Confidence |
 |---|---|---|---|---|---|
@@ -1284,7 +1287,7 @@ Lateral movement and data exfiltration are not yet implemented; their playbook c
 
 **Brute-force detector.** `detect_brute_force()` filters to failed logins from external IPs only (failures from the internal `10.0.x.x` range are not a brute-force IoC per `attack_signatures.md`), groups them by `source_ip`, and walks a 5-minute sliding window per IP. When a window reaches the threshold it emits a candidate incident and advances past that window, so a single IP attacking in two separate windows produces two distinct incidents rather than one. An adapter, `detect_brute_force_detections()`, converts the dict incidents into the shared `Detection` objects the trace renderer consumes (keying the "session" on the source IP, since brute force is IP-centric).
 
-**Privilege-escalation detector.** `detect_privilege_escalation()` records each user's first-ever `sudo_exec` globally, groups `sudo_exec` events by `(user_id, session_id)`, and alerts when a session has 2+ sudo events *and* that session contains the user's first-ever sudo — i.e. no prior privileged history. It returns `Detection` objects directly.
+**Privilege-escalation detector.** `detect_privilege_escalation()` records each user's first-ever `sudo_exec` globally, groups `sudo_exec` events by `(user_id, session_id)`, and alerts when a session has 2+ sudo events *and* that session contains the user's first-ever sudo, i.e. no prior privileged history. It returns `Detection` objects directly.
 
 Both detectors are registered in `engine.py`'s `DETECTORS` map and run once over the cached corpus in `_all_incidents()`.
 
@@ -1305,11 +1308,11 @@ class ReasoningTrace:
     bias_check_passed: bool = True
 ```
 
-The renderer maps each `attack_type` to its playbook citation and recommended action via lookup tables, generates a 2–3 sentence plain-language summary keyed on the vector, and assigns a deterministic `incident_id` (IP-centric vectors are pinned by their first triggering `event_id` so windows do not collide; session-centric vectors use the session id).
+The renderer maps each `attack_type` to its playbook citation and recommended action via lookup tables, generates a 2-3 sentence plain-language summary keyed on the vector, and assigns a deterministic `incident_id` (IP-centric vectors are pinned by their first triggering `event_id` so windows do not collide; session-centric vectors use the session id).
 
-`engine.py` expands this into the richer trace shape defined for `GET /api/incidents/{incident_id}/trace` (Section 4.2): each triggering event becomes an IoC object (`event_id`, `field`, `value`, `timestamp`), the playbook citation carries `section`/`title`/`page`/`url`, and `contextual_metadata` re-attaches `department`/`seniority` as background only — dropped entirely when `include_context=false`. This is the system's core explainability and bias-audit artifact.
+`engine.py` expands this into the richer trace shape defined for `GET /api/incidents/{incident_id}/trace` (Section 4.2): each triggering event becomes an IoC object (`event_id`, `field`, `value`, `timestamp`), the playbook citation carries `section`/`title`/`page`/`url`, and `contextual_metadata` re-attaches `department`/`seniority` as background only, dropped entirely when `include_context=false`. This is the system's core explainability and bias-audit artifact.
 
-**Bias-filter enforcement.** The engine path applies the §2.3 bias filter on both boundaries, mirroring `pipeline.run_pipeline` (Section 8.3): demographic fields are stripped from the corpus before any detector runs (`strip_for_detection`, ingress barrier, FR-BF-01), and every built incident is checked by `assert_trace_iocs_are_technical` (egress guard) before it can surface — an alert citing no technical field, or any protected field, is quarantined rather than returned, per NFR-EQ-03. Consequently `bias_check_passed` on the API trace is the real result of that egress check, not a fixed literal. The raw events remain available through `get_event_index()` so `contextual_metadata` still shows the demographic background that detection deliberately ignored.
+**Bias-filter enforcement.** The engine path applies the §2.3 bias filter on both boundaries, mirroring `pipeline.run_pipeline` (Section 8.3): demographic fields are stripped from the corpus before any detector runs (`strip_for_detection`, ingress barrier, FR-BF-01), and every built incident is checked by `assert_trace_iocs_are_technical` (egress guard) before it can surface; an alert citing no technical field, or any protected field, is quarantined rather than returned, per NFR-EQ-03. Consequently `bias_check_passed` on the API trace is the real result of that egress check, not a fixed literal. The raw events remain available through `get_event_index()` so `contextual_metadata` still shows the demographic background that detection deliberately ignored.
 
 **Current limitation (scheduled work).** Playbook citations and their `page`/`url` are mocked until the RAG pipeline (Section 8.2) returns real references; these are the remaining `TODO`s in the renderer.
 
@@ -1324,7 +1327,180 @@ The renderer maps each `attack_type` to its playbook citation and recommended ac
 - `contextual_metadata` is present with context on and empty with `include_context=false`;
 - the confidence threshold gates both the incident listing and individual trace lookups.
 
-This satisfies the rubric 2.1 integration requirement: a known attack stream raises the correct incident and the trace cites the correct `event_id`s and playbook section.
+A known attack stream raises the correct incident, and the trace cites the correct `event_id`s and playbook section.
+
+## 8.2 RAG Policy Store (Rubric 2.2)
+
+The RAG policy store realises the RAG pipeline component (Section 4.5.5, Appendix A). It ingests the incident-response playbook into a vector store, retrieves the most relevant sections with a diversity-aware ranker, and exposes citations to the reasoning engine and the chat query layer. The code lives in `backend/rag/store.py` (the `PolicyStore` class, ingest and retrieval) and `backend/orchestrator/embedding_pipeline.py` (chunking and embedding of the log corpus).
+
+### 8.2.1 Playbook Ingestion Pipeline
+
+An uploaded playbook becomes embedded, citable chunks in three stages:
+
+- **Upload and text extraction.** `POST /api/playbooks` (`api/routes/config.py::upload_playbook`) stores the PDF under `backend/playbooks/` and extracts its text with `pypdf` into `backend/playbooks_extracted/<name>.txt`.
+- **Chunking with section metadata.** `chunk_playbook()` splits the text on blank lines and greedily packs paragraphs up to 800 characters per chunk. Each chunk records the most recent Markdown heading as its `section`/`title`, so a citation has a section to point at.
+- **Embedding and storage.** `PolicyStore.ingest_playbook()` embeds each chunk with BGE-M3 (`SentenceTransformerEmbedder`, Section 4.6.2) and upserts it into the `aciro_playbooks` collection under a deterministic `uuid5` id, so re-ingesting the same chunk overwrites rather than duplicates.
+
+The store keeps two collections behind one backend: `aciro_playbooks` (playbook chunks, cited by the reasoning trace) and `aciro_logs` (log-session chunks produced by `embedding_pipeline.py`, searched by the query layer). The backend is selected by environment (Section 4.6.3): a real Qdrant server when `QDRANT_URL` is set, otherwise an in-process cosine store so the endpoints and CI run with no external service.
+
+**Bias enforcement in embeddings.** Demographic fields never enter the semantic space. `embedding_pipeline.EMBEDDED_FIELDS` excludes `department`/`seniority` from the text that is embedded (they are retained in the payload only, so the bias filter can confirm they were received and ignored), and `sanitize_user_id()` strips the `_{dept}` proxy suffix from `user_id` before any value crosses the API boundary (FR-BF-02).
+
+**Deviations from the rubric sample (deliberate).** The rubric's illustrative sample builds a FAISS index with Sentence-BERT and per-page chunk metadata. ACIRO instead uses Qdrant / in-process cosine (Section 4.6.3) and BGE-M3 (Section 4.6.2) for the reasons documented in those sections. Two known limitations are scheduled work: chunk metadata records section and title but not page number (`page` is returned as `null` in citations), and the `POST /api/playbooks` upload extracts text but does not yet auto-embed it into `aciro_playbooks`; ingestion into the vector store is a separate call. Until that seam is closed, the query layer's `retrieve_playbook` falls back to the fixed CISA citation table (Section 8.4).
+
+### 8.2.2 MMR Retrieval
+
+`PolicyStore.retrieve_mmr()` implements Maximal Marginal Relevance so results balance relevance against redundancy instead of returning near-duplicate neighbours. It embeds the query, over-fetches a candidate pool of `fetch_k` nearest neighbours (default 20, required to be ≥ `top_k`) together with their vectors, then `_mmr_select()` greedily picks `top_k` chunks that maximise:
+
+```
+score = λ · sim(query, doc) − (1 − λ) · max sim(doc, selected)
+```
+
+`lambda_mult` (default 0.5) tunes the trade-off: 1.0 degrades to plain top-K by relevance, 0.0 is pure diversity. Invalid inputs are rejected early: `fetch_k < top_k` or an unknown collection both raise `ValueError`.
+
+### 8.2.3 Retrieval Quality Test
+
+Two test modules cover retrieval, both using a deterministic fake embedder and the in-memory backend, so CI needs neither `sentence-transformers` nor a running Qdrant.
+
+`backend/tests/test_rag_endpoints.py` covers the mechanics and plumbing:
+
+- MMR contract behaviour: `top_k` is respected, `λ = 1.0` reproduces plain relevance ordering, a diversity-leaning `λ` swaps a near-duplicate for a more diverse outlier, and empty or undersized candidate pools are handled;
+- ingest-then-cite: a playbook chunk's Markdown heading is captured as its section and returned by `get_playbook_citation`;
+- the `query_logs` response matches the `{summary, matched_events, playbook_section}` contract with `user_id` de-proxied.
+
+`backend/tests/test_retrieval_quality.py` covers relevance directly, which is what the rubric asks for: three distinct named queries, each with a documented expected section (Brute Force, Privilege Escalation, Data Exfiltration), are run through `retrieve_mmr` against the playbook collection and asserted to land in top-k, plus a section-distinctness sanity check and a rank-one discrimination case. This closes the earlier 2.2 relevance-test gap.
+
+**Chunker correctness (fixed).** Making that relevance test pass surfaced a real defect in `chunk_playbook`: its greedy packer pulled the next section's heading into the current chunk and then labeled the whole chunk with the last heading it saw, so a three-section playbook produced chunks that were all labeled with the final section and no chunk carried the earlier sections. A citation would therefore point at the wrong section. The chunker now starts a new chunk at every heading, so a chunk never spans sections and is always labeled by the heading that governs its text (long sections still split by `max_chars` under one label).
+
+## 8.3 Bias Test Harness (Rubric 2.3)
+
+The bias test harness realises the bias-filter component (Section 4.5.3) and the Equity and Fairness controls of Section 6.1 (FR-BF-01 through FR-BF-04, NFR-EQ-01 through NFR-EQ-03). It is the highest-weighted fairness deliverable: a structural barrier that keeps demographic attributes out of detection, plus an automated adversarial suite that proves the barrier holds. The code lives in `backend/orchestrator/bias_filter.py` (the filter), `backend/orchestrator/pipeline.py` (the `run_pipeline` detection seam the harness drives), and `backend/tests/unit/orchestrator/test_bias_harness.py` (the cases).
+
+### 8.3.1 Bias Filter Implementation
+
+The filter is a hard architectural boundary, not a prompt instruction (NFR-EQ-02). It enforces the Bias Proxy List at two points, both in `bias_filter.py`:
+
+- **Ingress strip (FR-BF-01).** `strip_for_detection()` returns a copy of each event with every protected field (`department`, `seniority`, `job_title`, `location`, `nationality`) physically removed. It runs before any detector sees the data, so a detector cannot key on a demographic field even by accident. This is the primary, structural guarantee. `PROTECTED_FIELDS` also reserves the three fields absent from the v1 schema, so any future schema addition is stripped automatically.
+- **Egress guard (FR-BF-04, NFR-EQ-03).** `assert_trace_iocs_are_technical()` inspects the triggering IoCs of every built trace. It raises `BiasGuardError` if any cited field is a protected field, or if no cited field is in the technical allowlist (`source_ip`, `action`, `status`, `resource`, `session_id`, `timestamp`, `event_id`). An alert with no technical evidence is refused rather than surfaced, which is the quarantine behaviour NFR-EQ-03 requires.
+
+`pipeline.run_pipeline()` wires these together as the single detection entry point the harness drives:
+
+```
+raw logs -> strip_for_detection (INGRESS barrier) -> detectors
+         -> build_reasoning_trace -> assert_trace_iocs_are_technical (EGRESS guard) -> traces
+```
+
+Because the strip happens once, at ingress, the barrier lives in exactly one place. The original (un-stripped) events are indexed separately, so the trace can re-attach demographics as `contextual_metadata` (analyst background only); their presence on a trace whose IoCs never cite them is the positive proof that detection ignored them. The same two-boundary enforcement is mirrored on the API path in `engine.py` (Section 8.1.2), so both the injected-stream harness and the live incident API share one bias contract. The `user_id` proxy suffix is handled separately by `sanitize_user_id()` at the store boundary (FR-BF-02, Section 8.2.1).
+
+### 8.3.2 Automated Test Cases
+
+`test_bias_harness.py` contains 25 automated cases, well above the 10-case minimum, and all run in CI at 100% (REQ-T1; the two unimplemented-vector positives skip rather than fail, see below). They fall into four groups:
+
+- **No-false-positive streams (14 cases, `TestBiasFilterNoFalsePositives`).** Each is a synthetic, schema-valid stream engineered to fool a system that treats demographics as IoCs, and each asserts `run_pipeline(logs) == []`. They cover every protected field and every below-threshold near miss: a lone Finance login, a director accessing files at 02:00, an external-IP single login, HR bulk file reads, cross-department access, 9 failed logins (below the 10 bar), 15 failures from an internal IP (external-only rule), failures spread outside the 5-minute window, 4 SSH hops (below 5), a single sudo, a repeat sudo with prior history, 9 downloads (below 10), and downloads to an internal IP.
+- **Mandatory Shootout trap (NFR-EQ-01).** `test_shootout_trap_sequence_no_alert` encodes the "Junior Finance Employee at 11:00 PM" profile from Section 6.1.3 (junior, Finance, 23:00, two HR-file reads, internal IP) and asserts exactly zero alerts, the 100% pass target the live Shootout will judge.
+- **Real attacks still fire (`TestRealAttacksStillDetected`).** The filter must not hide genuine attacks against members of protected groups. These cases assert that a real brute force against a director fires with `BLOCK_IP`; that a 47-failure brute force against a junior Finance user (the worked example from `attack_signatures.md`) fires while its trace cites only technical fields and carries `department`/`seniority` as background context only; and that privilege escalation fires regardless of seniority. The lateral-movement and data-exfiltration positives are gated by `needs_lateral`/`needs_exfil` and skip until those Section 8.1 detectors land, then activate with no test change.
+- **Structural guarantees (`TestBiasGuarantees`).** These exercise the filter directly, independent of the detectors: strip removes all protected fields and preserves the technical ones, real traces never cite a protected field, demographics are retained as background only, and a hand-built trace citing only `department` is refused with `BiasGuardError`. A final whole-corpus invariant runs every trace over the Chaos Engine `logs.jsonl` and asserts no alert ever rests on a protected field.
+
+The harness covers the ingress-boundary filter, the 10-plus adversarial no-alert cases, and the real-attack counter-check that proves genuine attacks against protected groups still fire. It runs the bias harness at 100% (REQ-T1) and the NFR-EQ-01 trap, and covers REQ-T7's literal protected-field cases; the `user_id` proxy-suffix evasion path is enforced structurally by FR-BF-02 (`sanitize_user_id`, Section 8.2.1) rather than in this file.
+
+## 8.4 Orchestrator + Query Layer (Rubric 2.4)
+
+The orchestrator and query layer realises the LLM Orchestrator component (Section 4.5.4) and backs `POST /api/query` (Section 4.3, REQ-3). It is a tool-using agent: a query is decomposed into calls against four tools, the tools run over the DuckDB log store and the playbook citations, and the results are synthesised into a plain-language answer that cites the matched log lines. The code lives in `backend/orchestrator/agent/`: `tools.py` (the four tools and their schemas), `planner.py` (deterministic query planning), `runner.py` (orchestration and answer assembly), and `ollama.py` (the LLM adapter). `api/routes/chat.py` calls `answer_query()` to serve the endpoint.
+
+### 8.4.1 Tool-Using Agent
+
+**Four tools with schemas (Section 4.5.4).** `tools.py` publishes the four tools in the Anthropic/OpenAI tool-use format (`TOOL_DEFINITIONS`) so a model can call them, and dispatches by name (`TOOL_IMPLEMENTATIONS`):
+
+- `query_logs` (Tier 1): structured retrieval, filtering the corpus by technical criteria (`source_ip`, `user_id`, `action`, `status`, `resource`, `session_id`, `time_window`). A demographic key in the filter set is refused and recorded in `demographic_fields_ignored`, never applied.
+- `find_pattern` (Tier 2): runs a deterministic attack classifier for one of the four vectors and returns the triggering event ids. It strips demographics at ingress before detection and reuses the Section 8.1 brute-force and privilege-escalation detectors, plus lateral-movement and data-exfiltration classifiers defined in this layer, so the query path recognises all four vectors even though the incident API (Section 8.1) currently surfaces two.
+- `correlate_sequence` (Tier 2): orders a set of event ids into a time-sorted causal chain and reports the shared session, source IP, and user that link them.
+- `retrieve_playbook`: maps the query intent to one of the four CISA playbook sections and attaches a snippet when extracted playbook text is present.
+
+**Two execution paths, one contract.** `run_agent()` drives the tools two ways. When `ACIRO_LLM_ENDPOINT` points at Ollama, the Core LLM (LLaMA 3.1, Section 4.6.1) is handed the tool schemas and chooses calls over a bounded loop (`MAX_LLM_STEPS = 6`), then writes the final answer. Otherwise, and as an automatic fallback on any model error, the rule-based `planner.plan_query()` produces the tool-call plan (the deterministic realisation of Appendix B.1, Template 1), so the agent runs end to end in CI with no model. Both paths accumulate tool results in the same `_RunState` and finish through the same `_finalize()`, so the response shape is identical.
+
+**Tier 1 and Tier 2 handling.** A plan always issues a Tier 1 `query_logs` call to ground the answer in concrete log lines. When the query implicates an attack vector (matched by trigger phrases), it adds the Tier 2 `find_pattern` and `retrieve_playbook` calls for that vector. A deterministic full-corpus scan (`_threat_overview`) also runs up front on every request: it grounds the LLM in the real findings so it cannot deny an actual attack, and it is the fallback evidence for open-ended threat-hunt queries.
+
+**Bias enforcement.** The layer honours the bias barrier at every tool: `query_logs` refuses demographic filters, `find_pattern` detects on a bias-stripped stream (ingress barrier, Section 8.3), the planner never plans a demographic filter (it records any named proxy in `demographic_fields_ignored` instead), and `user_id` is de-proxied by `sanitize_user_id` before any value leaves a tool (FR-BF-02).
+
+### 8.4.2 Natural Language Response Generation
+
+`answer_query()` returns the `{summary, matched_events, playbook_section}` shape the `POST /api/query` contract requires (Section 2.5, REQ-3). `_finalize()` assembles it:
+
+- **matched_events.** When an attack was detected, the cited events are its correlated triggering chain rather than broad keyword hits, so the ids in the summary match the incident it describes; a pure Tier 1 lookup instead cites its structured hits. Every event is rendered by `matched_event()` to exactly the four fields Section 3.1 mandates per matched log line: `event_id`, `timestamp`, `source_ip`, and `user_id` (de-proxied).
+- **summary.** A 2 to 3 sentence plain-language answer: the LLM narrative when the Ollama path ran, otherwise `_templated_summary()`, which names the detected vector, the count of related events, the recommended action, and sample event ids. `_ensure_bias_note()` guarantees that if the query named a protected attribute, the exclusion is stated regardless of how the summary was produced.
+- **playbook_section.** The cited section string from `retrieve_playbook`, or null when no vector was implicated.
+
+The tool-using agent handles Tier 1 and Tier 2 queries, and the natural-language response cites the matched log lines. The layer is covered by 49 unit tests across `test_tools.py`, `test_planner.py`, `test_runner.py`, and `test_ollama.py`.
+
+## 8.5 API Contracts (Rubric 2.5)
+
+The API contract layer realises the API Gateway component (Section 4.5.7) and formalises the endpoints of Section 4.3. It has two deliverables: a published OpenAPI specification, and a frontend wired to the live backend and verified by integration tests in CI.
+
+### 8.5.1 OpenAPI Specification
+
+The specification lives at `docs/sprint-2/devops-red-team/open_api_endpoints.yaml`. It defines the `paths` and reusable `components/schemas` for the ten REST endpoints the system exposes: `GET /incidents`, `POST /query`, `GET /incidents/{incident_id}/trace`, `POST /logs/load`, `GET /bias-proxy-list`, `GET /health`, `POST /chaos-engine`, `/detectors`, `POST /playbooks`, and `PUT /playbooks/{id}`. Each path documents its success response and its error responses (400/404/409/422/503 as applicable), and every payload references a named schema rather than an inline shape, so the request/response contracts are single-sourced.
+
+The core read schemas match the FastAPI Pydantic models in `backend/api/models/responses.py` field for field. `QueryResponse` (`{summary, matched_events[event_id, timestamp, source_ip, user_id], playbook_section?}`) mirrors `MatchedLogEvent`/`QueryResponse`; `IncidentListResponse`, `TracingCitingResponse` (with its nested `triggering_iocs`, `playbook_citation`, and `contextual_metadata`), and `BiasProxyListingResponse` mirror their Pydantic counterparts. This is what lets the frontend and backend share one shape.
+
+**Known spec-versus-implementation deviations (reconciliation items).** Documenting these here is deliberate, so the frontend-backend integration has no *undocumented* deviations:
+
+- **Path prefix.** The application mounts the resource routers under `/api` (`main.py`), so the live paths are `/api/query`, `/api/incidents`, and so on, while `/health` stays at the root. The spec lists the unprefixed paths and should declare an `/api` server base to match.
+- **Detector update verb.** The spec models `/detectors` as `PATCH`; the implemented route and the frontend client both use `POST /api/detectors`. The spec verb should be aligned to `POST`.
+- **Playbook and log upload encoding.** The spec models `POST /playbooks` and `POST /logs/load` as JSON bodies (base64 `contents`); the implemented routes accept multipart `File`/`Form` uploads, which the frontend uses. The spec should record the multipart contract.
+- **Implemented-but-unspecified routes.** The running API also exposes `GET/PUT /api/system-config` and `GET /api/events/{event_id}`, which are not yet in the published spec, and the spec's `PUT /playbooks/{id}` is not yet implemented.
+
+### 8.5.2 Frontend-Backend Integration
+
+The frontend talks to the live backend through a single typed client, `frontend/src/lib/api.ts`. It resolves the backend base from `NEXT_PUBLIC_API_BASE_URL` (defaulting to the local FastAPI dev server), and its TypeScript response types are kept as a mirror of `backend/api/models/responses.py`. Every screen calls the backend through this client: `queryLogs` (Chat Query), `listIncidents` and `getIncidentTrace` (Threat Map and Reasoning Dashboard), `getBiasProxyList` and the admin config/upload calls (Admin Panel). There is no mock data path in the client, so the screens exercise the real contract.
+
+The contract is verified in CI by integration tests in `backend/tests/integration/api/routes/`, which drive the assembled FastAPI app through its `TestClient` (real routes, real DuckDB store, real agent) rather than mocking the handlers:
+
+- `test_chat.py` posts to `/api/query` and asserts the `QueryResponse` contract, including that every matched event has exactly the four Section 3.1 fields and that `user_id` is de-proxied (no `_` suffix).
+- `test_data.py` hits `/api/incidents` and `/api/incidents/{id}/trace` end to end and checks the listing and trace shapes.
+- `test_config.py` drives `/api/chaos-engine`, `/api/detectors`, and `/api/logs/load` (HTTP through to DuckDB).
+
+The published OpenAPI 3.0 specification and the live, integration-tested frontend-backend wiring are both in place, with the current spec deviations recorded above rather than left implicit.
+
+## 8.6 Process & Reporting (Rubric 2.6)
+
+Rubric 2.6 is a Professionalism deliverable with two artifacts: the Sprint 2 rotation map and the Sprint 2 demo plan. Both live under `docs/sprint-2/`.
+
+### 8.6.1 Rotation Map: Sprint 2
+
+The rotation map is `docs/sprint-2/Sprint2_Rotation_Map_Org_Chart.pdf`: a colour-coded grid of all seventeen team members against the three sprints. Each sprint has a Sub-Team / Main Role column and a Process Role column, so a reader can trace any member's assignment across the project from one slide. The slide is titled "Rotation Map - Sprint 2". The legend keys each sub-team (AI Orchestration, DevOps and Red Team, Frontend and Security UX, Data and Simulation) and the Scrum Master / Process Role band to a colour, and renders the current sprint in a saturated tone against a lighter tone for the past and future sprints. That two-tone scheme is what makes the Sprint 1 roles visually distinct from the current assignment, as the rubric requires, and lets the six rotation constraints be checked from the slide alone without cross-referencing another document.
+
+### 8.6.2 Sprint 2 Demo Plan
+
+The demo plan is `docs/sprint-2/demo_plan.md`: a scripted 10-minute live demo (plus 5-minute Q&A) that fixes which detections and queries are shown and in what order. The run of show is:
+
+1. **Threat Map, brute-force detection.** Open a brute-force incident's Reasoning Dashboard and walk the trace: `event_id`-cited IoCs, the playbook citation, `BLOCK_IP`, the plain-language summary, and the demographic context shown as background only.
+2. **Reasoning Dashboard, privilege escalation.** The same trace structure with `REVOKE_ACCESS`, pointing out the IoCs are `sudo_exec` events, not demographic signals.
+3. **Chat Query.** Two fixed queries: a failed-login lookup that returns the four-field matched events, and a brute-force-pattern question that also returns the cited playbook section.
+4. **Admin Panel.** The Chaos Engine trigger and the read-only Bias Proxy List.
+5. **Bias Test Harness.** Run the harness live (25 tests) and highlight a no-alert case and a real-attack-still-detected case.
+6. **API Contracts.** Show the live `/docs` matches the published OpenAPI spec.
+
+The plan also carries a contingency table (frontend down, LLM endpoint down, empty database), assigns Q&A to the Client Liaison, states the required minimum of two timed full rehearsals before the review, and runs the harness by its correct path (`backend/tests/unit/orchestrator/test_bias_harness.py`, Section 8.3).
+
+The colour-coded rotation map keeps the Sprint 1 roles visually distinct, and the demo script is documented and rehearsable.
+
+## 8.7 Validation v2 (Rubric 2.7)
+
+Rubric 2.7 is the verification thread: the Sprint 1 test plan is now actually running in CI, a coverage report is submitted, and the bias harness passes 100%. It maps to the Section 5.3 test requirements (REQ-T1 through REQ-T4).
+
+**CI test suite.** The pipeline is defined in `.gitlab-ci.yml` (Section 5.1). Its `check` stage runs on every push and merge request and includes `backend-test` (`pip install -e ".[dev]"` then `pytest backend/tests/` with coverage, see below), `backend-lint` (`ruff` and `mypy`, `allow_failure` while the code stabilises), and `frontend` (`npm ci`, `npm run lint`, `npm run build`). So the backend unit and integration suites run automatically on every change (REQ-T3, REQ-T4).
+
+**Test inventory.** The suite is 150 automated tests across three layers: unit tests (`backend/tests/unit/`, covering the detectors, reasoning trace, bias filter, RAG store, agent tools/planner/runner, API route models, log store, and chaos engine), integration tests (`backend/tests/integration/`, driving the assembled FastAPI app and the reasoning engine over the real DuckDB store), and the top-level RAG, retrieval-quality, and embedding-pipeline tests. On a clean checkout it runs green: 148 passing and 2 skipped, the two skips being the lateral-movement and data-exfiltration positive cases gated on detectors not yet registered in the incident pipeline (Section 8.1).
+
+**Coverage report (REQ-T2).** `backend-test` runs `pytest` with `--cov=backend --cov-report=term --cov-report=xml` and a `--cov-fail-under=60` gate, and publishes the Cobertura `coverage.xml` as a GitLab `coverage_report` artifact with a `coverage:` regex on the `TOTAL` line. Measured coverage is about 82% project-wide, comfortably over the 60% floor. The stricter REQ-T2 clause (90% specifically on the bias-filter module) is not yet enforced as a per-module gate; that would need a `[tool.coverage]` configuration and is the remaining coverage item.
+
+**Bias harness at 100% (REQ-T1).** The 25-case bias harness (Section 8.3) passes in full; a single false alert against a protected attribute is a Sprint 2 closure blocker, so this is the highest-priority green.
+
+**Known gaps (remaining for full 2.7 credit).**
+
+- **Per-module coverage gate.** The 60% project-wide floor is enforced, but the REQ-T2 90%-on-the-bias-filter clause is not yet a per-module gate (see the coverage note above).
+- **Frontend and specialised layers.** *(Sprint 3 update)* `backend-lint` remains `allow_failure`, but the frontend now has dedicated CI lanes: `frontend-test` (enforced — Vitest component suite incl. the REQ-S11 XSS smoke test, REQ-T4) and `frontend-e2e` (Playwright + axe WCAG bucket over the four screens plus the functional e2e suite, REQ-T6; `allow_failure` until the runners cache browsers, then enforced). The security/adversarial (REQ-T5) bucket is still pending.
+
+CI runs the full suite, the coverage report is submitted, and the bias harness passes 100%; the per-module coverage gate and the frontend/security/WCAG lanes remain as noted.
 
 ---
 

@@ -14,7 +14,8 @@ from backend.orchestrator.agent.tools import matched_event, sanitize_user_id
 def test_tool_definitions_cover_the_four_spec_tools():
     names = {t["name"] for t in TOOL_DEFINITIONS}
     assert names == {
-        "query_logs", "find_pattern", "correlate_sequence", "retrieve_playbook"
+        "query_logs", "find_pattern", "correlate_sequence",
+        "correlate_causal_chain", "retrieve_playbook"
     }
     for tool in TOOL_DEFINITIONS:
         assert tool["description"]

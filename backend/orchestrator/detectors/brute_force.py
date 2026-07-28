@@ -17,7 +17,8 @@ def parse_timestamp(ts: str) -> datetime:
 def is_internal_ip(ip: str) -> bool:
     """True for internal (private) addresses. Per attack_signatures.md a
     brute-force IoC requires an *external* source IP, so failures from the
-    internal 10.0.x.x range are not a brute-force pattern."""
+    internal 10.0.x.x range are not a brute-force pattern. """
+    # TODO: CRITICAL. This is a false assumption. Insider threat, compromised machine can both lead to brute forces from internal IPs
     return bool(ip) and ip.startswith("10.")
 
 
@@ -57,28 +58,62 @@ def detect_brute_force(logs: list[dict]) -> list[dict]:
             ]
 
             if len(window_events) >= THRESHOLD:
+                # The successful login that concludes the sequence (credential
+                # compromise marker). Cited alongside the failures per the
+                # trace requirements: first ATK-, last ATK-, AND the success
+                # event id. Not counted as a failure.
+                threshold_time = parse_timestamp(
+                    window_events[THRESHOLD - 1]["timestamp"]
+                )
+                successes = [
+                    e for e in logs
+                    if e.get("action") == "login"
+                    and e.get("status") == "success"
+                    and e.get("source_ip") == ip
+                    and threshold_time < parse_timestamp(e["timestamp"]) <= t0 + WINDOW
+                ]
+                success_event = min(
+                    successes, key=lambda e: e["timestamp"], default=None
+                )
+                if success_event is None:
+                    continue
+
+                success_time = parse_timestamp(success_event["timestamp"])
+                cited_failures = [
+                    e for e in window_events
+                    if parse_timestamp(e["timestamp"]) < success_time
+                ]
+                cited = [e["event_id"] for e in cited_failures]
+                cited.append(success_event["event_id"])
+                summary = (
+                    f"IP {ip} made {len(cited_failures)} failed login attempts within "
+                    f"5 minutes. This matches a brute force pattern. "
+                    f"The sequence concluded with a successful login "
+                    f"({success_event['event_id']}), indicating credential "
+                    f"compromise. Access from this IP should be blocked "
+                    f"immediately pending review."
+                )
                 incidents.append({
                     "attack_type": "brute_force",
                     "recommended_action": "BLOCK_IP",
                     "source_ip": ip,
                     "user_ids": sorted({
-                        e["user_id"] for e in window_events if e.get("user_id")
+                        e["user_id"] for e in cited_failures if e.get("user_id")
                     }),
                     "triggering_iocs": [
-                        f"{len(window_events)} failed logins from {ip}",
+                        f"{len(cited_failures)} failed logins from {ip}",
                         f"Within a {WINDOW_MINUTES}-minute window",
-                        f"Window: {window_events[0]['timestamp']} → {window_events[-1]['timestamp']}",
+                        (
+                            f"Window: {cited_failures[0]['timestamp']} → "
+                            f"{success_event['timestamp']}"
+                        ),
                     ],
-                    "event_ids_cited": [e["event_id"] for e in window_events],
+                    "event_ids_cited": cited,
                     "playbook_ref": "Section 3.2 — Brute Force Response",
-                    "plain_language_summary": (
-                        f"IP {ip} made {len(window_events)} failed login attempts within "
-                        f"5 minutes. This matches a brute force pattern. "
-                        f"Access from this IP should be blocked immediately pending review."
-                    ),
+                    "plain_language_summary": summary,
                 })
                 # Move past this window before looking for another incident from same IP
-                last_incident_end = parse_timestamp(window_events[-1]["timestamp"])
+                last_incident_end = success_time
 
     return incidents
 

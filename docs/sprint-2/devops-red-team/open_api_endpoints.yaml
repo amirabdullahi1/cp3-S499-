@@ -4,9 +4,13 @@ info:
   title: ACIRO API
   description: API for security incident detection, log querying, and tracing.
   version: 1.0.0
+  license:
+    name: Unlicensed
 servers:
   - url: http://localhost:8000
     description: Development
+  - url: /
+    description: Current API host
 paths:
   /incidents:
     get:
@@ -25,22 +29,20 @@ paths:
           in: query
           schema:
             type: string
-            enum: [
-              "brute_force_authentication",
-              "data_exfiltration",
-              "lateral_movement",
-              "privilege_escalation"
-            ]
+            enum:
+              - brute_force_authentication
+              - data_exfiltration
+              - lateral_movement
+              - privilege_escalation
         - name: severity
           in: query
           schema:
             type: string
-            enum: [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ]
+            enum:
+              - low
+              - medium
+              - high
+              - critical
       responses:
         '200':
           description: Detected security incident listing listed successfully
@@ -327,8 +329,93 @@ paths:
                 $ref: '#/components/schemas/AddUpdateSecurityPlaybookError'
 
 
+  /events/{event_id}:
+    get:
+      operationId: getEvent
+      summary: Raw log event detail (bias-sanitised) for reasoning-trace round-trips
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Raw log event returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailResponse'
+        '404':
+          description: Event not found
+
+
+  /system-config:
+    get:
+      operationId: getSystemConfig
+      summary: Current console system configuration
+      responses:
+        '200':
+          description: System configuration returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemConfig'
+        '400':
+          description: Invalid configuration request
+    put:
+      operationId: updateSystemConfig
+      summary: Update the console system configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemConfig'
+      responses:
+        '200':
+          description: System configuration updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemConfig'
+        '422':
+          description: Configuration payload failed validation
+
+
 components:
   schemas:
+    EventDetailResponse:
+      type: object
+      required: [event_id, fields, context, context_note]
+      properties:
+        event_id:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: Raw log fields as ingested (user_id bias-sanitised per REQ-S1).
+        context:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: Protected attributes — transparency context only, never a detection signal.
+        context_note:
+          type: string
+    SystemConfig:
+      type: object
+      required: [llmEndpoint, refreshInterval, enableNotifications]
+      properties:
+        llmEndpoint:
+          type: string
+        refreshInterval:
+          type: integer
+          description: Frontend live-refresh cadence in seconds.
+        enableNotifications:
+          type: boolean
     IncidentListResponse:
       type: object
       required: [incidents, total_count, limit, offset]
@@ -363,6 +450,18 @@ components:
       required: [text]
       properties:
         text: {type: string}
+        history:
+          type: array
+          description: >-
+            Optional prior conversation turns for multi-turn context (Tier-3
+            follow-ups). Sent by the frontend; consumed by the orchestrator's
+            chat path once the AI-orchestration backend half lands.
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: {type: string, enum: ["user", "assistant"]}
+              content: {type: string}
     QueryResponse:
       type: object
       required: [summary, matched_events, playbook_section]
@@ -433,6 +532,14 @@ components:
         confidence: {type: number}
         plain_language_summary: {type: string}
         bias_check_passed: {type: boolean}
+        # LOG-SPEC §7 trace format: technical IoC fields cited by the trace,
+        # and demographic fields present on the events but ignored by detection.
+        ioc_fields_used:
+          type: array
+          items: {type: string}
+        demographic_fields_ignored:
+          type: array
+          items: {type: string}
         contextual_metadata:
           type: object
           required: [target_user_department, target_user_seniority, note]

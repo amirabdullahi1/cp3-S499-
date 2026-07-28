@@ -53,6 +53,13 @@ export interface PlaybookCitation {
   title: string;
   page: number;
   url: string;
+  /** Cosine similarity of the retrieved chunk; null on the static-fallback
+   * path (no RAG store registered). */
+  score?: number | null;
+  /** Source playbook stem, for deep-linking into the served PDF at `page`. */
+  pdf_name?: string | null;
+  /** The retrieved chunk verbatim — the exact sentences the citation rests on. */
+  excerpt?: string | null;
 }
 
 export interface ContextualMetadata {
@@ -85,6 +92,26 @@ export interface QueryResponse {
   summary: string;
   matched_events: MatchedLogEvent[];
   playbook_section: string | null;
+  playbook_page?: number | null;
+  playbook_pdf_name?: string | null;
+  /** Tier-3 correlation steps (optional — proposed to AI Orchestration for
+   * the causal-chain demo; rendered only when present and well-formed). */
+  chain?: CausalChainStep[];
+  tool_trace?: ToolTraceEntry[];
+  total_elapsed_ms?: number;
+}
+
+export interface ToolTraceEntry {
+  tool: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  elapsed_ms?: number;
+}
+
+export interface CausalChainStep {
+  step: number;
+  description: string;
+  event_ids: string[];
 }
 
 export interface BiasProxyListResponse {
@@ -107,6 +134,14 @@ export interface EventDetail {
 export interface StatusMessageResponse {
   status: string;
   message: string;
+}
+
+export interface ChaosEngineLiveTriggerResponse {
+  status: string;
+  message: string;
+  seed: number;
+  event_count: number;
+  generated_at: string;
 }
 
 export interface HealthResponse {
@@ -151,14 +186,32 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  return parseResponse<T>(res);
+}
+
+/** Shared response handling: tolerant of non-JSON bodies, and surfaces a
+ * plain-string `detail` verbatim (stringifying it showed literal JSON quotes). */
+async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Non-JSON error bodies (e.g. a proxy's HTML 502) must not crash here.
+    data = text;
+  }
 
   if (!res.ok) {
+    const rawDetail =
+      data && typeof data === "object" && "detail" in data
+        ? (data as { detail: unknown }).detail
+        : null;
     const detail =
-      (data && typeof data === "object" && "detail" in data
-        ? JSON.stringify((data as { detail: unknown }).detail)
-        : res.statusText) || `HTTP ${res.status}`;
+      (typeof rawDetail === "string"
+        ? rawDetail
+        : rawDetail != null
+          ? JSON.stringify(rawDetail)
+          : res.statusText) || `HTTP ${res.status}`;
     throw new ApiError(res.status, detail, data);
   }
   return data as T;
@@ -198,10 +251,18 @@ export function getIncidentTrace(
   );
 }
 
-export function queryLogs(text: string): Promise<QueryResponse> {
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export function queryLogs(
+  text: string,
+  history?: ChatMessage[],
+): Promise<QueryResponse> {
   return request<QueryResponse>(`/api/query`, {
     method: "POST",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, history: history?.length ? history : undefined }),
   });
 }
 
@@ -219,6 +280,15 @@ export function configureChaosEngine(
   return request<StatusMessageResponse>(`/api/chaos-engine`, {
     method: "POST",
     body: JSON.stringify(cfg),
+  });
+}
+
+/** Chaos Engine v2 — Live Trigger (Sprint 3). Takes no input: the seed is
+ * drawn server-side at request time so this can never replay a pre-staged
+ * run. See docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md. */
+export function triggerChaosEngineV2(): Promise<ChaosEngineLiveTriggerResponse> {
+  return request<ChaosEngineLiveTriggerResponse>(`/api/chaos-engine/live-trigger`, {
+    method: "POST",
   });
 }
 
@@ -252,16 +322,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
   } catch (cause) {
     throw new ApiError(0, `Cannot reach the API at ${BASE_URL}.`, cause);
   }
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const detail =
-      data && typeof data === "object" && "detail" in data
-        ? JSON.stringify((data as { detail: unknown }).detail)
-        : res.statusText;
-    throw new ApiError(res.status, detail || `HTTP ${res.status}`, data);
-  }
-  return data as T;
+  return parseResponse<T>(res);
 }
 
 export function uploadPlaybook(

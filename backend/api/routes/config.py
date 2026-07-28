@@ -8,17 +8,21 @@ optional LLM endpoint.
 """
 
 import os
+import random
 import shutil
 import subprocess
 import sys
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
 import duckdb
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from backend.log_store.loader import insert_events
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from backend.log_store.loader import ndjson_columns_literal, replace_events
 from pydantic import BaseModel
+import random 
 
 from backend.api.models.requests import (
     ChaosConfigurationRequest,
@@ -27,11 +31,18 @@ from backend.api.models.requests import (
 from backend.api.models.responses import (
     AddUpdateSecurityPlaybookResponse,
     ChaosConfigurationResponse,
+    ChaosEngineLiveTriggerResponse,
     UpdateDetectorConfidenceThresholdResponse,
 )
-from backend.orchestrator.engine import set_confidence_threshold
+from backend.orchestrator.engine import (
+    _all_incidents,
+    invalidate_detection_cache,
+    set_confidence_threshold,
+)
 
 router = APIRouter()
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 CHAOS_ENGINE_SCRIPT = BASE_DIR / "backend" / "chaos_engine" / "chaos_engine.py"
@@ -83,31 +94,50 @@ class LogUploadResponse(BaseModel):
 @router.post("/chaos-engine", response_model=ChaosConfigurationResponse)
 async def configure_chaos_engine(
     config: ChaosConfigurationRequest,
+    background_tasks: BackgroundTasks,
 ) -> ChaosConfigurationResponse:
-    """Regenerate the synthetic corpus and re-ingest it into the log store."""
+    """Regenerate the synthetic corpus, re-ingest it, and start detection immediately.
+
+    Detection is kicked off as a background task so the clock starts running
+    the moment ingestion finishes — not when the Threat Dashboard is first opened.
+    This is critical for meeting the spec §6 latency gate (first reasoning trace
+    within 5 minutes of chaos trigger).
+    """
     try:
         # Validate and parse inputs
         seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
+        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 10000
         
         # 1. Run chaos engine -> produce logs.jsonl
         subprocess.run([
-            sys.executable, 
-            str(CHAOS_ENGINE_SCRIPT), 
-            "--seed", str(seed_val), 
+            sys.executable,
+            str(CHAOS_ENGINE_SCRIPT),
+            "--seed", str(seed_val),
             "--count", str(count_val)
         ], check=True, capture_output=True, text=True)
-        
-        # 2. Reads logs.jsonl and inserts into DuckDB via /logs/load endpoint logic
+
+        # 2. Reads logs.jsonl and replaces the raw_logs table with this run's
+        # corpus. A full replace (not insert_events' append) because every
+        # chaos-engine run renumbers event_ids from ATK-00001/EVT-00001, so a
+        # second reseed would otherwise collide on the event_id PRIMARY KEY
+        # and be silently rejected, leaving the first-ever corpus in place.
         with open(LOGS_JSONL.as_posix(), "r") as f:
-            events = [json.loads(line) for line in f if line.strip()]   # parses each line into dict, ignoring empty lines
-        
-        insert_events(events)   # from loader.py, writes dicts to DuckDB
-            
+            events = [json.loads(line) for line in f if line.strip()]
+
+        replace_events(events)   # replaces DuckDB raw_logs wholesale
+
+        # Invalidate the stale cache, then immediately schedule detection as a
+        # background task. FastAPI runs background tasks after the response is
+        # sent, in a thread pool. This means the admin panel response returns
+        # instantly while detection (including parallel RAG + future LLM calls)
+        # runs in the background — maximising the time budget for spec §6.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
+
         return ChaosConfigurationResponse(
             status="success",
             message=f"Chaos engine configured (seed={seed_val}, count={count_val}) "
-                    "and data re-ingested.",
+                    "and data re-ingested. Detection running in background.",
         )
     except subprocess.CalledProcessError as e:
         raise HTTPException(
@@ -116,6 +146,76 @@ async def configure_chaos_engine(
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"An error occurred: {e}")
+
+
+# Sprint 3 spec (3.2 Chaos Engine v2 — Scaled Generator): 10,000 logs per live run.
+LIVE_TRIGGER_EVENT_COUNT = 10_000
+GROUND_TRUTH_JSON = BASE_DIR / "backend" / "chaos_engine" / "ground_truth.json"
+
+
+@router.post("/chaos-engine/live-trigger", response_model=ChaosEngineLiveTriggerResponse)
+async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
+    """Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout).
+
+    Takes no input: the seed is drawn server-side, at request time, from a
+    non-deterministic source so this endpoint can never replay a pre-staged
+    run. Generates 10,000 events, then replaces (not appends to) the
+    ``raw_logs`` table so the corpus served to the rest of the system is
+    exactly this run's output.
+    """
+    seed = random.SystemRandom().randint(0, 2**31 - 1)
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                str(CHAOS_ENGINE_SCRIPT),
+                "--seed", str(seed),
+                "--count", str(LIVE_TRIGGER_EVENT_COUNT),
+                "--output", str(LOGS_JSONL),
+                "--ground-truth", str(GROUND_TRUTH_JSON),
+            ],
+            check=True, capture_output=True, text=True,
+        )
+
+        with open(LOGS_JSONL, "r") as f:
+            event_count = sum(1 for line in f if line.strip())
+
+        # Full replace (mirrors /logs/load) rather than insert_events()'s
+        # append: event_ids are sequential per run (ATK-00001, EVT-00001, ...)
+        # so re-ingesting a second live run would collide on the raw_logs
+        # primary key instead of showing the fresh corpus.
+        DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+        conn = duckdb.connect(str(DB_FILE))
+        try:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_logs AS "
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
+            )
+        finally:
+            conn.close()
+
+        invalidate_detection_cache()
+
+        return ChaosEngineLiveTriggerResponse(
+            status="success",
+            message=(
+                f"Chaos Engine v2 generated {event_count:,} events live "
+                f"(seed={seed}) and replaced the log store."
+            ),
+            seed=seed,
+            event_count=event_count,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Failed to run chaos engine v2 (seed={seed}): {e.stderr}",
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(
+            status_code=422, detail=f"Live trigger failed (seed={seed}): {e}"
+        )
+
 
 @router.post("/detectors", response_model=UpdateDetectorConfidenceThresholdResponse)
 async def configure_detectors(
@@ -144,10 +244,11 @@ async def upload_playbook(
 
         extracted = ""
         try:
-            from pypdf import PdfReader
+            from backend.rag.pdf_extract import extract_pdf_marked_text
 
-            reader = PdfReader(str(destination))
-            extracted = "\n".join((page.extract_text() or "") for page in reader.pages)
+            # Page-marked text ([[PAGE:n]] between pages) so chunk_playbook can
+            # record the page number every citation needs.
+            extracted = extract_pdf_marked_text(destination)
         except Exception as e:  # noqa: BLE001 - extraction is best-effort
             print(f"[playbooks] text extraction skipped: {e}")
 
@@ -156,16 +257,47 @@ async def upload_playbook(
                 extracted, encoding="utf-8"
             )
 
+        # Index into the vector store so retrieval/citations work immediately.
+        # Best-effort: uploading still succeeds if the embedding model is not
+        # available in this environment, but the response says so.
+        indexed = 0
+        index_note = ""
+        if extracted.strip():
+            try:
+                from backend.api.deps import get_policy_store
+
+                indexed = get_policy_store().ingest_playbook(stem, extracted)
+            except Exception as e:  # noqa: BLE001
+                index_note = f" Vector indexing skipped: {e}"
+                print(f"[playbooks] vector indexing skipped: {e}")
+
         return AddUpdateSecurityPlaybookResponse(
             status="success",
-            message=f"Playbook '{stem}' saved as {safe_name}.",
+            message=(
+                f"Playbook '{stem}' saved as {safe_name}."
+                + (f" Indexed {indexed} chunk(s) into the vector store."
+                   if indexed else index_note)
+            ),
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"Failed to save playbook: {e}")
 
 
+@router.get("/playbooks/{filename}")
+async def get_playbook_pdf(filename: str) -> FileResponse:
+    """Serve a stored playbook PDF by filename (path traversal safe)."""
+    safe = Path(filename).name
+    path = PLAYBOOKS_DIR / safe
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail="Playbook not found")
+    return FileResponse(str(path), media_type="application/pdf")
+
+
 @router.post("/logs/load", response_model=LogUploadResponse)
-async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
+async def load_logs(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+) -> LogUploadResponse:
     """Upload a JSONL log corpus and re-ingest it into the log store."""
     if not (file.filename or "").endswith(".jsonl"):
         return LogUploadResponse(
@@ -180,12 +312,16 @@ async def load_logs(file: UploadFile = File(...)) -> LogUploadResponse:
         try:
             conn.execute(
                 "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');"
+                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
             )
         finally:
             conn.close()
+        # Same eager-start pattern as /chaos-engine.
+        invalidate_detection_cache()
+        background_tasks.add_task(_all_incidents)
         return LogUploadResponse(
-            message=f"Loaded {file.filename} ({len(content)} bytes).", status="success"
+            message=f"Loaded {file.filename} ({len(content)} bytes). Detection running in background.",
+            status="success",
         )
     except Exception as e:  # noqa: BLE001
         return LogUploadResponse(message=f"Failed to load logs: {e}", status="error")

@@ -38,6 +38,11 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action;
 }
 
+/** "find_pattern" -> "find pattern" for the tool-trace dropdown. */
+export function toolLabel(tool: string): string {
+  return tool.replace(/_/g, " ");
+}
+
 /** Format an ISO timestamp compactly; returns the raw string if unparseable. */
 export function formatTimestamp(iso: string): string {
   if (!iso) return "—";

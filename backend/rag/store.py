@@ -30,6 +30,23 @@ from typing import Any, Protocol
 LOG_COLLECTION = "aciro_logs"
 PLAYBOOK_COLLECTION = "aciro_playbooks"
 
+# Cosine-similarity floor below which a playbook retrieval is rejected as "no
+# relevant section found" instead of citing the nearest (wrong) chunk. Override
+# with ACIRO_RAG_MIN_SCORE; tune against the negative-case demo (a query for an
+# attack the playbook does not cover must score below this). 0.45 was set from
+# measured MiniLM score distributions over the ACIRO playbook: on-scope attack
+# queries score 0.63-0.70, while the worst off-scope query ("SQL injection
+# attempt on the login form", which shares login vocabulary with section 3.3)
+# scores 0.40 — the original 0.30 floor let it through.
+_DEFAULT_MIN_SCORE = 0.45
+
+
+def _min_score_default() -> float:
+    try:
+        return float(os.environ.get("ACIRO_RAG_MIN_SCORE", _DEFAULT_MIN_SCORE))
+    except ValueError:
+        return _DEFAULT_MIN_SCORE
+
 # Stable namespace so the same chunk always maps to the same point id.
 _ID_NAMESPACE = uuid.UUID("c1f0a7d4-2b6e-4e7a-9c3d-8f5a1b2c3d4e")
 
@@ -91,14 +108,57 @@ def _heading(paragraph: str) -> str | None:
     return None
 
 
+# Page marker emitted by backend/rag/pdf_extract.py between the text of
+# consecutive PDF pages, always on a paragraph of its own.
+_PAGE_MARKER_RE = re.compile(r"^\[\[PAGE:(\d+)\]\]$")
+
+_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _overlap_tail(text: str, target: int = 80) -> str:
+    """Whole trailing sentence(s) of *text* totalling at least *target* chars,
+    carried into the chunk that starts on the next page so pagination never
+    truncates a sentence mid-thought."""
+    flat = " ".join(text.split())
+    if not flat:
+        return ""
+    sentences = _SENTENCE_END_RE.split(flat)
+    tail: list[str] = []
+    length = 0
+    for sent in reversed(sentences):
+        tail.insert(0, sent)
+        length += len(sent) + (1 if length else 0)
+        if length >= target:
+            break
+    joined = " ".join(tail)
+    if len(joined) > 4 * target:
+        # Badly extracted text can lack sentence punctuation entirely; fall
+        # back to the last ~target chars snapped to a word boundary.
+        joined = joined[-(4 * target):]
+        cut = joined.find(" ")
+        joined = joined[cut + 1:] if cut != -1 else joined
+    return joined
+
+
 def chunk_playbook(
-    name: str, content: str, max_chars: int = 800
+    name: str,
+    content: str,
+    max_chars: int = 800,
+    page_overlap_chars: int = 80,
 ) -> list[dict[str, Any]]:
     """Split free-text playbook content into embeddable chunks.
 
-    Paragraphs (blank-line separated) are greedily packed up to max_chars. Each
-    chunk records the most recent markdown heading as its section/title so the
-    trace citation has something to point at.
+    A markdown heading starts a new chunk, so a chunk never spans two sections
+    and is always labeled with the heading that governs its text (this is what a
+    citation points at). Within one section, paragraphs are greedily packed up to
+    max_chars, so a long section may split into several chunks that share its
+    section/title.
+
+    ``[[PAGE:n]]`` markers (see pdf_extract.py) set the ``page`` recorded on
+    subsequent chunks. A page boundary closes the open chunk, and the chunk that
+    starts on the new page begins with the previous chunk's trailing sentences
+    (>= page_overlap_chars) recorded in ``overlap_chars``. Content without
+    markers chunks exactly as before, with page=None.
     """
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", content) if p.strip()]
     chunks: list[dict[str, Any]] = []
@@ -106,9 +166,13 @@ def chunk_playbook(
     cur_len = 0
     section: str | None = None
     idx = 0
+    page: int | None = None
+    chunk_page: int | None = None
+    chunk_overlap = 0
+    pending_overlap = ""
 
     def flush() -> None:
-        nonlocal current, cur_len, idx
+        nonlocal current, cur_len, idx, chunk_overlap
         if not current:
             return
         chunks.append(
@@ -118,18 +182,43 @@ def chunk_playbook(
                 "name": name,
                 "section": section or name,
                 "title": section or name,
+                "page": chunk_page,
+                "overlap_chars": chunk_overlap,
             }
         )
         idx += 1
         current = []
         cur_len = 0
+        chunk_overlap = 0
 
     for para in paragraphs:
+        marker = _PAGE_MARKER_RE.match(para)
+        if marker:
+            if current:
+                prev_text = "\n\n".join(current)
+                flush()
+                pending_overlap = _overlap_tail(prev_text, page_overlap_chars)
+            page = int(marker.group(1))
+            continue
         heading = _heading(para)
         if heading:
-            section = heading
-        if current and cur_len + len(para) > max_chars:
+            # New section: close the previous chunk before switching the label,
+            # so the heading paragraph begins a fresh chunk under its own section.
+            # Cross-page overlap is dropped here — it belongs to the previous
+            # section and would mislabel the citation.
             flush()
+            pending_overlap = ""
+            section = heading
+        elif current and cur_len + len(para) > max_chars:
+            # Same-section overflow: split into another chunk with the same label.
+            flush()
+        if not current:
+            chunk_page = page
+            if pending_overlap:
+                current.append(pending_overlap)
+                cur_len += len(pending_overlap)
+                chunk_overlap = len(pending_overlap)
+            pending_overlap = ""
         current.append(para)
         cur_len += len(para)
     flush()
@@ -266,8 +355,15 @@ class QdrantBackend:
         top_k: int,
         with_vectors: bool = False,
     ) -> list[dict[str, Any]]:
-        results = self._client.search(
-            collection, query_vector=vector, limit=top_k, with_payload=True
+        # qdrant-client >= 1.14 removed the old .search(); query_points() is the
+        # current API. (Also actually request vectors when with_vectors is set —
+        # the old call never passed with_vectors, so MMR got None vectors.)
+        response = self._client.query_points(
+            collection,
+            query=vector,
+            limit=top_k,
+            with_payload=True,
+            with_vectors=with_vectors,
         )
         return [
             {
@@ -276,7 +372,7 @@ class QdrantBackend:
                 "payload": h.payload or {},
                 **({"vector": h.vector} if with_vectors else {}),
             }
-            for h in results
+            for h in response.points
         ]
 
 
@@ -385,7 +481,7 @@ class PolicyStore:
                     redundancy = 0.0
                 mmr_score = lambda_mult * relevance - (1 - lambda_mult) * redundancy
                 if mmr_score > best_scored:
-                    best_idx, best_score = i, mmr_score
+                    best_idx, best_scored = i, mmr_score
             selected.append(pool.pop(best_idx))
         return selected
 
@@ -418,29 +514,38 @@ class PolicyStore:
         }
 
     def _top_playbook_section(self, text: str) -> str | None:
-        hits = self._search(PLAYBOOK_COLLECTION, text, top_k=1)
-        if not hits:
+        citation = self.get_playbook_citation(text)
+        if citation is None:
             return None
-        payload = hits[0]["payload"]
-        section = payload.get("section")
-        title = payload.get("title")
+        section = citation["section"]
+        title = citation["title"]
         if section and title and section != title:
             return f"{section}: {title}"
         return section or title or None
 
-    def get_playbook_citation(self, query: str) -> dict[str, Any] | None:
+    def get_playbook_citation(
+        self, query: str, min_score: float | None = None
+    ) -> dict[str, Any] | None:
         """Citation lookup for the reasoning engine / GET /incidents/{id}/trace.
 
-        Returns {section, title, page, url}. page/url stay None until the
-        /playbooks ingest contract carries them (open spec gap).
+        Returns {section, title, page, url, score, chunk_id, text}, or None when
+        the playbook collection is empty OR the best hit scores below min_score
+        (default: ACIRO_RAG_MIN_SCORE or 0.30) — the "no relevant section found"
+        path, so an uncovered attack vector is never given a fabricated citation.
         """
+        floor = _min_score_default() if min_score is None else min_score
         hits = self._search(PLAYBOOK_COLLECTION, query, top_k=1)
-        if not hits:
+        if not hits or hits[0]["score"] < floor:
             return None
-        payload = hits[0]["payload"]
+        hit = hits[0]
+        payload = hit["payload"]
         return {
             "section": payload.get("section"),
             "title": payload.get("title"),
-            "page": None,
+            "page": payload.get("page"),
             "url": None,
+            "score": hit["score"],
+            "chunk_id": payload.get("chunk_id"),
+            "name": payload.get("name"),
+            "text": payload.get("text"),
         }

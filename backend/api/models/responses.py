@@ -10,6 +10,19 @@ class MatchedLogEvent(BaseModel):
     user_id: str
 
 
+class CausalChainStep(BaseModel):
+    """One step in a multi-phase causal attack chain (Tier 3)."""
+    label: str
+    event_ids: list[str]
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    source_ip: Optional[str] = None
+    user_id: Optional[str] = None
+    session_id: Optional[str] = None
+    action_summary: str = ""
+    link_to_next: Optional[str] = None
+
+
 class IncidentResponse(BaseModel):
     incident_id: str
     attack_type: str
@@ -29,6 +42,11 @@ class QueryResponse(BaseModel):
     summary: str
     matched_events: list[MatchedLogEvent]
     playbook_section: Optional[str] = None
+    playbook_page: Optional[int] = None
+    playbook_pdf_name: Optional[str] = None
+    tool_trace: list[dict] = []
+    total_elapsed_ms: float = 0.0
+    chain: list[CausalChainStep] = []
 
 
 class UpdateDetectorConfidenceThresholdResponse(BaseModel):
@@ -49,6 +67,22 @@ class HealthStateResponse(BaseModel):
 class ChaosConfigurationResponse(BaseModel):
     status: str
     message: str
+
+# --- POST /chaos-engine/live-trigger ------------------------------------------
+
+class ChaosEngineLiveTriggerResponse(BaseModel):
+    """Chaos Engine v2 live trigger — Sprint 3 Incident Shootout.
+
+    seed is generated server-side at request time (never client-supplied) so
+    the Admin Panel button and CLI script cannot be used to replay a
+    pre-staged run; the value is echoed back so the presenter can read it out
+    to the room as proof of a fresh, live generation.
+    """
+    status: str
+    message: str
+    seed: int
+    event_count: int
+    generated_at: str
 
 # --- POST /logs/load -------------------------------------------------------
 
@@ -98,6 +132,14 @@ class PlaybookCitation(BaseModel):
     title: str
     page: int
     url: str
+    # Cosine similarity of the retrieved chunk (None on the static-fallback
+    # path). Surfaced so the Reasoning Dashboard can show retrieval provenance.
+    score: Optional[float] = None
+    # Source playbook stem, used to deep-link GET /api/playbooks/{name}.pdf#page=N
+    pdf_name: Optional[str] = None
+    # The retrieved chunk verbatim, so the UI can show (and highlight) the exact
+    # playbook sentences the recommendation rests on.
+    excerpt: Optional[str] = None
 
 
 class ContextualMetadata(BaseModel):
@@ -116,6 +158,10 @@ class TracingCitingResponse(BaseModel):
     confidence: float
     plain_language_summary: str
     bias_check_passed: bool
+    # LOG-SPEC §7 trace format: technical IoC fields cited, demographic fields
+    # present-but-ignored. Defaults keep older cached payloads valid.
+    ioc_fields_used: list[str] = []
+    demographic_fields_ignored: list[str] = []
     contextual_metadata: ContextualMetadata
 
 

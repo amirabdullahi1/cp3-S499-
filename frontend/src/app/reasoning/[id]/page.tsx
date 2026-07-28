@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import {
   ApiError,
+  BASE_URL,
   getIncidentTrace,
   type TracingCitingResponse,
 } from "@/lib/api";
@@ -19,9 +20,48 @@ import {
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
 import { formatTimestamp } from "@/lib/format";
 
+/** First sentence (or 180 chars) of the retrieved chunk — enough to verify the
+ * citation without dumping a whole page of playbook into the panel. */
+function excerptSnippet(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const stop = clean.indexOf(". ");
+  const cut = stop > 60 ? stop + 1 : Math.min(clean.length, 180);
+  return clean.slice(0, cut) + (cut < clean.length ? "…" : "");
+}
+
+/** Link into the in-app PDF.js viewer, which opens the served playbook at the
+ * cited page AND highlights the retrieved passage. Chrome's built-in PDF
+ * viewer ignores `#search=`, so routing through /playbook is what makes the
+ * highlight actually appear. The PDF url itself stays absolute (BASE_URL):
+ * there is no /api rewrite, so a relative one would hit the Next server. */
+function playbookHref(c: {
+  pdf_name?: string | null;
+  page?: number | null;
+  excerpt?: string | null;
+}): string {
+  const pdf = `${BASE_URL}/api/playbooks/${encodeURIComponent((c.pdf_name ?? "") + ".pdf")}`;
+  const q = new URLSearchParams({ file: pdf });
+  if (c.page) q.set("page", String(c.page));
+  if (c.excerpt) {
+    // A short, distinctive phrase matches more reliably than a long one.
+    const phrase = c.excerpt.replace(/\s+/g, " ").trim().split(" ").slice(0, 8).join(" ");
+    if (phrase) q.set("search", phrase);
+  }
+  return `/playbook?${q.toString()}`;
+}
+
+/** decodeURIComponent that never throws on a malformed %-sequence. */
+function safeDecode(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 export default function ReasoningDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
 
   const [trace, setTrace] = useState<TracingCitingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,13 +174,17 @@ export default function ReasoningDetailPage() {
               {trace.triggering_iocs.length === 0 ? (
                 <StateBlock state="empty" message="No IoCs recorded for this incident." />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full border-collapse text-sm">
+                    <caption className="sr-only">
+                      Indicators of compromise that triggered this detection
+                    </caption>
                     <thead>
                       <tr className="border-b border-line text-left">
                         {["Event ID", "Field", "Value", "Timestamp"].map((h) => (
                           <th
                             key={h}
+                            scope="col"
                             className="px-4 py-2.5 col-head"
                           >
                             {h}
@@ -206,7 +250,37 @@ export default function ReasoningDetailPage() {
                   <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted">
                     <span>§ {trace.playbook_citation.section || "—"}</span>
                     <span>page {trace.playbook_citation.page || "—"}</span>
+                    {/* Retrieval provenance: proves the citation was retrieved
+                        (similarity score) rather than hardcoded. */}
+                    {typeof trace.playbook_citation.score === "number" && (
+                      <span title="Cosine similarity of the retrieved playbook chunk">
+                        similarity {trace.playbook_citation.score.toFixed(2)}
+                      </span>
+                    )}
                   </div>
+                  {trace.playbook_citation.pdf_name && (
+                    <a
+                      href={playbookHref(trace.playbook_citation)}
+                      className="mono w-fit text-xs text-accent hover:underline"
+                    >
+                      Open playbook at page {trace.playbook_citation.page || "—"}, passage highlighted ›
+                    </a>
+                  )}
+                  {trace.playbook_citation.excerpt && (
+                    <figure className="mt-1 border-l-2 border-accent-dim pl-3">
+                      <figcaption className="panel-label mb-1">
+                        Retrieved text
+                      </figcaption>
+                      {/* The exact chunk the citation rests on, so the claim is
+                          verifiable in-page. <mark> carries the highlight
+                          semantically, not by colour alone (WCAG 1.4.1). */}
+                      <blockquote className="text-xs leading-relaxed text-muted">
+                        <mark className="bg-transparent text-text underline decoration-accent-dim decoration-2 underline-offset-2">
+                          {excerptSnippet(trace.playbook_citation.excerpt)}
+                        </mark>
+                      </blockquote>
+                    </figure>
+                  )}
                   {trace.playbook_citation.url && (
                     <p className="mono break-all text-xs text-faint">
                       {trace.playbook_citation.url}

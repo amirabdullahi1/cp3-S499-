@@ -14,6 +14,7 @@ build/
 # testing
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 
 # environment variables
@@ -46,9 +47,19 @@ frontend/.env.development.local
 frontend/.env.test.local
 frontend/.env.production.local
 
+# frontend test outputs (Playwright)
+frontend/test-results/
+frontend/playwright-report/
+
 # ── OS ────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+
+# ── Logs ──────────────────────────────────────────────
+*.log
+
+# ── Build cache ───────────────────────────────────────
+*.tsbuildinfo
 
 # ── IDE ───────────────────────────────────────────────
 .vscode/
@@ -65,3 +76,8 @@ frontend/next-env.d.ts
 /scratch_wireframes/
 backend/playbooks/Smoke.pdf
 backend/playbooks_extracted/Smoke.txt
+tmp/
+
+docs/sprint-3/demo_grade.md
+.worktreeinclude
+frontend/public/pdfjs/

@@ -33,7 +33,8 @@ def test_default_model(monkeypatch):
 def test_to_ollama_tools_shape():
     tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
     assert {t["function"]["name"] for t in tools} == {
-        "query_logs", "find_pattern", "correlate_sequence", "retrieve_playbook"
+        "query_logs", "find_pattern", "correlate_sequence",
+        "correlate_causal_chain", "retrieve_playbook"
     }
     for tool in tools:
         assert tool["type"] == "function"

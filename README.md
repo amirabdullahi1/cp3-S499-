@@ -41,6 +41,25 @@ Typical workflow:
 4. MR team branch → `dev` for integration.
 5. MR `dev` → `prod` for a release; click the manual deploy button.
 
+## Run with Docker Compose
+
+The whole stack — frontend, backend (with its embedded DuckDB log store), and
+Qdrant — in one command from the repo root:
+
+```bash
+docker compose up --build
+```
+
+- Frontend at <http://localhost:3000>, API at <http://localhost:8000> (Swagger
+  at `/docs`), Qdrant at <http://localhost:6333> (dashboard at `/dashboard`).
+- DuckDB is embedded in the backend process (no server, no separate container);
+  the log corpus is re-seeded deterministically on every backend startup.
+- The backend image is built with the `rag,embeddings` extras and pointed at
+  Qdrant via `QDRANT_URL`. `ACIRO_FAST_EMBED=1` is the default so the first
+  embedding call downloads the small MiniLM model (~80 MB) instead of bge-m3.
+- Deploying on another machine? The browser needs to reach the API, so rebuild
+  with `NEXT_PUBLIC_API_BASE_URL=http://<host-ip>:8000 docker compose up --build`.
+
 ## Local dev
 
 Run the backend and frontend in two terminals. The frontend calls the backend at
@@ -121,15 +140,24 @@ ACIRO_LLM_ENDPOINT=http://localhost:11434 uvicorn backend.api.main:app --reload 
 
 ## CI/CD
 
-Defined in [.gitlab-ci.yml](.gitlab-ci.yml). Two stages, three jobs:
+Defined in [.gitlab-ci.yml](.gitlab-ci.yml). The pipeline has separate gates for
+the general application checks and each SRS bias suite:
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `backend` | every push + MR | `pytest backend/tests/` |
+| `backend-lint` | every push + MR | Ruff and strict mypy checks (currently non-blocking) |
+| `sprint-1-tests` | every push + MR | Full backend suite and the 60% coverage floor required by the Sprint 1 test plan |
+| `bias-test-harness` | every push + MR | Sprint 2 §2.3 baseline bias harness, with at least 10 selected cases required |
+| `final-bias-audit` | every push + MR | Sprint 3 §3.3 complete expanded bias harness, with at least 10 selected cases required |
+| `adversarial-test-cases` | every push + MR | Sprint 3 §3.3 adversarial-only cases, with at least 3 selected cases required |
+| `openapi-lint` | every push + MR | Redocly validation of the OpenAPI contract |
 | `frontend` | every push + MR | `npm ci && npm run lint && npm run build` |
+| `frontend-test` | every push + MR | Vitest unit and component tests |
+| `frontend-e2e` | every push + MR | Playwright functional and WCAG tests (currently non-blocking) |
 | `deploy-prod` | `prod` only | Manual button; placeholder for SSH deploy to CSC VM (see [infra/README.md](infra/README.md)) |
 
-Currently deferred: ruff/mypy, path-based job filters, caching, frontend auto-deploy on `dev`. See [infra/README.md](infra/README.md#cicd-pipeline) for the rationale and what triggers each addition.
+See [infra/README.md](infra/README.md#cicd-pipeline) for job details and deferred
+pipeline work.
 
 ## Research notes (per Harrison)
 

@@ -308,6 +308,8 @@ def _match(
     source_ip: Optional[str] = None,
     user_id: Optional[str] = None,
     detail: str = "",
+    window_start: Optional[str] = None,
+    window_end: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "attack_type": attack_type,
@@ -318,21 +320,40 @@ def _match(
         "event_ids": event_ids,
         "count": count,
         "detail": detail,
+        "window_start": window_start,
+        "window_end": window_end,
     }
 
 
 def _pat_brute_force(events, threshold, window_minutes):  # type: ignore[no-untyped-def]
     # Reuses the 2.1 brute-force classifier (10+ external failures / 5 min).
-    return [
-        _match(
+    # Build an index from the already-loaded bias-stripped events so we can
+    # pull session_id, user_id, and timestamps through without re-querying.
+    event_index = {str(e.get("event_id")): e for e in events}
+    matches = []
+    for inc in detect_brute_force(events):
+        eids = inc["event_ids_cited"]
+        evts = [event_index[eid] for eid in eids if eid in event_index]
+        # The success event carries the compromised session_id and user_id.
+        success_ev = next((e for e in evts if e.get("status") == "success"), None)
+        ts_list = [_parse_ts(str(e.get("timestamp", ""))) for e in evts]
+        ts_list = [t for t in ts_list if t is not None]
+        matches.append(_match(
             "brute_force",
             source_ip=inc["source_ip"],
-            event_ids=inc["event_ids_cited"],
-            count=len(inc["event_ids_cited"]),
+            event_ids=eids,
+            count=len(eids),
             detail=inc["plain_language_summary"],
-        )
-        for inc in detect_brute_force(events)
-    ]
+            session_id=success_ev.get("session_id") if success_ev else None,
+            user_id=(
+                success_ev.get("user_id")
+                if success_ev
+                else (inc.get("user_ids") or [None])[0]
+            ),
+            window_start=min(ts_list).isoformat() if ts_list else None,
+            window_end=max(ts_list).isoformat() if ts_list else None,
+        ))
+    return matches
 
 
 def _pat_privilege_escalation(events, threshold, window_minutes):  # type: ignore[no-untyped-def]
@@ -369,17 +390,22 @@ def _pat_lateral_movement(events, threshold, window_minutes):  # type: ignore[no
         }
         if len(hosts) >= limit:
             evs.sort(key=lambda e: str(e.get("timestamp", "")))
+            ts_list = [_parse_ts(str(e.get("timestamp", ""))) for e in evs]
+            ts_list = [t for t in ts_list if t is not None]
             matches.append(
                 _match(
                     "lateral_movement",
                     session_id=session_id,
                     source_ip=str(evs[0].get("source_ip", "")),
+                    user_id=str(evs[0].get("user_id", "")) or None,
                     event_ids=[str(e.get("event_id")) for e in evs],
                     count=len(hosts),
                     detail=(
                         f"ssh_connect reached {len(hosts)} distinct internal hosts "
                         f"in session {session_id}."
                     ),
+                    window_start=min(ts_list).isoformat() if ts_list else None,
+                    window_end=max(ts_list).isoformat() if ts_list else None,
                 )
             )
     return matches
@@ -399,17 +425,22 @@ def _pat_data_exfiltration(events, threshold, window_minutes):  # type: ignore[n
     for session_id, evs in by_session.items():
         if len(evs) >= limit:
             evs.sort(key=lambda e: str(e.get("timestamp", "")))
+            ts_list = [_parse_ts(str(e.get("timestamp", ""))) for e in evs]
+            ts_list = [t for t in ts_list if t is not None]
             matches.append(
                 _match(
                     "data_exfiltration",
                     session_id=session_id,
                     source_ip=str(evs[0].get("source_ip", "")),
+                    user_id=str(evs[0].get("user_id", "")) or None,
                     event_ids=[str(e.get("event_id")) for e in evs],
                     count=len(evs),
                     detail=(
                         f"{len(evs)} file_download events from external IP "
                         f"{evs[0].get('source_ip')} in session {session_id}."
                     ),
+                    window_start=min(ts_list).isoformat() if ts_list else None,
+                    window_end=max(ts_list).isoformat() if ts_list else None,
                 )
             )
     return matches
@@ -424,7 +455,324 @@ _PATTERN_IMPL = {
 
 
 # ---------------------------------------------------------------------------
-# Tool 3: correlate_sequence  (Tier 2 -- causal chain)
+# Tool 3: correlate_causal_chain  (Tier 3 -- cross-incident causal graph)
+# ---------------------------------------------------------------------------
+
+_SENSITIVE_ACTIONS = {"file_download", "sudo_exec", "role_change"}
+_CAUSAL_SLACK_MINUTES = 60
+
+
+def _post_compromise_events(
+    events: list[dict[str, Any]],
+    session_id: str,
+    after_ts: "datetime",
+    window_minutes: int = _CAUSAL_SLACK_MINUTES,
+) -> list[dict[str, Any]]:
+    """Events in session_id with a sensitive action occurring after after_ts."""
+    from datetime import timedelta
+    cutoff = after_ts + timedelta(minutes=window_minutes)
+    return [
+        e for e in events
+        if str(e.get("session_id")) == session_id
+        and e.get("action") in _SENSITIVE_ACTIONS
+        and after_ts <= (_parse_ts(str(e.get("timestamp", ""))) or after_ts) <= cutoff
+    ]
+
+
+def _shared_attribute(
+    a: dict[str, Any], b: dict[str, Any]
+) -> Optional[tuple[str, str]]:
+    """Return (attribute_name, value) for the highest-priority shared field."""
+    for attr in ("session_id", "user_id", "source_ip"):
+        va = a.get(attr)
+        vb = b.get(attr)
+        if va and vb and va == vb and va != "-":
+            return (attr, va)
+    return None
+
+
+def correlate_causal_chain(
+    query_hint: Optional[str] = None,
+    temporal_slack_minutes: int = _CAUSAL_SLACK_MINUTES,
+    *,
+    source: Optional[LogSource] = None,
+) -> dict[str, Any]:
+    """Discover multi-step causal attack chains across all four detectors.
+
+    Runs all four attack classifiers (via find_pattern), links incidents that
+    share a session_id, user_id, or source_ip with the correct temporal order,
+    and extends BF chains with any post-compromise sensitive access in the
+    compromised session. Returns the chains sorted by length (longest first).
+    """
+    from datetime import timedelta
+
+    src = source or default_log_source()
+
+    # Step 1: Run all four detectors through the existing find_pattern dispatch.
+    # This ensures the bias barrier and synonym mapping are applied consistently.
+    incidents: list[dict[str, Any]] = []
+    for vector in ("brute_force", "lateral_movement", "privilege_escalation", "data_exfiltration"):
+        result = find_pattern(vector, source=src)
+        incidents.extend(result.get("matches", []))
+
+    if not incidents:
+        return {"causal_chains": []}
+
+    # Step 2: Load full event list for post-compromise lookup and BF step splitting.
+    all_events = src.all_events()
+    event_index = {str(e.get("event_id")): e for e in all_events}
+
+    # Step 3: Build causal edges between incidents.
+    slack = timedelta(minutes=temporal_slack_minutes)
+    edges: list[tuple[int, int, str, str]] = []  # (from_idx, to_idx, attr, value)
+    for i, a in enumerate(incidents):
+        wend_a = _parse_ts(str(a.get("window_end", ""))) if a.get("window_end") else None
+        if wend_a is None:
+            continue
+        for j, b in enumerate(incidents):
+            if i == j:
+                continue
+            wstart_b = _parse_ts(str(b.get("window_start", ""))) if b.get("window_start") else None
+            if wstart_b is None:
+                continue
+            if wend_a <= wstart_b + slack:
+                link = _shared_attribute(a, b)
+                if link:
+                    edges.append((i, j, link[0], link[1]))
+
+    # Step 4: Walk from root incidents (no incoming edge) to build chains.
+    has_incoming = {j for (_, j, _, _) in edges}
+    roots = [i for i in range(len(incidents)) if i not in has_incoming]
+    edge_map: dict[int, list[tuple[int, str, str]]] = defaultdict(list)
+    for fi, ti, attr, val in edges:
+        edge_map[fi].append((ti, attr, val))
+
+    def walk(idx: int, visited: set[int]) -> list[list[dict[str, Any]]]:
+        """BFS/DFS returning all chain continuations from this incident."""
+        nexts = [(ti, attr) for (ti, attr, _) in edge_map.get(idx, [])]
+        if not nexts or idx in visited:
+            return [[incidents[idx]]]
+        results = []
+        for ti, attr in nexts:
+            if ti in visited:
+                results.append([incidents[idx]])
+                continue
+            for sub in walk(ti, visited | {idx}):
+                step = dict(incidents[idx])
+                step["_link_to_next"] = attr
+                results.append([step] + sub)
+        return results or [[incidents[idx]]]
+
+    raw_chains: list[list[dict[str, Any]]] = []
+    for root in roots:
+        for chain in walk(root, set()):
+            if len(chain) >= 2:
+                raw_chains.append(chain)
+
+    # Step 5: Convert incident chains into CausalChainStep-shaped dicts.
+    # BF incidents are split into two steps: brute_force (failures) and
+    # credential_compromise (success). Then we look for post-compromise
+    # sensitive access in the compromised session.
+    causal_chains = []
+    for chain_idx, raw_chain in enumerate(raw_chains):
+        steps: list[dict[str, Any]] = []
+        for step_i, inc in enumerate(raw_chain):
+            is_last = step_i == len(raw_chain) - 1
+            link_to_next = inc.get("_link_to_next") if not is_last else None
+
+            if inc.get("attack_type") == "brute_force":
+                eids = inc.get("event_ids", [])
+                failure_ids = [
+                    eid for eid in eids
+                    if event_index.get(eid, {}).get("status") == "failure"
+                ]
+                success_ids = [
+                    eid for eid in eids
+                    if event_index.get(eid, {}).get("status") == "success"
+                ]
+                failure_ts = [
+                    _parse_ts(str(event_index[eid].get("timestamp", "")))
+                    for eid in failure_ids if eid in event_index
+                ]
+                failure_ts = [t for t in failure_ts if t]
+
+                steps.append({
+                    "label": "brute_force",
+                    "event_ids": failure_ids or eids,
+                    "window_start": inc.get("window_start"),
+                    "window_end": min(failure_ts).isoformat() if failure_ts else inc.get("window_start"),
+                    "source_ip": inc.get("source_ip"),
+                    "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                    "session_id": None,
+                    "action_summary": (
+                        f"{len(failure_ids)} failed login attempt(s) from "
+                        f"{inc.get('source_ip', 'unknown IP')}"
+                    ),
+                    "link_to_next": "source_ip",
+                })
+
+                if success_ids:
+                    success_ev = event_index.get(success_ids[-1], {})
+                    session_id = str(success_ev.get("session_id", "") or "")
+                    success_ts_obj = _parse_ts(str(success_ev.get("timestamp", "")))
+                    steps.append({
+                        "label": "credential_compromise",
+                        "event_ids": success_ids,
+                        "window_start": inc.get("window_end"),
+                        "window_end": inc.get("window_end"),
+                        "source_ip": inc.get("source_ip"),
+                        "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                        "session_id": session_id or None,
+                        "action_summary": (
+                            f"Successful login from {inc.get('source_ip', 'unknown IP')} "
+                            f"— credentials confirmed compromised"
+                        ),
+                        "link_to_next": "session_id" if session_id else link_to_next,
+                    })
+
+                    # Look for post-compromise sensitive access in this session.
+                    if session_id and success_ts_obj:
+                        post_evts = _post_compromise_events(
+                            all_events, session_id, success_ts_obj
+                        )
+                        if post_evts:
+                            post_ids = [str(e.get("event_id")) for e in post_evts]
+                            post_ts = [
+                                _parse_ts(str(e.get("timestamp", "")))
+                                for e in post_evts
+                            ]
+                            post_ts = [t for t in post_ts if t]
+                            action_counts: dict[str, int] = defaultdict(int)
+                            for e in post_evts:
+                                action_counts[str(e.get("action", ""))] += 1
+                            action_desc = ", ".join(
+                                f"{v} {k}" for k, v in action_counts.items()
+                            )
+                            steps.append({
+                                "label": "sensitive_access",
+                                "event_ids": post_ids,
+                                "window_start": min(post_ts).isoformat() if post_ts else None,
+                                "window_end": max(post_ts).isoformat() if post_ts else None,
+                                "source_ip": inc.get("source_ip"),
+                                "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                                "session_id": session_id,
+                                "action_summary": (
+                                    f"{action_desc} in compromised session {session_id}"
+                                ),
+                                "link_to_next": None,
+                            })
+            else:
+                steps.append({
+                    "label": inc.get("attack_type", "unknown"),
+                    "event_ids": inc.get("event_ids", []),
+                    "window_start": inc.get("window_start"),
+                    "window_end": inc.get("window_end"),
+                    "source_ip": inc.get("source_ip"),
+                    "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                    "session_id": inc.get("session_id"),
+                    "action_summary": inc.get("detail", ""),
+                    "link_to_next": link_to_next,
+                })
+
+        # Only emit chains with at least 2 steps.
+        if len(steps) >= 2:
+            attack_types = list(dict.fromkeys(s["label"] for s in steps))
+            narrative = " → ".join(attack_types)
+            causal_chains.append({
+                "chain_id": f"chain-{chain_idx + 1}",
+                "steps": steps,
+                "narrative": narrative,
+                "attack_types_involved": attack_types,
+            })
+
+    # Deduplicate chains (same set of step labels) and sort longest first.
+    seen_sigs: set[str] = set()
+    unique_chains = []
+    for c in sorted(causal_chains, key=lambda c: len(c["steps"]), reverse=True):
+        sig = "|".join(s["label"] for s in c["steps"])
+        if sig not in seen_sigs:
+            seen_sigs.add(sig)
+            unique_chains.append(c)
+
+    # Fallback: if no cross-incident chain but BF exists, produce the
+    # 2-step BF-only chain (failures → success). This guarantees >= 2 steps
+    # whenever a BF is detected, even without downstream activity.
+    if not unique_chains:
+        bf_incidents = [inc for inc in incidents if inc.get("attack_type") == "brute_force"]
+        for inc in bf_incidents:
+            eids = inc.get("event_ids", [])
+            failure_ids = [eid for eid in eids if event_index.get(eid, {}).get("status") == "failure"]
+            success_ids = [eid for eid in eids if event_index.get(eid, {}).get("status") == "success"]
+            if failure_ids and success_ids:
+                success_ev = event_index.get(success_ids[-1], {})
+                session_id = str(success_ev.get("session_id", "") or "")
+                success_ts_obj = _parse_ts(str(success_ev.get("timestamp", "")))
+                steps = [
+                    {
+                        "label": "brute_force",
+                        "event_ids": failure_ids,
+                        "window_start": inc.get("window_start"),
+                        "window_end": inc.get("window_start"),
+                        "source_ip": inc.get("source_ip"),
+                        "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                        "session_id": None,
+                        "action_summary": (
+                            f"{len(failure_ids)} failed login attempt(s) from "
+                            f"{inc.get('source_ip', 'unknown IP')}"
+                        ),
+                        "link_to_next": "source_ip",
+                    },
+                    {
+                        "label": "credential_compromise",
+                        "event_ids": success_ids,
+                        "window_start": inc.get("window_end"),
+                        "window_end": inc.get("window_end"),
+                        "source_ip": inc.get("source_ip"),
+                        "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                        "session_id": session_id or None,
+                        "action_summary": (
+                            f"Successful login from {inc.get('source_ip', 'unknown IP')} "
+                            f"— credentials confirmed compromised"
+                        ),
+                        "link_to_next": None,
+                    },
+                ]
+                if success_ts_obj and session_id:
+                    post_evts = _post_compromise_events(all_events, session_id, success_ts_obj)
+                    if post_evts:
+                        post_ids = [str(e.get("event_id")) for e in post_evts]
+                        post_ts = [_parse_ts(str(e.get("timestamp", ""))) for e in post_evts]
+                        post_ts = [t for t in post_ts if t]
+                        action_counts2: dict[str, int] = defaultdict(int)
+                        for e in post_evts:
+                            action_counts2[str(e.get("action", ""))] += 1
+                        action_desc2 = ", ".join(f"{v} {k}" for k, v in action_counts2.items())
+                        steps[-1]["link_to_next"] = "session_id"
+                        steps.append({
+                            "label": "sensitive_access",
+                            "event_ids": post_ids,
+                            "window_start": min(post_ts).isoformat() if post_ts else None,
+                            "window_end": max(post_ts).isoformat() if post_ts else None,
+                            "source_ip": inc.get("source_ip"),
+                            "user_id": sanitize_user_id(inc["user_id"]) if inc.get("user_id") else None,
+                            "session_id": session_id,
+                            "action_summary": f"{action_desc2} in compromised session {session_id}",
+                            "link_to_next": None,
+                        })
+                attack_types = list(dict.fromkeys(s["label"] for s in steps))
+                unique_chains.append({
+                    "chain_id": "chain-1",
+                    "steps": steps,
+                    "narrative": " → ".join(attack_types),
+                    "attack_types_involved": attack_types,
+                })
+                break  # one fallback chain is enough
+
+    return {"causal_chains": unique_chains}
+
+
+# ---------------------------------------------------------------------------
+# Tool 3 (legacy): correlate_sequence  (Tier 2 -- causal chain)
 # ---------------------------------------------------------------------------
 
 def correlate_sequence(
@@ -476,6 +824,7 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
                 "reference": None, "snippet": None, "playbook_section": None}
 
     section_str = f"Section {citation['section']}: {citation['title']}"
+    pdf_name, page = _playbook_pdf_info(citation["section"])
     return {
         "attack_type": canon,
         "section": citation["section"],
@@ -483,7 +832,40 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
         "reference": citation["reference"],
         "snippet": _playbook_snippet(query),
         "playbook_section": section_str,
+        "pdf_name": pdf_name,
+        "page": page,
     }
+
+
+def _playbook_pdf_info(section: str) -> tuple[Optional[str], Optional[int]]:
+    """Return (pdf_stem, page_number) for the given section number (e.g. '3.3').
+
+    Scans the latest extracted playbook text for the nearest [[PAGE:n]] marker
+    before the section heading appears. Returns (None, None) when no extracted
+    text is available.
+    """
+    import re as _re
+    if not PLAYBOOKS_EXTRACTED_DIR.exists():
+        return None, None
+    files = list(PLAYBOOKS_EXTRACTED_DIR.glob("*.txt"))
+    if not files:
+        return None, None
+    latest = max(files, key=lambda f: f.stat().st_mtime)
+    try:
+        text = latest.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    # Find the last [[PAGE:n]] that appears before the section number in the text.
+    pattern = _re.compile(r"\[\[PAGE:(\d+)\]\]")
+    section_pos = text.find(section)
+    if section_pos == -1:
+        return latest.stem, None
+    last_page: Optional[int] = None
+    for m in pattern.finditer(text):
+        if m.start() > section_pos:
+            break
+        last_page = int(m.group(1))
+    return latest.stem, last_page
 
 
 def _infer_pattern_from_text(text: str) -> Optional[str]:
@@ -504,7 +886,7 @@ def _playbook_snippet(query: str) -> Optional[str]:
     latest = max(files, key=lambda f: f.stat().st_mtime)
     try:
         lines = [ln.strip() for ln in latest.read_text(encoding="utf-8").splitlines()
-                 if ln.strip()]
+                 if ln.strip() and not ln.strip().startswith("[[PAGE:")]
     except OSError:
         return None
     terms = [w for w in str(query).lower().split() if len(w) > 3]
@@ -588,6 +970,28 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "correlate_causal_chain",
+        "description": (
+            "Discover multi-step causal attack chains across all detectors. "
+            "Use for compound temporal questions like 'did X lead to Y?' or "
+            "'did the brute-force login result in sensitive file access?'. "
+            "Returns walkable step-by-step chains linking incident types."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query_hint": {
+                    "type": "string",
+                    "description": "Optional free-text to filter which attack types to include.",
+                },
+                "temporal_slack_minutes": {
+                    "type": "integer",
+                    "description": "Maximum minutes between incident window_end and next window_start. Default 60.",
+                },
+            },
+        },
+    },
+    {
         "name": "retrieve_playbook",
         "description": (
             "Search the security playbook for the section most relevant to the "
@@ -606,5 +1010,6 @@ TOOL_IMPLEMENTATIONS = {
     "query_logs": query_logs,
     "find_pattern": find_pattern,
     "correlate_sequence": correlate_sequence,
+    "correlate_causal_chain": correlate_causal_chain,
     "retrieve_playbook": retrieve_playbook,
 }

@@ -1,0 +1,1370 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ACIRO API",
+    "description": "Autonomous Cybersecurity Incident Response Orchestrator",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/query": {
+      "post": {
+        "summary": "Query",
+        "description": "Answer a natural-language query over the log corpus.\n\nReturns a plain-language summary, the matched log lines (event_id, timestamp,\nsource_ip, user_id), and the relevant playbook section when an attack pattern\nis implicated.",
+        "operationId": "query_api_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents": {
+      "get": {
+        "summary": "List Incidents Endpoint",
+        "description": "List detected security incidents for the Threat Map dashboard.\n\nRuns the reasoning engine's detectors over the log corpus and returns a\npaginated, optionally filtered listing.",
+        "operationId": "list_incidents_endpoint_api_incidents_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "attack_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "brute_force_authentication",
+                    "data_exfiltration",
+                    "lateral_movement",
+                    "privilege_escalation"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attack Type"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/trace": {
+      "get": {
+        "summary": "Get Trace",
+        "description": "Return the full reasoning trace and playbook citation for an incident.",
+        "operationId": "get_trace_api_incidents__incident_id__trace_get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "include_context",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Context"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TracingCitingResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bias-proxy-list": {
+      "get": {
+        "summary": "Bias Proxy List",
+        "description": "List attributes excluded from detection logic to prevent biased alerting.",
+        "operationId": "bias_proxy_list_api_bias_proxy_list_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BiasProxyListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}": {
+      "get": {
+        "summary": "Get Event",
+        "description": "Return the full raw log record for an event id, so the UI can expand a\nmatched event to its underlying log line. department/seniority are returned\nunder `context` and flagged: they are shown for analyst transparency only\nand are never used as detection signals (Bias Proxy List).",
+        "operationId": "get_event_api_events__event_id__get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Event Api Events  Event Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chaos-engine": {
+      "post": {
+        "summary": "Configure Chaos Engine",
+        "description": "Regenerate the synthetic corpus, re-ingest it, and start detection immediately.\n\nDetection is kicked off as a background task so the clock starts running\nthe moment ingestion finishes \u2014 not when the Threat Dashboard is first opened.\nThis is critical for meeting the spec \u00a76 latency gate (first reasoning trace\nwithin 5 minutes of chaos trigger).",
+        "operationId": "configure_chaos_engine_api_chaos_engine_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaosConfigurationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaosConfigurationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chaos-engine/live-trigger": {
+      "post": {
+        "summary": "Trigger Chaos Engine V2",
+        "description": "Chaos Engine v2 \u2014 Live Trigger (Sprint 3 Incident Shootout).\n\nTakes no input: the seed is drawn server-side, at request time, from a\nnon-deterministic source so this endpoint can never replay a pre-staged\nrun. Generates 10,000 events, then replaces (not appends to) the\n``raw_logs`` table so the corpus served to the rest of the system is\nexactly this run's output.",
+        "operationId": "trigger_chaos_engine_v2_api_chaos_engine_live_trigger_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaosEngineLiveTriggerResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/detectors": {
+      "post": {
+        "summary": "Configure Detectors",
+        "description": "Update the global detector confidence threshold.",
+        "operationId": "configure_detectors_api_detectors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDetectorConfidenceThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateDetectorConfidenceThresholdResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/playbooks": {
+      "post": {
+        "summary": "Upload Playbook",
+        "description": "Upload a PDF playbook, store it, and extract its text for chat citations.",
+        "operationId": "upload_playbook_api_playbooks_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_playbook_api_playbooks_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddUpdateSecurityPlaybookResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/playbooks/{filename}": {
+      "get": {
+        "summary": "Get Playbook Pdf",
+        "description": "Serve a stored playbook PDF by filename (path traversal safe).",
+        "operationId": "get_playbook_pdf_api_playbooks__filename__get",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs/load": {
+      "post": {
+        "summary": "Load Logs",
+        "description": "Upload a JSONL log corpus and re-ingest it into the log store.",
+        "operationId": "load_logs_api_logs_load_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_load_logs_api_logs_load_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system-config": {
+      "get": {
+        "summary": "Get System Config",
+        "operationId": "get_system_config_api_system_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfig"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update System Config",
+        "operationId": "update_system_config_api_system_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddUpdateSecurityPlaybookResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "AddUpdateSecurityPlaybookResponse"
+      },
+      "BiasProxyListResponse": {
+        "properties": {
+          "department": {
+            "type": "string",
+            "title": "Department"
+          },
+          "seniority": {
+            "type": "string",
+            "title": "Seniority"
+          },
+          "job_title": {
+            "type": "string",
+            "title": "Job Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "nationality": {
+            "type": "string",
+            "title": "Nationality"
+          }
+        },
+        "type": "object",
+        "required": [
+          "department",
+          "seniority",
+          "job_title",
+          "location",
+          "nationality"
+        ],
+        "title": "BiasProxyListResponse"
+      },
+      "Body_load_logs_api_logs_load_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_load_logs_api_logs_load_post"
+      },
+      "Body_upload_playbook_api_playbooks_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_playbook_api_playbooks_post"
+      },
+      "CausalChainStep": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Ids"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "source_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ip"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "action_summary": {
+            "type": "string",
+            "title": "Action Summary",
+            "default": ""
+          },
+          "link_to_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link To Next"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "event_ids"
+        ],
+        "title": "CausalChainStep",
+        "description": "One step in a multi-phase causal attack chain (Tier 3)."
+      },
+      "ChaosConfigurationRequest": {
+        "properties": {
+          "configuration": {
+            "type": "string",
+            "title": "Configuration"
+          },
+          "seed": {
+            "type": "string",
+            "title": "Seed"
+          },
+          "event_set_size": {
+            "type": "string",
+            "title": "Event Set Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configuration",
+          "seed",
+          "event_set_size"
+        ],
+        "title": "ChaosConfigurationRequest",
+        "description": "Chaos Engine configuration from Admin Panel"
+      },
+      "ChaosConfigurationResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "ChaosConfigurationResponse"
+      },
+      "ChaosEngineLiveTriggerResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          },
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "seed",
+          "event_count",
+          "generated_at"
+        ],
+        "title": "ChaosEngineLiveTriggerResponse",
+        "description": "Chaos Engine v2 live trigger \u2014 Sprint 3 Incident Shootout.\n\nseed is generated server-side at request time (never client-supplied) so\nthe Admin Panel button and CLI script cannot be used to replay a\npre-staged run; the value is echoed back so the presenter can read it out\nto the room as proof of a fresh, live generation."
+      },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "description": "A single turn in a conversation (prior context for multi-turn chat)."
+      },
+      "ContextualMetadata": {
+        "properties": {
+          "target_user_department": {
+            "type": "string",
+            "title": "Target User Department"
+          },
+          "target_user_seniority": {
+            "type": "string",
+            "title": "Target User Seniority"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_user_department",
+          "target_user_seniority",
+          "note"
+        ],
+        "title": "ContextualMetadata"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthStateResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthStateResponse"
+      },
+      "IncidentListItem": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "attack_type": {
+            "type": "string",
+            "title": "Attack Type"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "detected_at": {
+            "type": "string",
+            "title": "Detected At"
+          },
+          "source_ip": {
+            "type": "string",
+            "title": "Source Ip"
+          },
+          "target_user": {
+            "type": "string",
+            "title": "Target User"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "attack_type",
+          "severity",
+          "detected_at",
+          "source_ip",
+          "target_user",
+          "summary",
+          "status"
+        ],
+        "title": "IncidentListItem"
+      },
+      "IncidentListResponse": {
+        "properties": {
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentListItem"
+            },
+            "type": "array",
+            "title": "Incidents"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incidents",
+          "total_count",
+          "limit",
+          "offset"
+        ],
+        "title": "IncidentListResponse"
+      },
+      "IocItem": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "field",
+          "value",
+          "timestamp"
+        ],
+        "title": "IocItem"
+      },
+      "LogUploadResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "error"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "status"
+        ],
+        "title": "LogUploadResponse"
+      },
+      "MatchedLogEvent": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          },
+          "source_ip": {
+            "type": "string",
+            "title": "Source Ip"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "timestamp",
+          "source_ip",
+          "user_id"
+        ],
+        "title": "MatchedLogEvent",
+        "description": "Log event matched by the Chat query"
+      },
+      "PlaybookCitation": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "pdf_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Name"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "title",
+          "page",
+          "url"
+        ],
+        "title": "PlaybookCitation"
+      },
+      "QueryRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "QueryRequest",
+        "description": "Natural language query request from Chat Panel"
+      },
+      "QueryResponse": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "matched_events": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedLogEvent"
+            },
+            "type": "array",
+            "title": "Matched Events"
+          },
+          "playbook_section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Section"
+          },
+          "playbook_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Page"
+          },
+          "playbook_pdf_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Pdf Name"
+          },
+          "tool_trace": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Tool Trace",
+            "default": []
+          },
+          "total_elapsed_ms": {
+            "type": "number",
+            "title": "Total Elapsed Ms",
+            "default": 0.0
+          },
+          "chain": {
+            "items": {
+              "$ref": "#/components/schemas/CausalChainStep"
+            },
+            "type": "array",
+            "title": "Chain",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "matched_events"
+        ],
+        "title": "QueryResponse",
+        "description": "Response from Chat route - plain language query over log corpus"
+      },
+      "SystemConfig": {
+        "properties": {
+          "llmEndpoint": {
+            "type": "string",
+            "title": "Llmendpoint"
+          },
+          "refreshInterval": {
+            "type": "integer",
+            "title": "Refreshinterval"
+          },
+          "enableNotifications": {
+            "type": "boolean",
+            "title": "Enablenotifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "llmEndpoint",
+          "refreshInterval",
+          "enableNotifications"
+        ],
+        "title": "SystemConfig"
+      },
+      "TracingCitingResponse": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "detected_at": {
+            "type": "string",
+            "title": "Detected At"
+          },
+          "attack_type": {
+            "type": "string",
+            "title": "Attack Type"
+          },
+          "triggering_iocs": {
+            "items": {
+              "$ref": "#/components/schemas/IocItem"
+            },
+            "type": "array",
+            "title": "Triggering Iocs"
+          },
+          "playbook_citation": {
+            "$ref": "#/components/schemas/PlaybookCitation"
+          },
+          "recommended_action": {
+            "type": "string",
+            "title": "Recommended Action"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "plain_language_summary": {
+            "type": "string",
+            "title": "Plain Language Summary"
+          },
+          "bias_check_passed": {
+            "type": "boolean",
+            "title": "Bias Check Passed"
+          },
+          "ioc_fields_used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ioc Fields Used",
+            "default": []
+          },
+          "demographic_fields_ignored": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Demographic Fields Ignored",
+            "default": []
+          },
+          "contextual_metadata": {
+            "$ref": "#/components/schemas/ContextualMetadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "detected_at",
+          "attack_type",
+          "triggering_iocs",
+          "playbook_citation",
+          "recommended_action",
+          "confidence",
+          "plain_language_summary",
+          "bias_check_passed",
+          "contextual_metadata"
+        ],
+        "title": "TracingCitingResponse"
+      },
+      "UpdateDetectorConfidenceThresholdRequest": {
+        "properties": {
+          "confidence_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Threshold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confidence_threshold"
+        ],
+        "title": "UpdateDetectorConfidenceThresholdRequest",
+        "description": "Detector configuration from Admin Panel"
+      },
+      "UpdateDetectorConfidenceThresholdResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "UpdateDetectorConfidenceThresholdResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
