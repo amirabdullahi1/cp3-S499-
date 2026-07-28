@@ -97,3 +97,39 @@ test("1.1: chaos trigger accepts an assessor seed and echoes it", async ({ page 
     timeout: 60_000,
   });
 });
+
+test("2.1 / 2.5: the live trace shows RAG provenance and deep-links into the playbook", async ({
+  page,
+}) => {
+  // Discover a real incident, then assert the RAG citation the live backend
+  // actually serves — not a mocked one.
+  await page.goto("/reasoning");
+  const firstTrace = page.getByRole("link", { name: /^INC-/ }).first();
+  await expect(firstTrace).toBeVisible();
+  await firstTrace.click();
+  await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
+
+  // Item 2.1: the retrieval similarity is visible, proving the citation was
+  // retrieved rather than taken from the hardcoded fallback table.
+  const similarity = page.getByText(/similarity \d\.\d\d/);
+  await expect(
+    similarity,
+    "no similarity shown — backend is serving the static fallback citation " +
+      "(playbook_citation.score missing). Redeploy the backend with the RAG " +
+      "score wiring.",
+  ).toBeVisible();
+
+  // Item 2.5: one click opens the source PDF at the cited page.
+  const pdfLink = page.getByRole("link", { name: /Open playbook at page/ });
+  await expect(pdfLink).toBeVisible();
+  const href = await pdfLink.getAttribute("href");
+  expect(href).toMatch(/^https?:\/\//);           // absolute -> hits the API, not Next
+  expect(href).toContain("/api/playbooks/");
+  expect(href).toMatch(/#page=[1-9]\d*$/);        // a real page, never 0
+
+  // The PDF must actually be served (200 + application/pdf), otherwise the
+  // "click to open" demo step dead-ends on a 404.
+  const res = await page.request.get(href!.split("#")[0]);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("pdf");
+});

@@ -53,6 +53,13 @@ export interface PlaybookCitation {
   title: string;
   page: number;
   url: string;
+  /** Cosine similarity of the retrieved chunk; null on the static-fallback
+   * path (no RAG store registered). */
+  score?: number | null;
+  /** Source playbook stem, for deep-linking into the served PDF at `page`. */
+  pdf_name?: string | null;
+  /** The retrieved chunk verbatim — the exact sentences the citation rests on. */
+  excerpt?: string | null;
 }
 
 export interface ContextualMetadata {

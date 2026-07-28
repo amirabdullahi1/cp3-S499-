@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   getSystemConfig,
@@ -408,6 +408,23 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
   // Esc hides the hover/focus tooltips without moving focus (1.4.13);
   // moving the pointer or refocusing a marker brings them back.
   const [tipsDismissed, setTipsDismissed] = useState(false);
+  // Lane assignment needs the track's real pixel width: WCAG 2.5.8 is a
+  // pixel rule, and percentage positions alone can't tell us whether two
+  // markers' 24px targets overlap (they always do at 320px, never at 1400px).
+  const [trackWidth, setTrackWidth] = useState(0);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  // Callback ref, not useRef+useEffect: the track only mounts once incidents
+  // have loaded (the component returns a StateBlock before then), so a
+  // mount-time effect would find a null ref and never measure anything.
+  const setTrackRef = useCallback((el: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!el) return;
+    setTrackWidth(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver(([entry]) => setTrackWidth(entry.contentRect.width));
+    ro.observe(el);
+    observerRef.current = ro;
+  }, []);
   const points = useMemo(() => {
     if (!incidents || incidents.length === 0) return [];
     const times = incidents
@@ -440,6 +457,17 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
     }[];
   }, [incidents]);
 
+  // Markers closer together than the 24px minimum target size are stacked into
+  // additional rows instead of overlapping (WCAG 2.5.8). Stacking keeps every
+  // marker at its true timestamp -- nudging them apart horizontally would
+  // misrepresent when the incident happened.
+  const TARGET_PX = 24;
+  // Lane pitch must exceed the marker height (h-8 = 32px) or vertically
+  // adjacent targets still intersect.
+  const LANE_PX = 34;
+  const laned = laneAssign(points, trackWidth, TARGET_PX);
+  const laneCount = laned.reduce((n, p) => Math.max(n, p.lane + 1), 1);
+
   if (!incidents) return <StateBlock state="loading" />;
   if (points.length === 0)
     return (
@@ -457,9 +485,13 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
       onMouseMove={() => tipsDismissed && setTipsDismissed(false)}
       onFocusCapture={() => tipsDismissed && setTipsDismissed(false)}
     >
-      <div className="relative h-12">
-        <div className="absolute inset-x-0 top-1/2 h-px bg-line-bright" />
-        {points.map((p, i) => {
+      <div
+        ref={setTrackRef}
+        className="relative"
+        style={{ height: Math.max(48, laneCount * LANE_PX + 16) }}
+      >
+        <div className="absolute inset-x-0 top-4 h-px bg-line-bright" />
+        {laned.map((p, i) => {
           // Keep the tooltip inside the card near the edges.
           const align = p.x < 14 ? "left" : p.x > 86 ? "right" : "center";
           const tipPos =
@@ -473,8 +505,8 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               key={`${p.id}-${i}`}
               href={`/reasoning/${encodeURIComponent(p.id)}`}
               aria-label={`${p.id}, ${attackLabel(p.attack_type)}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
-              className="group absolute top-1/2 z-0 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
-              style={{ left: `${p.x}%` }}
+              className="group absolute z-0 flex -translate-x-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
+              style={{ left: `${p.x}%`, top: p.lane * LANE_PX }}
             >
               {/* Marker */}
               <span
@@ -533,4 +565,30 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
       </div>
     </div>
   );
+}
+
+
+/** Greedy lane packing: walk markers left-to-right and drop each into the
+ * first row whose previous marker is at least `minPx` away, so no two
+ * targets overlap (WCAG 2.5.8 spacing). Falls back to a single lane before
+ * the track has been measured. */
+function laneAssign<T extends { x: number }>(
+  points: T[],
+  trackWidth: number,
+  minPx: number,
+): (T & { lane: number })[] {
+  const order = points
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => a.p.x - b.p.x);
+  const lastXByLane: number[] = [];
+  const lanes = new Array<number>(points.length).fill(0);
+  for (const { p, i } of order) {
+    if (!trackWidth) break;
+    const px = (p.x / 100) * trackWidth;
+    let lane = lastXByLane.findIndex((last) => px - last >= minPx);
+    if (lane === -1) lane = lastXByLane.length;
+    lastXByLane[lane] = px;
+    lanes[i] = lane;
+  }
+  return points.map((p, i) => ({ ...p, lane: lanes[i] }));
 }

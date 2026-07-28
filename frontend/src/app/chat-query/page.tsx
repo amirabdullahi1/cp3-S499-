@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
+  BASE_URL,
   queryLogs,
   type ChatMessage,
   type QueryResponse,
@@ -403,7 +404,21 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
           {data.playbook_section ? (
             <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
               <span className="panel-label">Playbook</span>
-              <span className="text-text">{data.playbook_section}</span>
+              {/* Deep-link into the served PDF at the cited page. Absolute via
+                  BASE_URL: there is no /api rewrite, so a relative URL would
+                  resolve against the Next server and 404. */}
+              {data.playbook_pdf_name ? (
+                <a
+                  href={`${BASE_URL}/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-text underline decoration-dotted hover:decoration-solid"
+                >
+                  {data.playbook_section}
+                </a>
+              ) : (
+                <span className="text-text">{data.playbook_section}</span>
+              )}
             </p>
           ) : (
             <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">

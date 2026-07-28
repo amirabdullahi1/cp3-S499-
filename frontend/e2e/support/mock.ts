@@ -83,6 +83,11 @@ export function trace(incidentId: string, overrides: Record<string, unknown> = {
       title: "Federal IR Playbook",
       page: 12,
       url: "https://example.gov/playbook#p12",
+      // Retrieval provenance: similarity score + source PDF for the deep link.
+      score: 0.7016,
+      pdf_name: "ACIRO Security Playbook",
+      excerpt:
+        "A brute-force authentication attack, including credential stuffing, is indicated by ten or more failed login attempts within a five minute window originating from a single external source IP address.",
     },
     recommended_action: "REVOKE_ACCESS",
     confidence: 0.95,
@@ -204,6 +209,8 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
                 { event_id: "ATK-0031", timestamp: "2026-07-14T01:20:00Z", source_ip: "185.44.12.3", user_id: "u0012_fin" },
               ],
               playbook_section: "Credential Access — Brute Force (p.12)",
+              playbook_page: 12,
+              playbook_pdf_name: "ACIRO Security Playbook",
             });
       return json(route, resolved);
     }

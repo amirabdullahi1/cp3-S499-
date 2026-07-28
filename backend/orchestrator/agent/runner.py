@@ -34,6 +34,7 @@ from .tools import (
     TOOL_IMPLEMENTATIONS,
     LogSource,
     correlate_causal_chain,
+    _infer_pattern_from_text,
     correlate_sequence,
     find_pattern,
     matched_event,
@@ -213,13 +214,31 @@ def _finalize(
     overview: list[dict[str, Any]],
     llm_used: bool,
 ) -> AgentResult:
-    # Safety net: for an open-ended threat-hunt query that surfaced no evidence
-    # of its own, fall back to the deterministic corpus scan so a real attack is
-    # never silently dropped. Scoped to "nothing else to show" so a specific
-    # lookup that legitimately found nothing does not get spammed with incidents.
-    if not state.pattern_matches and not state.query_hits and overview and \
-            _is_threat_hunt(text):
-        state.pattern_matches = list(overview)
+    # Safety net: for a query that surfaced no evidence of its own, fall back to
+    # the deterministic corpus scan so a real attack is never silently dropped
+    # (the LLM can end its turn without calling a tool, which otherwise yields a
+    # summary with zero matched_events -- unusable under SRS REQ-3, which
+    # requires the matched log lines).
+    #
+    # Two distinct cases, deliberately kept separate:
+    #   * the query NAMES a vector ("brute force from an external IP") -> back
+    #     off to that vector only. Filling in every incident here would answer a
+    #     brute-force question with, say, the higher-count lateral-movement
+    #     incident (_strongest ranks by count). An empty result stays empty, so
+    #     "no brute force in this corpus" is still answered honestly.
+    #   * the query is an open-ended hunt ("anything suspicious?") -> all
+    #     incidents, the original behaviour.
+    # Greetings and out-of-scope vectors ("SQL injection...") match neither, so
+    # the conversational reply and the item-4.4 "no relevant section" refusal
+    # are both untouched.
+    if not state.pattern_matches and not state.query_hits and overview:
+        named_vector = _infer_pattern_from_text(text)
+        if named_vector:
+            state.pattern_matches = [
+                m for m in overview if m.get("attack_type") == named_vector
+            ]
+        elif _is_threat_hunt(text):
+            state.pattern_matches = list(overview)
 
     # Tier 3 fallback: if this is a causal query but the LLM didn't call
     # correlate_causal_chain (e.g. Ollama routed to find_pattern instead),

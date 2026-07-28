@@ -101,7 +101,7 @@ test("multi-turn: the second query sends prior turns as history", async ({ page 
   const queryLog: Array<{ text: string; history?: unknown }> = [];
   await mockApi(page, {
     queryLog,
-    query: (body) => ({
+    query: (body: { text: string }) => ({
       summary: `Answer to: ${body.text}`,
       matched_events: [],
       playbook_section: null,
@@ -156,4 +156,19 @@ test("Clear chat empties the conversation and returns focus to the composer", as
   await page.getByRole("button", { name: "Clear chat" }).click();
   await expect(page.getByRole("log")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Query the log corpus" })).toBeFocused();
+});
+
+test("playbook citation deep-links into the source PDF at the cited page", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/chat-query");
+  await page.getByRole("textbox", { name: "Query the log corpus" }).fill("brute force");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  const pdfLink = page.getByRole("link", { name: /Credential Access/ });
+  await expect(pdfLink).toBeVisible();
+  const href = await pdfLink.getAttribute("href");
+  expect(href).toContain("/api/playbooks/ACIRO%20Security%20Playbook.pdf");
+  expect(href).toContain("#page=12");
+  // Absolute, for the same cross-origin reason as the Reasoning Dashboard.
+  expect(href).toMatch(/^https?:\/\//);
 });
