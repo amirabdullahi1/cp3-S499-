@@ -4,7 +4,7 @@
 # Default: http://100.64.0.9:8000
 #
 # CONFIG — edit these two values to control test behaviour:
-QUERIES_PER_TIER=3   # number of queries to run per tier (1..N); 3 → 9 total calls
+QUERIES_PER_TIER=9   # number of queries to run per tier (1..N); 3 → 9 total calls
 RANDOM_ORDER=false    # true = pick randomly from each tier; false = pick in order
 
 BACKEND="${1:-http://100.64.0.9:8000}"
