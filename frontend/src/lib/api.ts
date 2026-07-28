@@ -85,9 +85,20 @@ export interface QueryResponse {
   summary: string;
   matched_events: MatchedLogEvent[];
   playbook_section: string | null;
+  playbook_page?: number | null;
+  playbook_pdf_name?: string | null;
   /** Tier-3 correlation steps (optional — proposed to AI Orchestration for
    * the causal-chain demo; rendered only when present and well-formed). */
   chain?: CausalChainStep[];
+  tool_trace?: ToolTraceEntry[];
+  total_elapsed_ms?: number;
+}
+
+export interface ToolTraceEntry {
+  tool: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  elapsed_ms?: number;
 }
 
 export interface CausalChainStep {
@@ -116,6 +127,14 @@ export interface EventDetail {
 export interface StatusMessageResponse {
   status: string;
   message: string;
+}
+
+export interface ChaosEngineLiveTriggerResponse {
+  status: string;
+  message: string;
+  seed: number;
+  event_count: number;
+  generated_at: string;
 }
 
 export interface HealthResponse {
@@ -254,6 +273,15 @@ export function configureChaosEngine(
   return request<StatusMessageResponse>(`/api/chaos-engine`, {
     method: "POST",
     body: JSON.stringify(cfg),
+  });
+}
+
+/** Chaos Engine v2 — Live Trigger (Sprint 3). Takes no input: the seed is
+ * drawn server-side at request time so this can never replay a pre-staged
+ * run. See docs/sprint-3/data-simulation/chaos_engine_v2_live_trigger.md. */
+export function triggerChaosEngineV2(): Promise<ChaosEngineLiveTriggerResponse> {
+  return request<ChaosEngineLiveTriggerResponse>(`/api/chaos-engine/live-trigger`, {
+    method: "POST",
   });
 }
 

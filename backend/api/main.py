@@ -10,7 +10,7 @@ from backend.api.routes.chat import router as chat_router
 from backend.api.routes.config import router as config_router
 from backend.api.routes.data import router as data_router
 from backend.chaos_engine.chaos_engine import generate_corpus
-from backend.log_store.loader import insert_events
+from backend.log_store.loader import replace_events
 
 logger = logging.getLogger("aciro.api")
 
@@ -61,9 +61,12 @@ def _ingest_playbooks_on_startup() -> None:
 async def lifespan(app: FastAPI):
     # Initialize the log store (DuckDB) so the incident and query endpoints have
     # data. POST /query keyword-searches DuckDB directly (no embedding model),
-    # so the server binds in seconds.
-    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=2000, seed=42)
-    insert_events(corpus)
+    # so the server binds in seconds. replace_events() (not insert_events)
+    # so a restart against a leftover aciro.db from a prior run doesn't
+    # silently no-op on event_id PRIMARY KEY collisions -- every boot starts
+    # from this exact seed=42/10000 corpus, deterministically.
+    corpus, _attack_metadata, _trap_ids = generate_corpus(total_target=10000, seed=42)
+    replace_events(corpus)
     # Onboard the playbook into the vector store so RAG is live on boot. Gated
     # by ACIRO_SKIP_PLAYBOOK_INGEST=1 for fast test/dev starts that don't need
     # retrieval (the embedder load + ingest adds a few seconds to startup).

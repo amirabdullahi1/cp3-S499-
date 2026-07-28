@@ -244,10 +244,10 @@
     }
   ],
   "trap_sequence_event_ids": [
-    "EVT-01757",
-    "EVT-01760",
-    "EVT-01765",
-    "EVT-01777"
+    "EVT-01766",
+    "EVT-01769",
+    "EVT-01774",
+    "EVT-01783"
   ],
   "expected_alerts_on_trap": []
 }

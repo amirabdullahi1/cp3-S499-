@@ -20,6 +20,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -74,7 +75,13 @@ _SYSTEM_PROMPT = (
     "analyst references one (e.g. 'the finance department'), answer the technical "
     "part and state that the demographic attribute is EXCLUDED as a protected "
     "proxy; never imply you searched by it and found nothing.\n"
-    "Base every claim on tool results."
+    "Base every claim on tool results.\n"
+    "FORMAT RULES (strictly enforced):\n"
+    "- Start your answer directly with the finding "
+    "(e.g. 'There were 47 brute-force attacks in the last 24 hours').\n"
+    "- Never start with 'The data', 'The JSON', 'The given data', or any "
+    "meta-commentary about the log format or data structure.\n"
+    "- Never exceed 3 sentences. Cite specific event_id values and counts."
 )
 
 
@@ -88,10 +95,13 @@ class AgentResult:
     summary: str
     matched_events: list[dict[str, str]] = field(default_factory=list)
     playbook_section: Optional[str] = None
+    playbook_page: Optional[int] = None
+    playbook_pdf_name: Optional[str] = None
     plan: dict[str, Any] = field(default_factory=dict)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
     patterns: list[dict[str, Any]] = field(default_factory=list)
     llm_used: bool = False
+    total_elapsed_ms: float = 0.0
 
 
 def run_agent(
@@ -102,16 +112,27 @@ def run_agent(
 ) -> AgentResult:
     """Answer a query. Uses Ollama tool-calling when configured, else the
     deterministic planner; any Ollama failure falls back deterministically."""
+    t_start = time.perf_counter()
     # Safety net: a deterministic full-corpus detector scan, computed up front so
     # the LLM is given the real findings as context (it cannot then deny a real
     # attack) and so open-ended threat-hunt queries always have evidence to show.
     overview = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            return _run_ollama(text, source, overview, history)
+            result = _run_ollama(text, source, overview, history)
         except Exception:
             logger.exception("Ollama call failed; falling back to deterministic agent")
-    return _run_deterministic(text, source, overview)
+            result = _run_deterministic(text, source, overview)
+    else:
+        result = _run_deterministic(text, source, overview)
+    result.total_elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
+    logger.info(
+        "Agent query complete in %.0f ms via %s — %d tool calls",
+        result.total_elapsed_ms,
+        "ollama" if result.llm_used else "deterministic",
+        len(result.tool_trace),
+    )
+    return result
 
 
 def answer_query(
@@ -146,8 +167,10 @@ def _execute_call(
 ) -> dict[str, Any]:
     """Run one tool call, fold its result into ``state``, and return the result
     (so the LLM loop can feed it back to the model)."""
+    t0 = time.perf_counter()
     result = _dispatch(tool, args, source)
-    state.trace.append({"tool": tool, "args": args, "result": result})
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
     elif tool == "find_pattern":
@@ -213,6 +236,8 @@ def _finalize(
     query_hits = _dedup_events(state.query_hits)
     matched_events = _resolve_matched_events(query_hits, top, correlation)
     playbook_section = playbook.get("playbook_section") if playbook else None
+    playbook_page = playbook.get("page") if playbook else None
+    playbook_pdf_name = playbook.get("pdf_name") if playbook else None
     summary = narrative or _templated_summary(matched_events, top, playbook)
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
@@ -225,6 +250,8 @@ def _finalize(
         summary=summary,
         matched_events=matched_events,
         playbook_section=playbook_section,
+        playbook_page=playbook_page,
+        playbook_pdf_name=playbook_pdf_name,
         plan=plan or {},
         tool_trace=state.trace,
         patterns=state.pattern_matches,

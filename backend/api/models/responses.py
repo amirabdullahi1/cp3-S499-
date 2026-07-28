@@ -29,6 +29,10 @@ class QueryResponse(BaseModel):
     summary: str
     matched_events: list[MatchedLogEvent]
     playbook_section: Optional[str] = None
+    playbook_page: Optional[int] = None
+    playbook_pdf_name: Optional[str] = None
+    tool_trace: list[dict] = []
+    total_elapsed_ms: float = 0.0
 
 
 class UpdateDetectorConfidenceThresholdResponse(BaseModel):
@@ -49,6 +53,22 @@ class HealthStateResponse(BaseModel):
 class ChaosConfigurationResponse(BaseModel):
     status: str
     message: str
+
+# --- POST /chaos-engine/live-trigger ------------------------------------------
+
+class ChaosEngineLiveTriggerResponse(BaseModel):
+    """Chaos Engine v2 live trigger — Sprint 3 Incident Shootout.
+
+    seed is generated server-side at request time (never client-supplied) so
+    the Admin Panel button and CLI script cannot be used to replay a
+    pre-staged run; the value is echoed back so the presenter can read it out
+    to the room as proof of a fresh, live generation.
+    """
+    status: str
+    message: str
+    seed: int
+    event_count: int
+    generated_at: str
 
 # --- POST /logs/load -------------------------------------------------------
 

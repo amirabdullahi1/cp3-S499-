@@ -13,7 +13,8 @@ from fastapi import APIRouter
 
 from backend.api.models.requests import QueryRequest
 from backend.api.models.responses import MatchedLogEvent, QueryResponse
-from backend.orchestrator.agent import answer_query
+from backend.log_store.audit import record_agent_run
+from backend.orchestrator.agent import run_agent
 
 router = APIRouter()
 
@@ -29,9 +30,19 @@ async def query(req: QueryRequest) -> QueryResponse:
     history = None
     if req.history:
         history = [{"role": m.role, "content": m.content} for m in req.history]
-    result = answer_query(req.text, history=history)
+    result = run_agent(req.text, history=history)
+    record_agent_run(
+        query_text=req.text,
+        summary=result.summary,
+        playbook_section=result.playbook_section,
+        tool_trace=result.tool_trace,
+    )
     return QueryResponse(
-        summary=result["summary"],
-        matched_events=[MatchedLogEvent(**e) for e in result["matched_events"]],
-        playbook_section=result["playbook_section"],
+        summary=result.summary,
+        matched_events=[MatchedLogEvent(**e) for e in result.matched_events],
+        playbook_section=result.playbook_section,
+        playbook_page=result.playbook_page,
+        playbook_pdf_name=result.playbook_pdf_name,
+        tool_trace=result.tool_trace,
+        total_elapsed_ms=result.total_elapsed_ms,
     )

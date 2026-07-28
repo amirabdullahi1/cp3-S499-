@@ -198,6 +198,15 @@ def make_benign_event(
         weights=list(BENIGN_ACTIONS_WEIGHTS.values()),
     )[0]
 
+    # Only users flagged as sudo-capable perform routine sudo. Emitting benign
+    # sudo for a `has_sudo_history=False` user contradicts the privilege-
+    # escalation IoC ("no prior sudo history"), which planted attacks on those
+    # same users: the stray benign sudo becomes "prior history" and makes a
+    # labelled attack undetectable by definition. Fall back to file_access so
+    # the event budget and action mix stay stable.
+    if action == "sudo_exec" and not user.get("has_sudo_history", False):
+        action = "file_access"
+
     if action == "ssh_connect":
         resource = f"10.0.{rng.randint(1, 5)}.{rng.randint(2, 254)}"
         source = internal_ip(user, rng)
@@ -688,7 +697,7 @@ def validate_corpus(events: list[dict]) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------------
 
 def generate_corpus(
-    total_target: int = 2000,
+    total_target: int = 10000,
     seed: int | None = None,
 ) -> tuple[list[dict], list[dict], list[str]]:
     """
@@ -940,7 +949,7 @@ def main():
     project_root = script_dir.parent.parent
 
     parser = argparse.ArgumentParser(description="ACIRO Chaos Engine v1")
-    parser.add_argument("--count", type=int, default=2000, help="Total log events to generate (default: 2000)")
+    parser.add_argument("--count", type=int, default=10000, help="Total log events to generate (default: 10000)")
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducibility")
     parser.add_argument("--output", type=str, default=str(script_dir / "logs.jsonl"), help="Output file path")
     parser.add_argument("--ioc-doc", type=str, 

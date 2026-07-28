@@ -112,3 +112,35 @@ def test_privilege_escalation_flows_into_reasoning_trace() -> None:
     assert trace.triggering_event_ids == ["PE-00001", "PE-00002"]
     assert "sudo" in trace.plain_language_summary
     assert trace.ioc_fields_used == ["action"]
+
+
+def test_repeat_offender_second_escalation_still_fires() -> None:
+    """A user's earlier escalation must not immunise their later one.
+
+    Regression: "prior sudo history" was derived from the user's first sudo
+    anywhere in the corpus, so the first burst became the history baseline and
+    every subsequent escalation by that user was silently dropped (4 of 14
+    planted attacks missed on the 10k demo corpus).
+    """
+    logs = [
+        # First escalation burst.
+        _sudo("PE-10001", offset_s=0, session_id="sess_first0"),
+        _sudo("PE-10002", offset_s=30, session_id="sess_first0"),
+        # Second escalation burst by the SAME user, hours later.
+        _sudo("PE-10003", offset_s=7200, session_id="sess_second"),
+        _sudo("PE-10004", offset_s=7230, session_id="sess_second"),
+    ]
+    detected = {d.session_id for d in detect_privilege_escalation(logs)}
+    assert detected == {"sess_first0", "sess_second"}
+
+
+def test_routine_sudo_before_burst_still_counts_as_history() -> None:
+    """The negative case must survive the repeat-offender fix: a single routine
+    sudo in an earlier session is established history, so a later burst by that
+    admin does not fire."""
+    logs = [
+        _sudo("PE-20001", offset_s=-86400, user_id="admin9", session_id="sess_routine"),
+        _sudo("PE-20002", offset_s=0, user_id="admin9", session_id="sess_today0"),
+        _sudo("PE-20003", offset_s=45, user_id="admin9", session_id="sess_today0"),
+    ]
+    assert detect_privilege_escalation(logs) == []
