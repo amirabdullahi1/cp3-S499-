@@ -36,7 +36,9 @@ test("REQ-4: detail shows all five trace elements", async ({ page }) => {
   // 4. playbook citation with a real page number
   await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
   await expect(page.getByText("Credential Access — Brute Force")).toBeVisible();
-  await expect(page.getByText(/page\s*12/i)).toBeVisible();
+  // Exact match: the citation panel now also renders an "Open playbook at
+  // page 12" deep link, so a loose /page 12/ regex matches two elements.
+  await expect(page.getByText("page 12", { exact: true })).toBeVisible();
 
   // 5. contextual metadata names the ignored demographic fields (bias status)
   await expect(page.getByRole("heading", { name: "Contextual Metadata" })).toBeVisible();
@@ -84,4 +86,43 @@ test("404: unknown incident shows a not-found state, not a crash", async ({ page
   await page.goto("/reasoning/INC-does-not-exist");
   await expect(page.getByText("Incident not found")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to Threat Map" })).toBeVisible();
+});
+
+test("RAG provenance: similarity score shown and playbook PDF deep-links to the cited page", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto(`/reasoning/${INCIDENT}`);
+  await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
+
+  // Item 2.1: the retrieval similarity is visible in the UI, proving the
+  // citation was retrieved rather than hardcoded.
+  await expect(page.getByText(/similarity 0\.70/)).toBeVisible();
+
+  // Item 2.5: the citation deep-links into the source PDF at the cited page.
+  const pdfLink = page.getByRole("link", { name: /Open playbook at page 12/ });
+  await expect(pdfLink).toBeVisible();
+  const href = await pdfLink.getAttribute("href");
+  // Routed through the in-app PDF.js viewer: Chrome's built-in viewer ignores
+  // #search=, so /playbook is what makes the passage actually highlight.
+  expect(href).toMatch(/^\/playbook\?/);
+  const q = new URLSearchParams(href!.split("?")[1]);
+  expect(q.get("page")).toBe("12");
+  expect(q.get("search")).toBeTruthy();
+  // The PDF url itself must stay absolute — the API is a different origin, so
+  // a relative /api/... would resolve against the Next server and 404.
+  expect(q.get("file")).toMatch(/^https?:\/\/.*\/api\/playbooks\/ACIRO%20Security%20Playbook\.pdf$/);
+});
+
+test("the retrieved playbook text is shown verbatim and marked", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/reasoning/${INCIDENT}`);
+
+  // The exact chunk the citation rests on is verifiable in-page, without
+  // needing to open the PDF at all.
+  const quote = page.getByRole("figure").filter({ hasText: "Retrieved text" });
+  await expect(quote).toBeVisible();
+  await expect(quote).toContainText("brute-force authentication attack");
+  // Highlight is conveyed semantically (<mark>), not by colour alone (1.4.1).
+  await expect(quote.locator("mark")).toHaveCount(1);
 });

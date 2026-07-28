@@ -28,15 +28,15 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 from . import ollama
-from .planner import demographic_fields, plan_query
+from .planner import demographic_fields, is_tier3_query, plan_query
 from .tools import (
     TOOL_DEFINITIONS,
     TOOL_IMPLEMENTATIONS,
     LogSource,
-    correlate_sequence,
+    correlate_causal_chain,
+    _infer_pattern_from_text,
     find_pattern,
     matched_event,
-    retrieve_playbook,
 )
 
 # The four attack vectors the deterministic safety-net scan always covers.
@@ -90,6 +90,7 @@ class AgentResult:
     """Everything the agent produced for one query. ``summary`` /
     ``matched_events`` / ``playbook_section`` back the API response; ``plan`` and
     ``tool_trace`` expose the reasoning for debugging and the reasoning-trace UI.
+    ``chain`` carries the Tier 3 causal chain steps when present.
     """
 
     summary: str
@@ -102,6 +103,7 @@ class AgentResult:
     patterns: list[dict[str, Any]] = field(default_factory=list)
     llm_used: bool = False
     total_elapsed_ms: float = 0.0
+    chain: list[dict[str, Any]] = field(default_factory=list)
 
 
 def run_agent(
@@ -116,15 +118,15 @@ def run_agent(
     # Safety net: a deterministic full-corpus detector scan, computed up front so
     # the LLM is given the real findings as context (it cannot then deny a real
     # attack) and so open-ended threat-hunt queries always have evidence to show.
-    overview = _threat_overview(source)
+    overview, overview_trace = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            result = _run_ollama(text, source, overview, history)
+            result = _run_ollama(text, source, overview, overview_trace, history)
         except Exception:
             logger.exception("Ollama call failed; falling back to deterministic agent")
-            result = _run_deterministic(text, source, overview)
+            result = _run_deterministic(text, source, overview, overview_trace)
     else:
-        result = _run_deterministic(text, source, overview)
+        result = _run_deterministic(text, source, overview, overview_trace)
     result.total_elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
     logger.info(
         "Agent query complete in %.0f ms via %s — %d tool calls",
@@ -160,6 +162,7 @@ class _RunState:
     pattern_matches: list[dict[str, Any]] = field(default_factory=list)
     playbook: Optional[dict[str, Any]] = None
     trace: list[dict[str, Any]] = field(default_factory=list)
+    causal_chains: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _execute_call(
@@ -175,6 +178,8 @@ def _execute_call(
         state.query_hits.extend(result.get("events", []))
     elif tool == "find_pattern":
         state.pattern_matches.extend(result.get("matches", []))
+    elif tool == "correlate_causal_chain":
+        state.causal_chains.extend(result.get("causal_chains", []))
     elif tool == "retrieve_playbook":
         state.playbook = result
     return result
@@ -206,31 +211,62 @@ def _finalize(
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
     llm_used: bool,
+    overview_trace: Optional[list[dict[str, Any]]] = None,
 ) -> AgentResult:
-    # Safety net: for an open-ended threat-hunt query that surfaced no evidence
-    # of its own, fall back to the deterministic corpus scan so a real attack is
-    # never silently dropped. Scoped to "nothing else to show" so a specific
-    # lookup that legitimately found nothing does not get spammed with incidents.
-    if not state.pattern_matches and not state.query_hits and overview and \
-            _is_threat_hunt(text):
-        state.pattern_matches = list(overview)
+    # The overview scan runs before the chosen path's own tool calls, so its
+    # (already-timed) trace entries lead the final tool chain.
+    state.trace = (overview_trace or []) + state.trace
+
+    # Safety net: for a query that surfaced no evidence of its own, fall back to
+    # the deterministic corpus scan so a real attack is never silently dropped
+    # (the LLM can end its turn without calling a tool, which otherwise yields a
+    # summary with zero matched_events -- unusable under SRS REQ-3, which
+    # requires the matched log lines).
+    #
+    # Two distinct cases, deliberately kept separate:
+    #   * the query NAMES a vector ("brute force from an external IP") -> back
+    #     off to that vector only. Filling in every incident here would answer a
+    #     brute-force question with, say, the higher-count lateral-movement
+    #     incident (_strongest ranks by count). An empty result stays empty, so
+    #     "no brute force in this corpus" is still answered honestly.
+    #   * the query is an open-ended hunt ("anything suspicious?") -> all
+    #     incidents, the original behaviour.
+    # Greetings and out-of-scope vectors ("SQL injection...") match neither, so
+    # the conversational reply and the item-4.4 "no relevant section" refusal
+    # are both untouched.
+    if not state.pattern_matches and not state.query_hits and overview:
+        named_vector = _infer_pattern_from_text(text)
+        if named_vector:
+            state.pattern_matches = [
+                m for m in overview if m.get("attack_type") == named_vector
+            ]
+        elif _is_threat_hunt(text):
+            state.pattern_matches = list(overview)
+
+    # Tier 3 fallback: if this is a causal query but the LLM didn't call
+    # correlate_causal_chain (e.g. Ollama routed to find_pattern instead),
+    # run correlation deterministically so the chain field is always populated.
+    if is_tier3_query(text) and not state.causal_chains:
+        cc_result = correlate_causal_chain(query_hint=text, source=source)
+        chains = cc_result.get("causal_chains", [])
+        state.causal_chains.extend(chains)
+        state.trace.append(
+            {"tool": "correlate_causal_chain",
+             "args": {"query_hint": text}, "result": cc_result}
+        )
 
     top = _strongest(state.pattern_matches)
 
     correlation = None
-    if top:
-        correlation = correlate_sequence(top["event_ids"], source=source)
-        state.trace.append(
-            {"tool": "correlate_sequence",
-             "args": {"event_ids": top["event_ids"]}, "result": correlation}
+    if top and not state.causal_chains:
+        correlation = _execute_call(
+            state, "correlate_sequence", {"event_ids": top["event_ids"]}, source
         )
 
     playbook = state.playbook
     if playbook is None and top:
-        playbook = retrieve_playbook(top["attack_type"])
-        state.trace.append(
-            {"tool": "retrieve_playbook",
-             "args": {"query": top["attack_type"]}, "result": playbook}
+        playbook = _execute_call(
+            state, "retrieve_playbook", {"query": top["attack_type"]}, source
         )
 
     query_hits = _dedup_events(state.query_hits)
@@ -238,7 +274,31 @@ def _finalize(
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
-    summary = narrative or _templated_summary(matched_events, top, playbook)
+
+    # Build chain output from the best (longest) causal chain found.
+    best_chain = (
+        max(state.causal_chains, key=lambda c: len(c.get("steps", [])))
+        if state.causal_chains else None
+    )
+    chain_steps = best_chain["steps"] if best_chain else []
+
+    # If a chain was found, include all its event_ids in matched_events.
+    if chain_steps:
+        chain_eids = {eid for step in chain_steps for eid in step.get("event_ids", [])}
+        existing_eids = {e["event_id"] for e in matched_events}
+        new_eids = chain_eids - existing_eids
+        if new_eids:
+            chain_event_index = {
+                str(e.get("event_id")): e
+                for e in (source or _noop_source()).all_events()
+                if str(e.get("event_id")) in new_eids
+            }
+            for eid in sorted(new_eids):
+                e = chain_event_index.get(eid)
+                if e:
+                    matched_events.append(matched_event(e))
+
+    summary = narrative or _templated_summary(matched_events, top, playbook, best_chain)
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
     # exclusion is stated regardless of how the LLM (or template) phrased things.
@@ -256,6 +316,7 @@ def _finalize(
         tool_trace=state.trace,
         patterns=state.pattern_matches,
         llm_used=llm_used,
+        chain=chain_steps,
     )
 
 
@@ -264,13 +325,19 @@ def _finalize(
 # ---------------------------------------------------------------------------
 
 def _run_deterministic(
-    text: str, source: Optional[LogSource], overview: list[dict[str, Any]]
+    text: str,
+    source: Optional[LogSource],
+    overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
 ) -> AgentResult:
     plan = plan_query(text)
     state = _RunState()
     for call in plan["tool_calls"]:
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
-    return _finalize(state, text, plan, None, source, overview, llm_used=False)
+    return _finalize(
+        state, text, plan, None, source, overview, llm_used=False,
+        overview_trace=overview_trace,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -281,6 +348,7 @@ def _run_ollama(
     text: str,
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
     history: Optional[list[dict[str, str]]] = None,
 ) -> AgentResult:
     tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
@@ -322,7 +390,8 @@ def _run_ollama(
             )
 
     return _finalize(
-        state, text, None, narrative or None, source, overview, llm_used=True
+        state, text, None, narrative or None, source, overview, llm_used=True,
+        overview_trace=overview_trace,
     )
 
 
@@ -377,12 +446,38 @@ def _resolve_matched_events(
     return [matched_event(e) for e in query_hits]
 
 
+def _noop_source():
+    """Empty log source for when we only need matched_events enrichment but
+    have no source available (avoids a DuckDB round-trip for an empty set)."""
+    from .tools import InMemoryLogSource
+    return InMemoryLogSource([])
+
+
 def _templated_summary(
     matched_events: list[dict[str, str]],
     top: Optional[dict[str, Any]],
     playbook: Optional[dict[str, Any]],
+    best_chain: Optional[dict[str, Any]] = None,
 ) -> str:
     sentences: list[str] = []
+
+    if best_chain and best_chain.get("steps"):
+        steps = best_chain["steps"]
+        narrative = best_chain.get("narrative", "")
+        sentences.append(
+            f"Causal attack chain detected: {narrative} "
+            f"({len(steps)} phases)."
+        )
+        sample_ids = [
+            eid
+            for step in steps[:2]
+            for eid in (step.get("event_ids") or [])[:2]
+        ]
+        if sample_ids:
+            sentences.append(
+                f"Supporting events include {', '.join(sample_ids)}."
+            )
+        return " ".join(sentences)
 
     if top:
         vector = top["attack_type"].replace("_", " ")
@@ -421,14 +516,30 @@ def _templated_summary(
 # Safety net + bias-note helpers
 # ---------------------------------------------------------------------------
 
-def _threat_overview(source: Optional[LogSource]) -> list[dict[str, Any]]:
+def _threat_overview(
+    source: Optional[LogSource],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run every attack classifier over the full corpus. This is the ground
     truth the LLM is grounded in and the fallback evidence for open-ended
-    threat-hunt queries."""
+    threat-hunt queries.
+
+    Returns ``(matches, trace)`` rather than folding into a shared ``_RunState``:
+    this scan runs before the deterministic/Ollama path is chosen, so its own
+    timed trace entries are threaded through to ``_finalize`` and merged into
+    whichever path's (fresh, isolated) state ends up producing the result.
+    """
     matches: list[dict[str, Any]] = []
+    trace: list[dict[str, Any]] = []
     for vector in _ATTACK_VECTORS:
-        matches.extend(find_pattern(vector, source=source).get("matches", []))
-    return matches
+        t0 = time.perf_counter()
+        result = find_pattern(vector, source=source)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        trace.append({
+            "tool": "find_pattern", "args": {"pattern_type": vector},
+            "result": result, "elapsed_ms": elapsed_ms,
+        })
+        matches.extend(result.get("matches", []))
+    return matches, trace
 
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:

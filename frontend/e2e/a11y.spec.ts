@@ -62,3 +62,12 @@ test("keyboard smoke: first Tab on /threat-map focuses the skip link", async ({
   await expect(skipLink).toBeFocused();
   await expect(skipLink).toHaveAttribute("href", "#main");
 });
+
+test("/playbook (PDF.js viewer) has no WCAG A/AA violations", async ({ page }) => {
+  // The viewer route with no file: the empty state must still be accessible
+  // (the PDF canvas itself is third-party and scanned separately by hand).
+  await page.goto("/playbook");
+  await expect(page.getByRole("heading", { level: 1, name: "Playbook" })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+});

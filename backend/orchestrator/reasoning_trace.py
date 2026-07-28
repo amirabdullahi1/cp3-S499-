@@ -44,6 +44,11 @@ class ReasoningTrace:
     playbook_title: str | None = None
     playbook_source: str | None = None
     retrieval_score: float | None = None
+    playbook_pdf_name: str | None = None
+    # The retrieved chunk itself: the exact playbook sentences the citation
+    # rests on, shown verbatim in the UI so a reader can verify the claim
+    # without opening the PDF (and used to highlight in-page).
+    playbook_excerpt: str | None = None
     retrieval_query: str | None = None
 
 
@@ -210,6 +215,8 @@ def build_reasoning_trace(
         playbook_title = citation["title"]
         playbook_source = citation.get("name") or citation.get("chunk_id")
         retrieval_score = citation["score"]
+        playbook_pdf_name = citation.get("name")
+        playbook_excerpt = citation.get("text")
     else:
         playbook = PLAYBOOK_CITATIONS.get(
             attack_type,
@@ -221,6 +228,8 @@ def build_reasoning_trace(
         )
         playbook_section = f"Section {playbook['section']}: {playbook['title']}"
         playbook_page = None
+        playbook_excerpt = None
+        playbook_pdf_name = None
         playbook_title = playbook["title"]
         playbook_source = playbook["reference"]
         retrieval_score = None
@@ -251,6 +260,8 @@ def build_reasoning_trace(
         playbook_source=playbook_source,
         retrieval_score=retrieval_score,
         retrieval_query=retrieval_query,
+        playbook_pdf_name=playbook_pdf_name,
+        playbook_excerpt=playbook_excerpt,
     )
 
 

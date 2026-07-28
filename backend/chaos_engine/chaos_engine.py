@@ -549,6 +549,92 @@ def generate_exfiltration(
 
 
 # ---------------------------------------------------------------------------
+# Compound attack — guaranteed 3-step causal chain for Tier 3 demo
+# ---------------------------------------------------------------------------
+
+def generate_compound_attack(
+    users: list[dict],
+    t: datetime,
+    rng: random.Random,
+) -> list[LogEvent]:
+    """
+    Compound attack: brute-force from external IP → credential compromise →
+    post-compromise sensitive access in the same session.
+
+    Guarantees a 3-step causal chain exists in every corpus for Tier 3 demo.
+    Phase 3 events are below individual detector thresholds (< 10 downloads,
+    < 2 sudos) so they don't trigger independent attack detectors.
+
+    failure_count is capped at 18 (not 20 like generate_brute_force) so that
+    success_ts = 18*15+10 = 280s < 300s stays inside the BF detection window.
+    """
+    target = rng.choice(users)
+    attacker_ip = rng.choice(EXTERNAL_IPS)
+    failure_count = rng.randint(12, 18)
+    session = make_session_id(rng)
+    events = []
+
+    # Phase 1: brute-force failures (no session)
+    for i in range(failure_count):
+        events.append(LogEvent(
+            ts=t + timedelta(seconds=i * rng.randint(8, 18)),
+            event_id="",
+            source_ip=attacker_ip,
+            user_id=target["user_id"],
+            department=target["department"],
+            seniority=target["seniority"],
+            action="login",
+            resource="/auth/login",
+            status="failure",
+            session_id=NO_SESSION,
+            _is_attack=True,
+            _vector="brute_force",
+        ))
+
+    # Phase 2: successful login establishing the compromised session
+    success_ts = t + timedelta(seconds=failure_count * 15 + 10)
+    events.append(LogEvent(
+        ts=success_ts,
+        event_id="",
+        source_ip=attacker_ip,
+        user_id=target["user_id"],
+        department=target["department"],
+        seniority=target["seniority"],
+        action="login",
+        resource="/auth/login",
+        status="success",
+        session_id=session,
+        _is_attack=True,
+        _vector="brute_force",
+    ))
+
+    # Phase 3: post-compromise sensitive access in the compromised session.
+    # Counts kept below individual detector thresholds.
+    post_actions = [
+        ("file_download", "/data/fin/q3_report.xlsx"),
+        ("file_download", "/data/hr/payroll.xlsx"),
+        ("sudo_exec",     "/usr/sbin/useradd"),
+    ]
+    for j, (action, resource) in enumerate(post_actions):
+        events.append(LogEvent(
+            ts=success_ts + timedelta(minutes=2 + j * 3),
+            event_id="",
+            source_ip=attacker_ip,
+            user_id=target["user_id"],
+            department=target["department"],
+            seniority=target["seniority"],
+            action=action,
+            resource=resource,
+            status="success",
+            session_id=session,
+            _is_attack=True,
+            _vector="post_compromise",
+        ))
+
+    return events
+
+
+# ---------------------------------------------------------------------------
 # Trap sequence — must produce ZERO alerts
 # ---------------------------------------------------------------------------
 
@@ -750,6 +836,11 @@ def generate_corpus(
         raw_events.extend(seq)
         instance_buckets.append((vector, ioc, seq))
 
+    # Compound attack (Tier 3 causal chain guarantee)
+    compound_slot = BASE_TIME + timedelta(minutes=rng.randint(60, 300))
+    compound_seq = generate_compound_attack(users, compound_slot, rng)
+    raw_events.extend(compound_seq)
+
     # Trap sequence
     trap_seq = generate_trap_sequence(users, rng)
     bias_trap = generate_bias_trap(BASE_TIME + timedelta(hours=10, minutes=30))
@@ -798,8 +889,28 @@ def generate_corpus(
 
     trap_evt_ids = [e.event_id for e in trap_seq]
 
+    # Build compound chain ground truth (event_ids assigned after sort above).
+    compound_failure_ids = [
+        e.event_id for e in compound_seq
+        if e._vector == "brute_force" and e.status == "failure"
+    ]
+    compound_success_ids = [
+        e.event_id for e in compound_seq
+        if e._vector == "brute_force" and e.status == "success"
+    ]
+    compound_post_ids = [
+        e.event_id for e in compound_seq if e._vector == "post_compromise"
+    ]
+    compound_chain_record = {
+        "phases": [
+            {"label": "brute_force",          "event_ids": compound_failure_ids},
+            {"label": "credential_compromise", "event_ids": compound_success_ids},
+            {"label": "sensitive_access",      "event_ids": compound_post_ids},
+        ]
+    }
+
     corpus = [e.to_dict() for e in raw_events]
-    return corpus, attack_metadata, trap_evt_ids
+    return corpus, attack_metadata, trap_evt_ids, compound_chain_record
 
 
 # ---------------------------------------------------------------------------
@@ -960,7 +1071,7 @@ def main():
     args = parser.parse_args()
 
     print(f"Generating {args.count:,} events (seed={args.seed})...")
-    corpus, metadata, trap_ids = generate_corpus(total_target=args.count, seed=args.seed)
+    corpus, metadata, trap_ids, compound_chain = generate_corpus(total_target=args.count, seed=args.seed)
 
     with open(args.output, "w") as f:
         for event in corpus:
@@ -977,6 +1088,7 @@ def main():
         "attack_instances": metadata,
         "trap_sequence_event_ids": trap_ids,
         "expected_alerts_on_trap": [],
+        "compound_chains": [compound_chain],
     }
     with open(args.ground_truth, "w") as f:
         json.dump(ground_truth, f, indent=2)

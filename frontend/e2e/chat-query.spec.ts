@@ -101,7 +101,7 @@ test("multi-turn: the second query sends prior turns as history", async ({ page 
   const queryLog: Array<{ text: string; history?: unknown }> = [];
   await mockApi(page, {
     queryLog,
-    query: (body) => ({
+    query: (body: { text: string }) => ({
       summary: `Answer to: ${body.text}`,
       matched_events: [],
       playbook_section: null,
@@ -156,4 +156,20 @@ test("Clear chat empties the conversation and returns focus to the composer", as
   await page.getByRole("button", { name: "Clear chat" }).click();
   await expect(page.getByRole("log")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Query the log corpus" })).toBeFocused();
+});
+
+test("playbook citation deep-links into the source PDF at the cited page", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/chat-query");
+  await page.getByRole("textbox", { name: "Query the log corpus" }).fill("brute force");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  const pdfLink = page.getByRole("link", { name: /Credential Access/ });
+  await expect(pdfLink).toBeVisible();
+  const href = await pdfLink.getAttribute("href");
+  // Routed through the in-app PDF.js viewer so the passage is highlighted.
+  expect(href).toMatch(/^\/playbook\?/);
+  const q = new URLSearchParams(href!.split("?")[1]);
+  expect(q.get("page")).toBe("12");
+  expect(q.get("file")).toMatch(/^https?:\/\/.*\/api\/playbooks\/ACIRO%20Security%20Playbook\.pdf$/);
 });

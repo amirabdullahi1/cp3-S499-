@@ -55,6 +55,12 @@ frontend/playwright-report/
 .DS_Store
 Thumbs.db
 
+# ── Logs ──────────────────────────────────────────────
+*.log
+
+# ── Build cache ───────────────────────────────────────
+*.tsbuildinfo
+
 # ── IDE ───────────────────────────────────────────────
 .vscode/
 .idea/
@@ -73,3 +79,5 @@ backend/playbooks_extracted/Smoke.txt
 tmp/
 
 docs/sprint-3/demo_grade.md
+.worktreeinclude
+frontend/public/pdfjs/
