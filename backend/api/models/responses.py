@@ -29,6 +29,8 @@ class QueryResponse(BaseModel):
     summary: str
     matched_events: list[MatchedLogEvent]
     playbook_section: Optional[str] = None
+    playbook_page: Optional[int] = None
+    playbook_pdf_name: Optional[str] = None
     tool_trace: list[dict] = []
     total_elapsed_ms: float = 0.0
 
