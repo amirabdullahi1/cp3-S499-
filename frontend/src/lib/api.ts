@@ -95,6 +95,15 @@ export interface QueryResponse {
   /** Tier-3 correlation steps (optional — proposed to AI Orchestration for
    * the causal-chain demo; rendered only when present and well-formed). */
   chain?: CausalChainStep[];
+  tool_trace?: ToolTraceEntry[];
+  total_elapsed_ms?: number;
+}
+
+export interface ToolTraceEntry {
+  tool: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  elapsed_ms?: number;
 }
 
 export interface CausalChainStep {

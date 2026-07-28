@@ -36,6 +36,16 @@ def detect_privilege_escalation(logs: list[dict[str, Any]]) -> list[Detection]:
     """
     detections = []
 
+    # Determine "first sudo" by actual event time, not input order — logs
+    # aren't guaranteed to arrive pre-sorted.
+    logs = sorted(logs, key=lambda e: e["timestamp"])
+
+    # Map each user to their first sudo_exec event globally (if any)
+    user_first_sudo: dict[str, dict[str, Any]] = {}
+    for log in logs:
+        if log["action"] == "sudo_exec" and log["user_id"] not in user_first_sudo:
+            user_first_sudo[log["user_id"]] = log
+
     # Group sudo_exec by session_id within each user
     user_sudo_sessions: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for log in logs:

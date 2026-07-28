@@ -10,7 +10,7 @@ import {
 } from "@/lib/api";
 import { PageHeader, Spinner } from "@/components/ui";
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
-import { formatTimestamp } from "@/lib/format";
+import { formatTimestamp, toolLabel } from "@/lib/format";
 
 type Turn =
   | { role: "user"; text: string }
@@ -258,7 +258,7 @@ export default function ChatQueryPage() {
 
 function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
 
   if (turn.role === "user") {
     return (
@@ -291,141 +291,172 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
 
   const { data } = turn;
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[88%] rounded-[4px] rounded-tl-none border border-line bg-surface-2 px-3.5 py-3 text-sm">
-        <p className="leading-relaxed text-text">
-          <span className="sr-only">Response: </span>
-          {data.summary}
-        </p>
-
-        {data.matched_events.length === 0 && (
-          <p className="mt-2 text-xs text-muted">
-            No matching events were identified for this query.
+    <>
+      <div className="flex justify-start">
+        <div className="max-w-[88%] rounded-[4px] rounded-tl-none border border-line bg-surface-2 px-3.5 py-3 text-sm">
+          <p className="leading-relaxed text-text">
+            <span className="sr-only">Response: </span>
+            {data.summary}
           </p>
-        )}
 
-        {data.matched_events.length > 0 && (
-          <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
-            <table className="w-full border-collapse text-xs">
-              <caption className="sr-only">
-                {queryText
-                  ? `Log events matching “${queryText.slice(0, 80)}”`
-                  : "Log events matching this query"}
-              </caption>
-              <thead>
-                <tr className="border-b border-line text-left">
-                  {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
-                    <th
-                      key={h}
-                      scope="col"
-                      className="px-3 py-2 col-head text-[0.5625rem]"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.matched_events.slice(0, showAll ? undefined : 12).map((ev, i) => {
-                  const rowKey = `${ev.event_id}-${i}`;
-                  const open = openId === rowKey;
-                  return (
-                    <Fragment key={rowKey}>
-                      <tr
-                        className={`border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
-                          open ? "bg-bg-2/50" : ""
-                        }`}
+          {data.matched_events.length === 0 && (
+            <p className="mt-2 text-xs text-muted">
+              No matching events were identified for this query.
+            </p>
+          )}
+
+          {data.matched_events.length > 0 && (
+            <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
+              <table className="w-full border-collapse text-xs">
+                <caption className="sr-only">
+                  {queryText
+                    ? `Log events matching “${queryText.slice(0, 80)}”`
+                    : "Log events matching this query"}
+                </caption>
+                <thead>
+                  <tr className="border-b border-line text-left">
+                    {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
+                      <th
+                        key={h}
+                        scope="col"
+                        className="px-3 py-2 col-head text-[0.5625rem]"
                       >
-                        <td className="px-3 py-1.5">
-                          <EventIdButton
-                            eventId={ev.event_id}
-                            open={open}
-                            onToggle={() => setOpenId(open ? null : rowKey)}
-                          />
-                        </td>
-                        <td className="mono px-3 py-1.5 text-muted">
-                          {formatTimestamp(ev.timestamp)}
-                        </td>
-                        <td className="mono px-3 py-1.5 text-muted">{ev.source_ip}</td>
-                        <td className="mono px-3 py-1.5 text-muted">{ev.user_id}</td>
-                      </tr>
-                      {open && (
-                        <tr className="border-b border-line/60 bg-bg-2/30">
-                          <td colSpan={4} className="p-0">
-                            <EventDetailPanel eventId={ev.event_id} />
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.matched_events.slice(0, 12).map((ev, i) => {
+                    const rowKey = `${ev.event_id}-${i}`;
+                    const open = openId === rowKey;
+                    return (
+                      <Fragment key={rowKey}>
+                        <tr
+                          className={`border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
+                            open ? "bg-bg-2/50" : ""
+                          }`}
+                        >
+                          <td className="px-3 py-1.5">
+                            <EventIdButton
+                              eventId={ev.event_id}
+                              open={open}
+                              onToggle={() => setOpenId(open ? null : rowKey)}
+                            />
                           </td>
+                          <td className="mono px-3 py-1.5 text-muted">
+                            {formatTimestamp(ev.timestamp)}
+                          </td>
+                          <td className="mono px-3 py-1.5 text-muted">{ev.source_ip}</td>
+                          <td className="mono px-3 py-1.5 text-muted">{ev.user_id}</td>
                         </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!showAll && data.matched_events.length > 12 && (
-              <button
-                onClick={() => setShowAll(true)}
-                className="w-full px-3 py-1.5 text-left text-[0.625rem] text-faint hover:text-muted transition-colors"
-              >
-                +{data.matched_events.length - 12} more events
-              </button>
-            )}
-          </div>
-        )}
-
-        {Array.isArray(data.chain) &&
-          (() => {
-            const steps = data.chain.filter(
-              (s) => s && typeof s.description === "string",
-            );
-            if (steps.length === 0) return null;
-            return (
-              <div className="mt-3 rounded-[3px] border border-line px-3 py-2.5">
-                <p className="panel-label mb-1.5">Reasoning Chain</p>
-                <ol role="list" className="flex flex-col gap-1.5">
-                  {steps.map((s, i) => (
-                    <li key={i} className="flex gap-2 text-xs leading-relaxed">
-                      <span className="mono shrink-0 font-semibold text-accent">
-                        {i + 1}.
-                      </span>
-                      <span className="text-text">
-                        {s.description}
-                        {Array.isArray(s.event_ids) && s.event_ids.length > 0 && (
-                          <span className="mono text-muted">
-                            {" "}
-                            [{s.event_ids.join(", ")}]
-                          </span>
+                        {open && (
+                          <tr className="border-b border-line/60 bg-bg-2/30">
+                            <td colSpan={4} className="p-0">
+                              <EventDetailPanel eventId={ev.event_id} />
+                            </td>
+                          </tr>
                         )}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            );
-          })()}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {data.matched_events.length > 12 && (
+                <p className="px-3 py-1.5 text-[0.625rem] text-faint">
+                  +{data.matched_events.length - 12} more events
+                </p>
+              )}
+            </div>
+          )}
 
-        {data.playbook_section ? (
-          <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
-            <span className="panel-label">Playbook</span>
-            {data.playbook_pdf_name ? (
-              <a
-                href={`${BASE_URL}/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-text underline decoration-dotted hover:decoration-solid"
-              >
-                {data.playbook_section}
-              </a>
-            ) : (
-              <span className="text-text">{data.playbook_section}</span>
-            )}
-          </p>
-        ) : (
-          <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
-            <span className="panel-label">Playbook</span>
-            <span>No matching playbook section found.</span>
-          </p>
-        )}
+          {Array.isArray(data.chain) &&
+            (() => {
+              const steps = data.chain.filter(
+                (s) => s && typeof s.description === "string",
+              );
+              if (steps.length === 0) return null;
+              return (
+                <div className="mt-3 rounded-[3px] border border-line px-3 py-2.5">
+                  <p className="panel-label mb-1.5">Reasoning Chain</p>
+                  <ol role="list" className="flex flex-col gap-1.5">
+                    {steps.map((s, i) => (
+                      <li key={i} className="flex gap-2 text-xs leading-relaxed">
+                        <span className="mono shrink-0 font-semibold text-accent">
+                          {i + 1}.
+                        </span>
+                        <span className="text-text">
+                          {s.description}
+                          {Array.isArray(s.event_ids) && s.event_ids.length > 0 && (
+                            <span className="mono text-muted">
+                              {" "}
+                              [{s.event_ids.join(", ")}]
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })()}
+
+          {data.playbook_section ? (
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
+              <span className="panel-label">Playbook</span>
+              {/* Deep-link into the served PDF at the cited page. Absolute via
+                  BASE_URL: there is no /api rewrite, so a relative URL would
+                  resolve against the Next server and 404. */}
+              {data.playbook_pdf_name ? (
+                <a
+                  href={`${BASE_URL}/api/playbooks/${encodeURIComponent(data.playbook_pdf_name + ".pdf")}${data.playbook_page ? `#page=${data.playbook_page}` : ""}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-text underline decoration-dotted hover:decoration-solid"
+                >
+                  {data.playbook_section}
+                </a>
+              ) : (
+                <span className="text-text">{data.playbook_section}</span>
+              )}
+            </p>
+          ) : (
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
+              <span className="panel-label">Playbook</span>
+              <span>No matching playbook section found.</span>
+            </p>
+          )}
+        </div>
       </div>
-    </div>
+
+      {typeof data.total_elapsed_ms === "number" && (
+        <div className="flex justify-start">
+          <div className="max-w-[88%] text-sm">
+            <button
+              type="button"
+              onClick={() => setTraceOpen((o) => !o)}
+              aria-expanded={traceOpen}
+              className="inline-flex items-center gap-1.5 leading-relaxed text-text"
+            >
+              <span
+                aria-hidden
+                className="inline-block text-[0.7em] text-faint transition-transform duration-200"
+                style={{ transform: traceOpen ? "rotate(90deg)" : "rotate(0deg)" }}
+              >
+                ▶
+              </span>
+              Responded in {data.total_elapsed_ms} ms
+            </button>
+
+            {traceOpen &&
+              data.tool_trace?.map((t, i) => (
+                <p key={i} className="mt-2 text-xs text-muted">
+                  {toolLabel(t.tool)} {t.elapsed_ms ?? 0} ms
+                </p>
+              ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

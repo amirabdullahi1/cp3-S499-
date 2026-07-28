@@ -116,6 +116,12 @@ def test_privesc_negatives_skip():
     ]))
     # scope: 1 sudo in each of two sessions
     assert not fired(detect_privilege_escalation([ev(action="sudo_exec", user_id="u6", session_id="sX"), ev(action="sudo_exec", user_id="u6", session_id="sY")]))
+    # prior sudo history, but logs arrive out of timestamp order
+    assert not fired(detect_privilege_escalation([
+        ev(action="sudo_exec", user_id="u7", session_id="sNew", timestamp=_ts(100)),
+        ev(action="sudo_exec", user_id="u7", session_id="sNew", timestamp=_ts(101)),
+        ev(action="sudo_exec", user_id="u7", session_id="sPrior", timestamp=_ts(1)),
+    ]))
 
 
 # --------------------------------------------------------------------------
