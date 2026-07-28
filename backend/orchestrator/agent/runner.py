@@ -503,6 +503,19 @@ _LLM_SELF_CORRECTION_MARKERS = (
     "array of event objects",
     "each event is represented",
     "each event object",
+    # tool-name leakage — analyst-facing summaries must never mention internal tool names
+    "'find_pattern'",
+    "'query_logs'",
+    "'correlate_causal_chain'",
+    "'correlate_sequence'",
+    "'retrieve_playbook'",
+    "using the find_pattern",
+    "using the query_logs",
+    "using the correlate",
+    "tool for lateral",
+    "tool for brute",
+    "no error occurred",
+    "proceed with result",
 )
 
 
@@ -541,6 +554,14 @@ def _sanitize_narrative(text: str) -> Optional[str]:
     if any(marker in lowered for marker in _LLM_SELF_CORRECTION_MARKERS):
         logger.debug("Discarding disqualified narrative from LLM final turn")
         return None
+
+    # Case 4: fabricated event IDs — real IDs are ATK-##### or EVT-#####.
+    # Plain integers (e.g. "event_id: 123") are hallucinated.
+    import re as _re
+    if _re.search(r'\bevent[_\s]id[:\s]+\d{1,6}\b(?![\d\-])', stripped, _re.IGNORECASE):
+        if not _re.search(r'\b(?:ATK|EVT)-\d{5}\b', stripped):
+            logger.debug("Discarding narrative with hallucinated event IDs")
+            return None
 
     return _truncate_to_sentences(stripped)
 
@@ -716,23 +737,42 @@ def _threat_overview(
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:
     """A compact, model-facing summary of the corpus scan."""
+    from datetime import datetime, timezone as _tz
+    now = datetime.now(_tz.utc)
+    corpus_date = now.strftime("%Y-%m-%d")
+    corpus_day  = now.strftime("%A, %B %-d, %Y")
+    current_time = now.strftime("%H:%M UTC")
+
+    date_context = (
+        f"TODAY is {corpus_day}. The current time is {current_time}. "
+        f"The corpus covers {corpus_date} 00:00:00 UTC to {corpus_date} 23:59:59 UTC "
+        "(one 24-hour day). All log timestamps fall within this single day. "
+        "When an analyst says 'today', 'yesterday', 'last 24 hours', or 'Day 1', "
+        f"treat it as {corpus_date}. There is no Day 2 or Day 3 — the dataset is one day."
+    )
+
+    domain_context = (
+        "RESOURCE CATEGORIES: Engineering files are under /data/eng/, "
+        "Finance under /data/fin/, HR under /data/hr/, "
+        "Marketing under /data/mkt/, Operations under /data/ops/. "
+        "Use these as resource filter values when an analyst references a department's files. "
+        "BUSINESS HOURS: 09:00–17:00 UTC. Events before 09:00 or after 17:00 "
+        f"on {corpus_date} are outside business hours."
+    )
+
     if not overview:
         return (
-            "Context: the corpus covers 2026-07-14 00:00:00 UTC to "
-            "2026-07-14 23:59:59 UTC (one 24-hour day). "
+            f"{date_context}\n{domain_context}\n"
             "A full-corpus detector scan found no attacks of any known vector."
         )
+
     counts = Counter(m["attack_type"] for m in overview)
     parts = ", ".join(
         f"{vector.replace('_', ' ')} — {counts[vector]} distinct incident(s)"
         for vector in _ATTACK_VECTORS if counts.get(vector)
     )
     return (
-        "Context: the corpus covers events from 2026-07-14 00:00:00 UTC to "
-        "2026-07-14 23:59:59 UTC (one 24-hour day). All timestamps in the logs "
-        "fall within this window. When an analyst says 'today', 'yesterday', "
-        "'last 24 hours', or 'Day 1', treat it as referring to 2026-07-14. "
-        "There is no Day 2 or Day 3 — the dataset is a single day.\n"
+        f"{date_context}\n{domain_context}\n"
         "A deterministic scan of the FULL corpus found these "
         f"DISTINCT INCIDENTS (each is one attack campaign, not an event count): {parts}. "
         "IMPORTANT: the 'count' field inside each match result is the number of log "
