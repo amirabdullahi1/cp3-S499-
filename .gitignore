@@ -55,6 +55,12 @@ frontend/playwright-report/
 .DS_Store
 Thumbs.db
 
+# ── Logs ──────────────────────────────────────────────
+*.log
+
+# ── Build cache ───────────────────────────────────────
+*.tsbuildinfo
+
 # ── IDE ───────────────────────────────────────────────
 .vscode/
 .idea/
