@@ -103,6 +103,25 @@ assert_contains() {
   fi
 }
 
+# ── 0. SEED CORPUS ────────────────────────────────────────────────────────────
+# Run this first so all subsequent read-path tests (incidents, chat, events)
+# have a rich, known-good 10k-event corpus to work against. Without this,
+# results depend on whatever state was left by the previous test run.
+
+section "Seed corpus (chaos engine live-trigger)"
+echo "  (generating 10,000 events — this takes a few seconds...)"
+http_post "$BACKEND/api/chaos-engine/live-trigger" \
+  -H "Content-Type: application/json" \
+  -d '{}' \
+  --max-time 120
+assert_status 200 "POST /api/chaos-engine/live-trigger (corpus seed)"
+assert_json_field "seed" "live-trigger returned seed"
+echo "  body: $LAST_BODY"
+
+# Give the background detection task a moment to populate incidents
+echo "  (waiting 5s for background detection to run...)"
+sleep 5
+
 # ── 0. FRONTEND REACHABILITY ───────────────────────────────────────────────────
 
 section "Frontend reachability"
@@ -220,7 +239,7 @@ section "System config — write (round-trip)"
 # Read current config first
 http_get "$BACKEND/api/system-config"
 CURRENT_CONFIG="$LAST_BODY"
-
+echo "Backend config: ${CURRENT_CONFIG}"
 # Write it back unchanged
 http_put "$BACKEND/api/system-config" \
   -H "Content-Type: application/json" \
@@ -261,7 +280,28 @@ http_post "$BACKEND/api/detectors" \
   -H "Content-Type: application/json" \
   -d '{"confidence_threshold": 0.5}'
 
-# ── 8. CHAT / RAG QUERY ───────────────────────────────────────────────────────
+# ── 8. CHAOS ENGINE (write-path verification) ─────────────────────────────────
+# The corpus was already seeded at the top. Here we verify both chaos engine
+# variants work correctly as write operations.
+
+section "Chaos engine — seeded generation"
+
+http_post "$BACKEND/api/chaos-engine" \
+  -H "Content-Type: application/json" \
+  -d '{"configuration": "default", "seed": "42", "event_set_size": "500"}' \
+  --max-time 60
+assert_status 200 "POST /api/chaos-engine seed=42 count=500"
+echo "  body: ${LAST_BODY:0:300}"
+
+# Give background detection a moment after the seeded run
+sleep 3
+
+# Corpus replace should not break the incidents endpoint
+http_get "$BACKEND/api/incidents?limit=5"
+assert_status 200 "GET /api/incidents after chaos-engine seeded run"
+
+# ── 9. CHAT / RAG QUERY ───────────────────────────────────────────────────────
+# Run AFTER corpus is seeded so the agent has real events to reason over.
 
 section "Chat / RAG query"
 
@@ -270,12 +310,13 @@ http_post "$BACKEND/api/query" \
   -d '{"text": "Are there any brute force attacks in the logs?"}'
 assert_status 200 "POST /api/query — basic brute force question"
 assert_json_field "summary" "query response has summary field"
-echo "  answer preview: ${LAST_BODY:0:400}"
+echo "  answer preview: ${LAST_BODY}"
 
 http_post "$BACKEND/api/query" \
   -H "Content-Type: application/json" \
   -d '{"text": "What is the most suspicious IP address?"}'
 assert_status 200 "POST /api/query — suspicious IP question"
+echo "  answer preview: ${LAST_BODY}"
 
 # Multi-turn: follow-up referencing prior context
 http_post "$BACKEND/api/query" \
@@ -288,45 +329,20 @@ http_post "$BACKEND/api/query" \
     ]
   }'
 assert_status 200 "POST /api/query — multi-turn follow-up"
+echo "  answer preview: ${LAST_BODY}"
 
 # Empty text — should 4xx or handle gracefully
 http_post "$BACKEND/api/query" \
   -H "Content-Type: application/json" \
   -d '{"text": ""}'
 if [[ "$LAST_CODE" == "422" || "$LAST_CODE" == "400" ]]; then
-  pass "POST /api/query empty query → rejected as expected (HTTP $LAST_CODE)"
+  pass "POST /api/query empty text → rejected as expected (HTTP $LAST_CODE)"
   ((PASS++))
 elif [[ "$LAST_CODE" == "200" ]]; then
-  skip "POST /api/query empty query → server accepted empty string (not validated)"
+  skip "POST /api/query empty text → server accepted empty string (not validated)"
 else
-  fail "POST /api/query empty query → unexpected HTTP $LAST_CODE"
+  fail "POST /api/query empty text → unexpected HTTP $LAST_CODE"
 fi
-
-# ── 9. CHAOS ENGINE ───────────────────────────────────────────────────────────
-
-section "Chaos engine — live trigger (regenerates corpus)"
-
-echo "  (this may take a few seconds...)"
-http_post "$BACKEND/api/chaos-engine/live-trigger" \
-  -H "Content-Type: application/json" \
-  -d '{}' \
-  --max-time 60
-assert_status 200 "POST /api/chaos-engine/live-trigger"
-assert_json_field "seed\|event_count\|count" "live-trigger returns seed/count"
-echo "  body: $LAST_BODY"
-
-# After regen, incidents endpoint should still be reachable
-http_get "$BACKEND/api/incidents?limit=5"
-assert_status 200 "GET /api/incidents after live-trigger"
-
-section "Chaos engine — seeded generation"
-
-http_post "$BACKEND/api/chaos-engine" \
-  -H "Content-Type: application/json" \
-  -d '{"configuration": "default", "seed": "42", "event_set_size": "500"}' \
-  --max-time 60
-assert_status 200 "POST /api/chaos-engine seed=42 count=500"
-echo "  body: ${LAST_BODY:0:300}"
 
 # ── 10. PLAYBOOK UPLOAD ───────────────────────────────────────────────────────
 
@@ -362,7 +378,7 @@ startxref
 PDFEOF
 
 http_post "$BACKEND/api/playbooks" \
-  -F "file=@$TMPDIR_PLAYBOOK/test_playbook.pdf;type=application/pdf" \
+  -F "file=@.smoke_tmp_playbook/test_playbook.pdf;type=application/pdf" \
   --max-time 30
 assert_status 200 "POST /api/playbooks (PDF upload)"
 assert_json_field "filename\|name\|message\|status" "playbook upload response"
@@ -412,7 +428,7 @@ cat > "$TMPDIR_LOGS/test_logs.jsonl" << 'JSONLEOF'
 JSONLEOF
 
 http_post "$BACKEND/api/logs/load" \
-  -F "file=@$TMPDIR_LOGS/test_logs.jsonl" \
+  -F "file=@.smoke_tmp_logs/test_logs.jsonl" \
   --max-time 60
 assert_status 200 "POST /api/logs/load (JSONL upload)"
 echo "  body: ${LAST_BODY:0:300}"
@@ -432,7 +448,7 @@ fi
 # Wrong extension should be rejected — backend returns 200 with status:"error" (soft rejection)
 echo '{"bad": true}' > "$TMPDIR_LOGS/bad.json"
 http_post "$BACKEND/api/logs/load" \
-  -F "file=@$TMPDIR_LOGS/bad.json"
+  -F "file=@.smoke_tmp_logs/bad.json"
 if [[ "$LAST_CODE" == "422" || "$LAST_CODE" == "400" ]]; then
   pass "POST /api/logs/load with .json extension → hard-rejected (HTTP $LAST_CODE)"
   ((PASS++))
