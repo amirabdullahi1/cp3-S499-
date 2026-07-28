@@ -29,28 +29,25 @@ function excerptSnippet(text: string): string {
   return clean.slice(0, cut) + (cut < clean.length ? "…" : "");
 }
 
-/** Deep link into the served playbook PDF.
- *
- * `#page=` is honoured by every viewer including Chrome's built-in one.
- * `&search=` is honoured by PDF.js and Acrobat, which then highlight the
- * phrase in the page; Chrome ignores the parameter and simply lands on the
- * right page, so adding it can only improve the result. Absolute via BASE_URL:
- * there is no /api rewrite, so a relative URL would resolve against the Next
- * server and 404. */
+/** Link into the in-app PDF.js viewer, which opens the served playbook at the
+ * cited page AND highlights the retrieved passage. Chrome's built-in PDF
+ * viewer ignores `#search=`, so routing through /playbook is what makes the
+ * highlight actually appear. The PDF url itself stays absolute (BASE_URL):
+ * there is no /api rewrite, so a relative one would hit the Next server. */
 function playbookHref(c: {
   pdf_name?: string | null;
   page?: number | null;
   excerpt?: string | null;
 }): string {
-  const base = `${BASE_URL}/api/playbooks/${encodeURIComponent((c.pdf_name ?? "") + ".pdf")}`;
-  const frag: string[] = [];
-  if (c.page) frag.push(`page=${c.page}`);
+  const pdf = `${BASE_URL}/api/playbooks/${encodeURIComponent((c.pdf_name ?? "") + ".pdf")}`;
+  const q = new URLSearchParams({ file: pdf });
+  if (c.page) q.set("page", String(c.page));
   if (c.excerpt) {
     // A short, distinctive phrase matches more reliably than a long one.
     const phrase = c.excerpt.replace(/\s+/g, " ").trim().split(" ").slice(0, 8).join(" ");
-    if (phrase) frag.push(`search=${encodeURIComponent(phrase)}`);
+    if (phrase) q.set("search", phrase);
   }
-  return frag.length ? `${base}#${frag.join("&")}` : base;
+  return `/playbook?${q.toString()}`;
 }
 
 /** decodeURIComponent that never throws on a malformed %-sequence. */
@@ -264,11 +261,9 @@ export default function ReasoningDetailPage() {
                   {trace.playbook_citation.pdf_name && (
                     <a
                       href={playbookHref(trace.playbook_citation)}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       className="mono w-fit text-xs text-accent hover:underline"
                     >
-                      Open playbook at page {trace.playbook_citation.page || "—"} ›
+                      Open playbook at page {trace.playbook_citation.page || "—"}, passage highlighted ›
                     </a>
                   )}
                   {trace.playbook_citation.excerpt && (
