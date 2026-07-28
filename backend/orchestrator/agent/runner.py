@@ -35,10 +35,8 @@ from .tools import (
     LogSource,
     correlate_causal_chain,
     _infer_pattern_from_text,
-    correlate_sequence,
     find_pattern,
     matched_event,
-    retrieve_playbook,
 )
 
 # The four attack vectors the deterministic safety-net scan always covers.
@@ -120,15 +118,15 @@ def run_agent(
     # Safety net: a deterministic full-corpus detector scan, computed up front so
     # the LLM is given the real findings as context (it cannot then deny a real
     # attack) and so open-ended threat-hunt queries always have evidence to show.
-    overview = _threat_overview(source)
+    overview, overview_trace = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            result = _run_ollama(text, source, overview, history)
+            result = _run_ollama(text, source, overview, overview_trace, history)
         except Exception:
             logger.exception("Ollama call failed; falling back to deterministic agent")
-            result = _run_deterministic(text, source, overview)
+            result = _run_deterministic(text, source, overview, overview_trace)
     else:
-        result = _run_deterministic(text, source, overview)
+        result = _run_deterministic(text, source, overview, overview_trace)
     result.total_elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
     logger.info(
         "Agent query complete in %.0f ms via %s — %d tool calls",
@@ -213,7 +211,12 @@ def _finalize(
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
     llm_used: bool,
+    overview_trace: Optional[list[dict[str, Any]]] = None,
 ) -> AgentResult:
+    # The overview scan runs before the chosen path's own tool calls, so its
+    # (already-timed) trace entries lead the final tool chain.
+    state.trace = (overview_trace or []) + state.trace
+
     # Safety net: for a query that surfaced no evidence of its own, fall back to
     # the deterministic corpus scan so a real attack is never silently dropped
     # (the LLM can end its turn without calling a tool, which otherwise yields a
@@ -256,18 +259,14 @@ def _finalize(
 
     correlation = None
     if top and not state.causal_chains:
-        correlation = correlate_sequence(top["event_ids"], source=source)
-        state.trace.append(
-            {"tool": "correlate_sequence",
-             "args": {"event_ids": top["event_ids"]}, "result": correlation}
+        correlation = _execute_call(
+            state, "correlate_sequence", {"event_ids": top["event_ids"]}, source
         )
 
     playbook = state.playbook
     if playbook is None and top:
-        playbook = retrieve_playbook(top["attack_type"])
-        state.trace.append(
-            {"tool": "retrieve_playbook",
-             "args": {"query": top["attack_type"]}, "result": playbook}
+        playbook = _execute_call(
+            state, "retrieve_playbook", {"query": top["attack_type"]}, source
         )
 
     query_hits = _dedup_events(state.query_hits)
@@ -326,13 +325,19 @@ def _finalize(
 # ---------------------------------------------------------------------------
 
 def _run_deterministic(
-    text: str, source: Optional[LogSource], overview: list[dict[str, Any]]
+    text: str,
+    source: Optional[LogSource],
+    overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
 ) -> AgentResult:
     plan = plan_query(text)
     state = _RunState()
     for call in plan["tool_calls"]:
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
-    return _finalize(state, text, plan, None, source, overview, llm_used=False)
+    return _finalize(
+        state, text, plan, None, source, overview, llm_used=False,
+        overview_trace=overview_trace,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +348,7 @@ def _run_ollama(
     text: str,
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
     history: Optional[list[dict[str, str]]] = None,
 ) -> AgentResult:
     tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
@@ -384,7 +390,8 @@ def _run_ollama(
             )
 
     return _finalize(
-        state, text, None, narrative or None, source, overview, llm_used=True
+        state, text, None, narrative or None, source, overview, llm_used=True,
+        overview_trace=overview_trace,
     )
 
 
@@ -509,14 +516,30 @@ def _templated_summary(
 # Safety net + bias-note helpers
 # ---------------------------------------------------------------------------
 
-def _threat_overview(source: Optional[LogSource]) -> list[dict[str, Any]]:
+def _threat_overview(
+    source: Optional[LogSource],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run every attack classifier over the full corpus. This is the ground
     truth the LLM is grounded in and the fallback evidence for open-ended
-    threat-hunt queries."""
+    threat-hunt queries.
+
+    Returns ``(matches, trace)`` rather than folding into a shared ``_RunState``:
+    this scan runs before the deterministic/Ollama path is chosen, so its own
+    timed trace entries are threaded through to ``_finalize`` and merged into
+    whichever path's (fresh, isolated) state ends up producing the result.
+    """
     matches: list[dict[str, Any]] = []
+    trace: list[dict[str, Any]] = []
     for vector in _ATTACK_VECTORS:
-        matches.extend(find_pattern(vector, source=source).get("matches", []))
-    return matches
+        t0 = time.perf_counter()
+        result = find_pattern(vector, source=source)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        trace.append({
+            "tool": "find_pattern", "args": {"pattern_type": vector},
+            "result": result, "elapsed_ms": elapsed_ms,
+        })
+        matches.extend(result.get("matches", []))
+    return matches, trace
 
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:
