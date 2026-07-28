@@ -465,7 +465,15 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
   // Lane pitch must exceed the marker height (h-8 = 32px) or vertically
   // adjacent targets still intersect.
   const LANE_PX = 34;
-  const laned = laneAssign(points, trackWidth, TARGET_PX);
+  // Distance from the top of the track to the time axis. Leader lines measure
+  // back to it, so it has to be shared rather than hard-coded in two places.
+  const AXIS_Y = 16;
+  // Cap the stack: an extreme burst (25 incidents inside a minute on a
+  // day-long axis) would otherwise grow the track to ~850px. Past the cap
+  // markers may overlap again; the incident table below is the equivalent
+  // access path for those (WCAG 2.5.8 "Equivalent" exception).
+  const MAX_LANES = 6;
+  const laned = laneAssign(points, trackWidth, TARGET_PX, MAX_LANES);
   const laneCount = laned.reduce((n, p) => Math.max(n, p.lane + 1), 1);
 
   if (!incidents) return <StateBlock state="loading" />;
@@ -490,7 +498,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
         className="relative"
         style={{ height: Math.max(48, laneCount * LANE_PX + 16) }}
       >
-        <div className="absolute inset-x-0 top-4 h-px bg-line-bright" />
+        <div className="absolute inset-x-0 h-px bg-line-bright" style={{ top: AXIS_Y }} />
         {laned.map((p, i) => {
           // Keep the tooltip inside the card near the edges.
           const align = p.x < 14 ? "left" : p.x > 86 ? "right" : "center";
@@ -508,6 +516,16 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               className="group absolute z-0 flex -translate-x-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
               style={{ left: `${p.x}%`, top: p.lane * LANE_PX }}
             >
+              {/* Leader line: stacked markers sit below the axis, so a faint
+                  vertical rule ties each one back to its actual point in time.
+                  Lane 0 already straddles the axis and needs none. */}
+              {p.lane > 0 && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute bottom-full left-1/2 w-px -translate-x-1/2 bg-line-bright opacity-40 transition-opacity group-hover:opacity-90 group-focus-visible:opacity-90"
+                  style={{ height: p.lane * LANE_PX - AXIS_Y }}
+                />
+              )}
               {/* Marker */}
               <span
                 className="block w-0.75 rounded-full transition-transform duration-150 group-hover:scale-y-125"
@@ -520,10 +538,11 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
               {/* Styled, clickable tooltip — revealed on hover/focus */}
               <span
                 role="tooltip"
-                className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-30 w-max max-w-60 origin-bottom scale-95 rounded-sm border border-line-bright bg-surface px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos} ${
+                className={`absolute bottom-full z-30 w-max max-w-60 origin-bottom scale-95 pb-2.5 opacity-0 transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos} ${
                   tipsDismissed ? "hidden" : ""
                 }`}
               >
+                <span className="relative block rounded-sm border border-line-bright bg-surface px-3 py-2 shadow-xl backdrop-blur-md">
                 <span className="flex items-center gap-2">
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
@@ -554,6 +573,7 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
                         : "left-1/2 -translate-x-1/2"
                   }`}
                 />
+                </span>
               </span>
             </Link>
           );
@@ -576,6 +596,7 @@ function laneAssign<T extends { x: number }>(
   points: T[],
   trackWidth: number,
   minPx: number,
+  maxLanes: number,
 ): (T & { lane: number })[] {
   const order = points
     .map((p, i) => ({ p, i }))
@@ -587,6 +608,10 @@ function laneAssign<T extends { x: number }>(
     const px = (p.x / 100) * trackWidth;
     let lane = lastXByLane.findIndex((last) => px - last >= minPx);
     if (lane === -1) lane = lastXByLane.length;
+    if (lane >= maxLanes) {
+      // Out of rows: reuse the emptiest (oldest) lane rather than growing.
+      lane = lastXByLane.indexOf(Math.min(...lastXByLane));
+    }
     lastXByLane[lane] = px;
     lanes[i] = lane;
   }
