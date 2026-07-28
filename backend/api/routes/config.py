@@ -227,36 +227,6 @@ async def configure_detectors(
         status="success",
         message=f"Detector confidence threshold set to {config.confidence_threshold}",
     )
-=======
-    try:
-        # Validate and parse inputs
-        seed_val = int(config.seed) if config.seed and config.seed.lstrip('-').isdigit() else 42
-        count_val = int(config.event_set_size) if config.event_set_size and config.event_set_size.isdigit() else 2000
-
-        # 1. Run chaos engine
-        subprocess.run([
-            sys.executable,
-            str(CHAOS_ENGINE_SCRIPT),
-            "--seed", str(seed_val),
-            "--count", str(count_val)
-        ], check=True, capture_output=True, text=True)
-
-        # 2. Re-ingest into DuckDB
-        conn = duckdb.connect(str(DB_FILE))
-        try:
-            conn.execute(f"CREATE OR REPLACE TABLE raw_logs AS SELECT * FROM read_ndjson_auto('{LOGS_JSONL}');")
-        finally:
-            conn.close()
-
-        return ChaosConfigurationResponse(
-            status="success",
-            message=f"Chaos engine configured (seed={seed_val}, count={count_val}) and data re-ingested."
-        )
-    except subprocess.CalledProcessError as e:
-        raise HTTPException(status_code=422, detail=f"Failed to run chaos engine: {e.stderr}")
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"An error occurred: {str(e)}")
->>>>>>> Stashed changes
 
 
 @router.post("/playbooks", response_model=AddUpdateSecurityPlaybookResponse)

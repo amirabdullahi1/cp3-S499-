@@ -16,9 +16,6 @@ from backend.api.models.responses import MatchedLogEvent, QueryResponse
 from backend.log_store.audit import record_agent_run
 from backend.orchestrator.agent import run_agent
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
-PLAYBOOKS_EXTRACTED_DIR = BASE_DIR / "backend" / "playbooks_extracted"
-
 router = APIRouter()
 
 
