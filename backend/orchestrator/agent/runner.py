@@ -514,10 +514,13 @@ def _run_ollama(
         ),
     })
 
+    t0 = time.perf_counter()
     response = ollama.chat(messages, tools=[])
     narrative = _sanitize_narrative(
         response.get("message", {}).get("content") or ""
     )
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    state.trace.append({"tool": "ollama_chat", "args": messages, "result": narrative, "elapsed_ms": elapsed_ms})
 
     return _finalize(
         state, text, plan, narrative or None, source, overview, llm_used=True,
