@@ -165,7 +165,7 @@ GROUND_TRUTH_JSON = BASE_DIR / "backend" / "chaos_engine" / "ground_truth.json"
 
 
 @router.post("/chaos-engine/live-trigger", response_model=ChaosEngineLiveTriggerResponse)
-async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
+async def trigger_chaos_engine_v2(background_tasks: BackgroundTasks) -> ChaosEngineLiveTriggerResponse:
     """Chaos Engine v2 — Live Trigger (Sprint 3 Incident Shootout).
 
     Takes no input: the seed is drawn server-side, at request time, from a
@@ -206,6 +206,7 @@ async def trigger_chaos_engine_v2() -> ChaosEngineLiveTriggerResponse:
             conn.close()
 
         invalidate_detection_cache()
+        background_tasks.add_task(_run_detection_pass)
 
         return ChaosEngineLiveTriggerResponse(
             status="success",

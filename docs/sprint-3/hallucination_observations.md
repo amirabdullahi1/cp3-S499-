@@ -114,9 +114,9 @@ so a regression in this tuning is visible during rehearsal.
 python3 - <<'EOF'
 import json
 from dataclasses import asdict
-from backend.orchestrator.engine import _all_incidents
+from backend.orchestrator.engine import _incidents_cache
 from backend.chaos_engine import get_corpus
-json.dump([asdict(i.trace) for i in _all_incidents()], open("traces.json", "w"))
+json.dump([asdict(i.trace) for i in _incidents_cache()], open("traces.json", "w"))
 json.dump(list(get_corpus()), open("logs.json", "w"))
 EOF
 python3 backend/orchestrator/hallucination_check.py --traces traces.json --logs logs.json
