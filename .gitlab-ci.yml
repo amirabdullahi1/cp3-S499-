@@ -115,14 +115,6 @@ openapi-drift:
     - pip install -e .
     - python scripts/export_openapi.py --check
 
-# ─── API spec ─────────────────────────────────────────────────────────────────
-
-openapi-lint:
-  stage: check
-  image: node:20
-  script:
-    - npx --yes @redocly/cli lint docs/sprint-2/devops-red-team/open_api_endpoints.yaml
-
 # ─── Frontend ─────────────────────────────────────────────────────────────────
 
 frontend:

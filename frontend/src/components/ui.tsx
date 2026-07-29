@@ -6,12 +6,16 @@ import { actionLabel, attackLabel, severityColor } from "@/lib/format";
 
 export function Panel({
   label,
+  after,
   right,
   children,
   className = "",
   style,
 }: {
   label?: string;
+  /** Rendered immediately after the heading, for controls that belong with
+   * the title rather than at the far edge of the bar. */
+  after?: ReactNode;
   right?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -24,13 +28,18 @@ export function Panel({
       style={style}
       aria-labelledby={label ? labelId : undefined}
     >
-      {(label || right) && (
+      {(label || after || right) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-          {label && (
-            <h2 id={labelId} className="panel-label">
-              {label}
-            </h2>
-          )}
+          {/* Grouped with the heading, so `after` sits beside the title while
+              `right` stays pinned to the far edge. */}
+          <div className="flex min-w-0 items-center gap-3">
+            {label && (
+              <h2 id={labelId} className="panel-title">
+                {label}
+              </h2>
+            )}
+            {after}
+          </div>
           {right}
         </header>
       )}
@@ -80,7 +89,11 @@ export function SeverityBadge({ severity }: { severity: string }) {
     <span
       className="inline-flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em]"
       style={{
-        color,
+        // Evyatar's WCAG fix (feature/WCAG-Fixes-tts): the severity hue as ink
+        // on its own 14% wash was the weakest text pair on the page. Severity
+        // is still carried non-textually by the dot, the border and the wash,
+        // and textually by the label itself, so 1.4.1 is unaffected.
+        color: "var(--color-text)",
         background: `color-mix(in oklab, ${color} 14%, transparent)`,
         border: `1px solid color-mix(in oklab, ${color} 38%, transparent)`,
       }}
@@ -262,7 +275,7 @@ export function Button({
     "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const styles =
     variant === "primary"
-      ? "bg-accent text-bg hover:brightness-110"
+      ? "bg-accent text-on-accent hover:brightness-110"
       : "border border-line-bright text-text hover:bg-surface-2";
   return <button {...props} className={`${base} ${styles} ${className}`} />;
 }

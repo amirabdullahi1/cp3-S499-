@@ -19,6 +19,19 @@ const SCREENS = [
   { path: "/admin", heading: "Admin Panel" },
 ] as const;
 
+/** Both polarities are graded surfaces, so both are scanned. Light mode exists
+ * for users who cannot read light-on-dark; shipping it with contrast failures
+ * would defeat the point of adding it. Seeded via localStorage before
+ * navigation so the boot script applies it on the very first paint. */
+const THEMES = ["dark", "light"] as const;
+
+async function useTheme(page: Page, theme: (typeof THEMES)[number]) {
+  await page.addInitScript(
+    ([key, value]) => window.localStorage.setItem(key, value),
+    ["aciro-theme", theme] as const,
+  );
+}
+
 /** Wait until the initial loading spinners resolve (to data OR to an error
  * StateBlock). Tolerant: if something keeps spinning we scan anyway — a
  * spinner is valid UI, and only axe violations may fail the test. */
@@ -32,20 +45,26 @@ async function settle(page: Page) {
     .catch(() => {});
 }
 
-for (const { path, heading } of SCREENS) {
-  test(`${path} has no WCAG A/AA violations`, async ({ page }) => {
-    await page.goto(path);
-    await expect(
-      page.getByRole("heading", { level: 1, name: heading }),
-    ).toBeVisible();
-    await settle(page);
+for (const theme of THEMES) {
+  for (const { path, heading } of SCREENS) {
+    test(`${path} has no WCAG A/AA violations (${theme})`, async ({ page }) => {
+      await useTheme(page, theme);
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { level: 1, name: heading }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.dataset.theme),
+      ).toBe(theme);
+      await settle(page);
 
-    const results = await new AxeBuilder({ page })
-      .withTags(WCAG_TAGS)
-      .analyze();
+      const results = await new AxeBuilder({ page })
+        .withTags(WCAG_TAGS)
+        .analyze();
 
-    expect(results.violations).toEqual([]);
-  });
+      expect(results.violations).toEqual([]);
+    });
+  }
 }
 
 test("keyboard smoke: first Tab on /threat-map focuses the skip link", async ({
@@ -63,11 +82,18 @@ test("keyboard smoke: first Tab on /threat-map focuses the skip link", async ({
   await expect(skipLink).toHaveAttribute("href", "#main");
 });
 
-test("/playbook (PDF.js viewer) has no WCAG A/AA violations", async ({ page }) => {
-  // The viewer route with no file: the empty state must still be accessible
-  // (the PDF canvas itself is third-party and scanned separately by hand).
-  await page.goto("/playbook");
-  await expect(page.getByRole("heading", { level: 1, name: "Playbook" })).toBeVisible();
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  expect(results.violations).toEqual([]);
-});
+for (const theme of THEMES) {
+  test(`/playbook (PDF.js viewer) has no WCAG A/AA violations (${theme})`, async ({
+    page,
+  }) => {
+    // The viewer route with no file: the empty state must still be accessible
+    // (the PDF canvas itself is third-party and scanned separately by hand).
+    await useTheme(page, theme);
+    await page.goto("/playbook");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Playbook" }),
+    ).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+}

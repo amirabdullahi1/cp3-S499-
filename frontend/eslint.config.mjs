@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored pdf.js worker, copied from pdfjs-dist by the postinstall step.
     "public/pdfjs/**",
+    // Vendored meSpeak (GPL-3.0) engine + voice data for the read-aloud
+    // fallback. Third-party and unmodified: linting it added 2 errors and 969
+    // warnings to a CI gate over code we do not own.
+    "public/mespeak/**",
   ]),
 ]);
 

@@ -44,7 +44,10 @@ test("nav: every primary route is reachable and titled", async ({ page }) => {
   await page.goto("/threat-map");
   for (const r of routes) {
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: r.link }).click();
-    await expect(page).toHaveURL(r.url);
+    // waitForURL, not a bare assertion: a click that lands before the app has
+    // hydrated is swallowed by React without navigating, and the retry window
+    // has to cover hydration on a cold dev server.
+    await page.waitForURL(r.url, { timeout: 15_000 });
     await expect(page).toHaveTitle(r.title);
   }
 });
