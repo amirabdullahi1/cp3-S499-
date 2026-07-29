@@ -98,10 +98,8 @@ _SYSTEM_PROMPT = (
     "\n"
     "FORMAT RULES (strictly enforced):\n"
     "- Lead with the security finding in plain English "
-    "(e.g. 'Five brute-force incidents were detected targeting accounts from 10.0.2.34, "
-    "each involving 14–18 failed login attempts.').\n"
     "- NEVER describe the tool result as data. Never write phrases like: "
-    "'The JSON object', 'The returned data', 'The list contains', 'This is a JSON', "
+    "'The JSON object', 'The returned data', 'The list contains', 'This is a JSON', or any direct reference to JSON. These are events and incidents, not 'a JSON object'"
     "'the data shows', 'the object has', 'based on the output', 'the result indicates', "
     "'the tool returned'. You are an analyst, not a parser — interpret findings, "
     "do not narrate their structure.\n"
@@ -222,26 +220,18 @@ def _dispatch(
     kwargs = {k: v for k, v in args.items() if k in accepted}
     if "source" in accepted:
         kwargs["source"] = source
-    # Coerce string values to the annotated type when the LLM passes e.g. "30"
-    # for a parameter annotated as int (a common Ollama quirk).
-    for param_name, param in sig.parameters.items():
-        if param_name not in kwargs:
-            continue
-        ann = param.annotation
-        if ann is inspect.Parameter.empty:
-            continue
-        # Unwrap Optional[X] → X
-        origin = getattr(ann, "__origin__", None)
-        args_ann = getattr(ann, "__args__", ())
-        if origin is type(None):
-            continue
-        actual_type = ann
-        if origin is not None and args_ann:
-            non_none = [a for a in args_ann if a is not type(None)]
-            actual_type = non_none[0] if non_none else ann
-        if actual_type in (int, float) and isinstance(kwargs[param_name], str):
+    # Coerce string values to int/float when the LLM passes e.g. "30" instead
+    # of 30 (a common Ollama quirk).  Uses an explicit allowlist rather than
+    # annotation introspection — simpler and immune to typing-module variance
+    # across Python versions.
+    _INT_PARAMS = frozenset({
+        "limit", "threshold", "window_minutes", "temporal_slack_minutes",
+        "top_n", "max_events",
+    })
+    for pname in _INT_PARAMS:
+        if pname in kwargs and isinstance(kwargs[pname], str):
             try:
-                kwargs[param_name] = actual_type(kwargs[param_name])
+                kwargs[pname] = int(kwargs[pname])
             except (ValueError, TypeError):
                 pass
     try:
@@ -264,43 +254,21 @@ def _finalize(
     # (already-timed) trace entries lead the final tool chain.
     state.trace = (overview_trace or []) + state.trace
 
-    # Safety net: for a query that surfaced no evidence of its own, fall back to
-    # the deterministic corpus scan so a real attack is never silently dropped
-    # (the LLM can end its turn without calling a tool, which otherwise yields a
-    # summary with zero matched_events -- unusable under SRS REQ-3, which
-    # requires the matched log lines).
-    #
-    # Two distinct cases, deliberately kept separate:
-    #   * the query NAMES a vector ("brute force from an external IP") -> back
-    #     off to that vector only. Filling in every incident here would answer a
-    #     brute-force question with, say, the higher-count lateral-movement
-    #     incident (_strongest ranks by count). An empty result stays empty, so
-    #     "no brute force in this corpus" is still answered honestly.
-    #   * the query is an open-ended hunt ("anything suspicious?") -> all
-    #     incidents, the original behaviour.
-    # Greetings and out-of-scope vectors ("SQL injection...") match neither, so
-    # the conversational reply and the item-4.4 "no relevant section" refusal
-    # are both untouched.
+    # Safety net: for open-ended threat-hunt queries ("anything suspicious?")
+    # that surfaced no evidence of their own, fall back to the overview so a
+    # real attack is never silently dropped.  Specific queries (e.g. "failed
+    # logins for user u0012") that legitimately found nothing are left alone —
+    # the planner already ran the right tool with the right filters.
     if not state.pattern_matches and not state.query_hits and overview:
-        named_vector = _infer_pattern_from_text(text)
-        if named_vector:
-            state.pattern_matches = [
-                m for m in overview if m.get("attack_type") == named_vector
-            ]
-        elif _is_threat_hunt(text):
+        if _is_threat_hunt(text):
             state.pattern_matches = list(overview)
-
-    # Tier 3 fallback: if this is a causal query but the LLM didn't call
-    # correlate_causal_chain (e.g. Ollama routed to find_pattern instead),
-    # run correlation deterministically so the chain field is always populated.
-    if is_tier3_query(text) and not state.causal_chains:
-        cc_result = correlate_causal_chain(query_hint=text, source=source)
-        chains = cc_result.get("causal_chains", [])
-        state.causal_chains.extend(chains)
-        state.trace.append(
-            {"tool": "correlate_causal_chain",
-             "args": {"query_hint": text}, "result": cc_result}
-        )
+        elif not plan:
+            # Legacy fallback (no planner ran): infer vector from text.
+            named_vector = _infer_pattern_from_text(text)
+            if named_vector:
+                state.pattern_matches = [
+                    m for m in overview if m.get("attack_type") == named_vector
+                ]
 
     top = _strongest(state.pattern_matches)
 
@@ -432,8 +400,86 @@ def _run_deterministic(
 
 
 # ---------------------------------------------------------------------------
-# Ollama tool-calling path
+# Ollama path — planner-first, LLM summarises
 # ---------------------------------------------------------------------------
+
+_SUMMARISE_PROMPT = (
+    "You are ACIRO, a SOC analyst assistant. You have been given the results "
+    "of tool calls that were executed against a security log corpus. Your ONLY "
+    "job is to summarise the findings for the analyst in 2-3 concise sentences.\n"
+    "\n"
+    "RULES:\n"
+    "- Lead with the security finding (what happened, who, what to do next).\n"
+    "- Cite specific event_id values where available.\n"
+    "- NEVER describe JSON structure or tool mechanics. You are an analyst, "
+    "not a parser.\n"
+    "- If results are empty or show zero matches, say so honestly.\n"
+    "- Never exceed 3 sentences.\n"
+    "- BIAS POLICY: never filter, group, rank, or reason by demographic "
+    "fields (department, seniority, job_title, location, nationality).\n"
+)
+
+
+def _format_tool_results(plan: dict[str, Any], state: _RunState) -> str:
+    """Build a compact text block showing what tools ran and what they found,
+    so the LLM can summarise without needing to call tools itself."""
+    parts: list[str] = []
+    for entry in state.trace:
+        tool = entry.get("tool", "?")
+        result = entry.get("result", {})
+        # Compact summary per tool result
+        if tool == "query_logs":
+            events = result.get("events", [])
+            parts.append(f"query_logs returned {len(events)} event(s).")
+            if events:
+                eids = [e.get("event_id", "?") for e in events[:10]]
+                parts.append(f"  Event IDs: {', '.join(str(e) for e in eids)}")
+                # Show first few events compactly
+                for e in events[:5]:
+                    parts.append(
+                        f"  - {e.get('event_id')}: {e.get('action')} by "
+                        f"{e.get('user_id', '?')} from {e.get('source_ip', '?')} "
+                        f"[{e.get('status', '?')}]"
+                    )
+                if len(events) > 5:
+                    parts.append(f"  ... and {len(events) - 5} more")
+        elif tool == "aggregate_logs":
+            groups = result.get("groups", [])
+            metric = result.get("metric", "count")
+            parts.append(
+                f"aggregate_logs ({metric}): {result.get('total_groups', 0)} groups, "
+                f"{result.get('total_events_scanned', 0)} events scanned."
+            )
+            for g in groups[:10]:
+                parts.append(f"  - {g.get('value')}: {g.get('count')}")
+            if len(groups) > 10:
+                parts.append(f"  ... and {len(groups) - 10} more groups")
+        elif tool == "find_pattern":
+            matches = result.get("matches", [])
+            ptype = entry.get("args", {}).get("pattern_type", "?")
+            parts.append(f"find_pattern({ptype}): {len(matches)} incident(s).")
+            for m in matches[:5]:
+                parts.append(
+                    f"  - {m.get('attack_type')}: {m.get('count', 0)} events, "
+                    f"IDs: {', '.join(str(e) for e in m.get('event_ids', [])[:5])}"
+                )
+        elif tool == "correlate_causal_chain":
+            chains = result.get("causal_chains", [])
+            parts.append(f"correlate_causal_chain: {len(chains)} chain(s) found.")
+            for c in chains:
+                steps = c.get("steps", [])
+                labels = " → ".join(s.get("label", "?") for s in steps)
+                parts.append(f"  - {labels} ({len(steps)} phases)")
+        elif tool == "correlate_sequence":
+            parts.append(f"correlate_sequence: {json.dumps(result, default=str)[:200]}")
+        elif tool == "retrieve_playbook":
+            section = result.get("playbook_section", "none")
+            parts.append(f"retrieve_playbook: {section[:150]}")
+        else:
+            parts.append(f"{tool}: {json.dumps(result, default=str)[:200]}")
+
+    return "\n".join(parts) if parts else "No tool results."
+
 
 def _run_ollama(
     text: str,
@@ -442,51 +488,46 @@ def _run_ollama(
     overview_trace: list[dict[str, Any]],
     history: Optional[list[dict[str, str]]] = None,
 ) -> AgentResult:
-    tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
+    # Step 1: Deterministic planner picks the right tools and arguments.
+    plan = plan_query(text)
+    state = _RunState()
+    for call in plan["tool_calls"]:
+        _execute_call(state, call["tool"], dict(call.get("args", {})), source)
+
+    # Step 2: Give the LLM the tool results to summarise — no tools offered.
+    tool_summary = _format_tool_results(plan, state)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        # Ground the model in the real corpus findings so it cannot claim there
-        # are no attacks when there are (the false-negative failure mode).
+        {"role": "system", "content": _SUMMARISE_PROMPT},
         {"role": "system", "content": _overview_context(overview)},
     ]
-    # Inject prior conversation turns so the LLM has multi-turn context.
-    # Cap at the last 20 turns to keep the context window manageable.
     for turn in (history or [])[-20:]:
         messages.append({
             "role": turn["role"],
             "content": turn["content"],
         })
-    messages.append({"role": "user", "content": text})
-    state = _RunState()
-    narrative = ""
+    messages.append({
+        "role": "user",
+        "content": (
+            f"Analyst question: {text}\n\n"
+            f"Tool results:\n{tool_summary}\n\n"
+            "Summarise the findings in 2-3 sentences for the analyst."
+        ),
+    })
 
-    for _ in range(MAX_LLM_STEPS):
-        response = ollama.chat(messages, tools)
-        message = response.get("message", {})
-        tool_calls = message.get("tool_calls") or []
-
-        if not tool_calls:
-            narrative = _sanitize_narrative(message.get("content") or "")
-            break
-
-        messages.append(message)
-        for call in tool_calls:
-            fn = call.get("function", {})
-            name = fn.get("name", "")
-            args = _coerce_args(fn.get("arguments"))
-            result = _execute_call(state, name, args, source)
-            messages.append(
-                {"role": "tool", "name": name,
-                 "content": json.dumps(result, default=str)}
-            )
+    response = ollama.chat(messages, tools=[])
+    narrative = _sanitize_narrative(
+        response.get("message", {}).get("content") or ""
+    )
 
     return _finalize(
-        state, text, None, narrative or None, source, overview, llm_used=True,
+        state, text, plan, narrative or None, source, overview, llm_used=True,
         overview_trace=overview_trace,
     )
 
 
 _LLM_SELF_CORRECTION_MARKERS = (
+    # any mention to JSON 
+    "JSON",
     # retry / correction intent
     "let me try again",
     "let's try again",
@@ -799,11 +840,7 @@ def _overview_context(overview: list[dict[str, Any]]) -> str:
     from datetime import datetime, timezone as _tz
     now = datetime.now(_tz.utc)
     corpus_date = now.strftime("%Y-%m-%d")
-    # %-d (no zero padding) is a glibc extension: it raises ValueError on
-    # Windows, and the throw is swallowed by run_agent's fallback, so the
-    # whole Ollama path silently degraded to the deterministic planner for
-    # anyone developing off Linux. Build the day number explicitly instead.
-    corpus_day = f"{now.strftime('%A, %B')} {now.day}, {now.year}"
+    corpus_day  = now.strftime("%A, %B %d, %Y").replace(" 0", " ")
     current_time = now.strftime("%H:%M UTC")
 
     date_context = (
