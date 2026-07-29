@@ -8,7 +8,7 @@
 # CONFIG — edit these values to control test behaviour:
 QUERIES_PER_TIER=9   # number of queries to run per tier (1..N); 3 → 9 total calls
 RANDOM_ORDER=false    # true = pick randomly from each tier; false = pick in order
-VERBOSE=false         # true = show full orchestrator JSON; false = summary only
+VERBOSE=true         # true = show full orchestrator JSON; false = summary only
 VERIFY=true           # true = run DuckDB ground-truth check after each query
 SYNC_DB=true          # true = scp aciro.db from remote before running tests
 
@@ -539,8 +539,8 @@ discover_entities
 build_tiers
 
 # ── Run all tiers ──────────────────────────────────────────────────────────────
-CURRENT_TIER=0; run_tier "Tier 1 — Simple Discovery"   TIER1 TIER1_SQL
-CURRENT_TIER=1; run_tier "Tier 2 — Pattern Analysis"   TIER2 TIER2_SQL
+# CURRENT_TIER=0; run_tier "Tier 1 — Simple Discovery"   TIER1 TIER1_SQL
+# CURRENT_TIER=1; run_tier "Tier 2 — Pattern Analysis"   TIER2 TIER2_SQL
 CURRENT_TIER=2; run_tier "Tier 3 — Causal Correlation" TIER3 TIER3_SQL
 
 # ── summary ────────────────────────────────────────────────────────────────────

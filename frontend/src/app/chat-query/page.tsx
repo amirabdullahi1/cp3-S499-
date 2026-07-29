@@ -407,6 +407,7 @@ function TurnBubble({
   isLatest?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [openEventId, setOpenEventId] = useState<string | null>(null);
   const [traceOpen, setTraceOpen] = useState(false);
 
   if (turn.role === "user") {
@@ -484,7 +485,10 @@ function TurnBubble({
                     return (
                       <Fragment key={rowKey}>
                         <tr
-                          onClick={() => setOpenId(open ? null : rowKey)}
+                          onClick={() => {
+                            setOpenId(open ? null : rowKey);
+                            if (open) setOpenEventId(null);
+                          }}
                           className={`cursor-pointer border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
                             open ? "bg-bg-2/50" : ""
                           }`}
@@ -525,9 +529,9 @@ function TurnBubble({
                                       <EventIdButton
                                         key={eid}
                                         eventId={eid}
-                                        open={openId === eid}
+                                        open={openEventId === eid}
                                         onToggle={() =>
-                                          setOpenId(openId === eid ? rowKey : eid)
+                                          setOpenEventId(openEventId === eid ? null : eid)
                                         }
                                       />
                                     ))}
@@ -537,11 +541,10 @@ function TurnBubble({
                                       </span>
                                     )}
                                   </div>
-                                  {typeof openId === "string" &&
-                                    openId.startsWith("EVT-") &&
-                                    inc.event_ids.includes(openId) && (
+                                  {openEventId &&
+                                    inc.event_ids.includes(openEventId) && (
                                       <div className="mt-2">
-                                        <EventDetailPanel eventId={openId} />
+                                        <EventDetailPanel eventId={openEventId} />
                                       </div>
                                     )}
                                 </>
