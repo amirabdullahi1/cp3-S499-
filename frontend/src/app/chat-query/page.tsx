@@ -569,7 +569,7 @@ function TurnBubble({
               <table className="w-full border-collapse text-xs">
                 <caption className="sr-only">
                   {queryText
-                    ? `Log events matching "${queryText.slice(0, 80)}"`
+                    ? `Log events matching "${queryText.slice(0, 80)}"` 
                     : "Log events matching this query"}
                 </caption>
                 <thead>

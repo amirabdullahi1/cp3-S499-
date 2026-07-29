@@ -1,6 +1,6 @@
 {
   "corpus_id": "chaos_v1_seed_42_count_2000",
-  "total_events": 2000,
+  "total_events": 2002,
   "attack_instances": [
     {
       "vector": "privilege_escalation",
@@ -243,10 +243,10 @@
     }
   ],
   "trap_sequence_event_ids": [
-    "EVT-01725",
+    "EVT-01724",
     "EVT-01730",
     "EVT-01733",
-    "EVT-01740"
+    "EVT-01741"
   ],
   "expected_alerts_on_trap": [],
   "compound_chains": [
