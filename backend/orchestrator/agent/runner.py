@@ -181,6 +181,8 @@ def answer_query(
 @dataclass
 class _RunState:
     query_hits: list[dict[str, str]] = field(default_factory=list)
+    query_total_count: int = 0          # true count before limit cap
+    aggregate_result: Optional[dict[str, Any]] = None
     pattern_matches: list[dict[str, Any]] = field(default_factory=list)
     playbook: Optional[dict[str, Any]] = None
     trace: list[dict[str, Any]] = field(default_factory=list)
@@ -198,6 +200,11 @@ def _execute_call(
     state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
+        state.query_total_count = max(
+            state.query_total_count, result.get("count", 0)
+        )
+    elif tool == "aggregate_logs":
+        state.aggregate_result = result
     elif tool == "find_pattern":
         state.pattern_matches.extend(result.get("matches", []))
     elif tool == "correlate_causal_chain":
@@ -357,7 +364,11 @@ def _finalize(
             )
             narrative = None
 
-    summary = narrative or _templated_summary(matched_events, top, playbook, best_chain)
+    summary = narrative or _templated_summary(
+        matched_events, top, playbook, best_chain,
+        query_total_count=state.query_total_count,
+        aggregate_result=state.aggregate_result,
+    )
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
     # exclusion is stated regardless of how the LLM (or template) phrased things.
@@ -751,8 +762,13 @@ def _templated_summary(
     top: Optional[dict[str, Any]],
     playbook: Optional[dict[str, Any]],
     best_chain: Optional[dict[str, Any]] = None,
+    query_total_count: int = 0,
+    aggregate_result: Optional[dict[str, Any]] = None,
 ) -> str:
     sentences: list[str] = []
+
+    # Use the true count from query_logs (pre-limit-cap), not len(matched_events).
+    effective_count = query_total_count or len(matched_events)
 
     if best_chain and best_chain.get("steps"):
         steps = best_chain["steps"]
@@ -772,7 +788,37 @@ def _templated_summary(
             )
         return " ".join(sentences)
 
-    if top:
+    # Aggregate result takes priority for counting queries.
+    if aggregate_result and not top:
+        total_groups = aggregate_result.get("total_groups", 0)
+        total_scanned = aggregate_result.get("total_events_scanned", 0)
+        metric = aggregate_result.get("metric", "count")
+        group_by = aggregate_result.get("group_by", "")
+        groups = aggregate_result.get("groups", [])
+        if metric == "count" and total_groups == 1 and groups:
+            # Single-group count: "how many X from IP Y"
+            sentences.append(
+                f"Found {groups[0]['count']} matching events."
+            )
+        elif metric in ("distinct_users", "distinct_ips"):
+            label = "users" if "user" in metric else "IPs"
+            sentences.append(
+                f"Found {total_groups} distinct {label} "
+                f"({total_scanned} events scanned)."
+            )
+        else:
+            top_entries = ", ".join(
+                f"{g['value']} ({g['count']})" for g in groups[:5]
+            )
+            sentences.append(
+                f"Found {total_groups} distinct {group_by.replace('_', ' ')} "
+                f"values ({total_scanned} events scanned). "
+                f"Top: {top_entries}."
+            )
+        sample = ", ".join(e["event_id"] for e in matched_events[:3])
+        if sample:
+            sentences.append(f"Representative events: {sample}.")
+    elif top:
         vector = top["attack_type"].replace("_", " ")
         where = top.get("source_ip") or top.get("session_id") or "the corpus"
         sentences.append(
@@ -787,7 +833,7 @@ def _templated_summary(
             )
     elif matched_events:
         sentences.append(
-            f"Found {len(matched_events)} log line(s) matching your query."
+            f"Found {effective_count} log line(s) matching your query."
         )
         sample = ", ".join(e["event_id"] for e in matched_events[:3])
         sentences.append(f"Representative events: {sample}.")
