@@ -13,25 +13,36 @@ import shutil
 import subprocess
 import sys
 import json
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
 import duckdb
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from backend.log_store.loader import ndjson_columns_literal, replace_events
-from pydantic import BaseModel
-import random 
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from backend.chaos_engine.chaos_engine import validate_event
+from backend.log_store.loader import (
+    get_corpus,
+    get_event_index,
+    insert_events,
+    ndjson_columns_literal,
+    replace_events,
+)
+from pydantic import BaseModel, ValidationError
+import random
 
 from backend.api.models.requests import (
     ChaosConfigurationRequest,
+    LogLoadingRequest,
     UpdateDetectorConfidenceThresholdRequest,
 )
 from backend.api.models.responses import (
     AddUpdateSecurityPlaybookResponse,
     ChaosConfigurationResponse,
     ChaosEngineLiveTriggerResponse,
+    LogLoadingResponse,
+    RejectionReason,
     UpdateDetectorConfidenceThresholdResponse,
 )
 from backend.orchestrator.engine import (
@@ -293,13 +304,162 @@ async def get_playbook_pdf(filename: str) -> FileResponse:
     return FileResponse(str(path), media_type="application/pdf")
 
 
-@router.post("/logs/load", response_model=LogUploadResponse)
-async def load_logs(
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-) -> LogUploadResponse:
-    """Upload a JSONL log corpus and re-ingest it into the log store."""
-    if not (file.filename or "").endswith(".jsonl"):
+def _spec_errors(event: dict, idx: int) -> list[str]:
+    """LOG-SPEC §7 validation errors for one event ([] = conforming).
+
+    validate_event assumes string-typed fields; a payload with e.g. a null
+    user_id would raise instead of reporting, so any exception is itself a
+    rejection reason rather than a 500.
+    """
+    try:
+        return validate_event(event, idx)
+    except Exception as e:  # noqa: BLE001
+        return [f"[idx={idx}] event failed validation: {e}"]
+
+
+def _corpus_size() -> int:
+    if not DB_FILE.exists():
+        return 0
+    conn = duckdb.connect(str(DB_FILE), read_only=True)
+    try:
+        exists = conn.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = 'raw_logs'"
+        ).fetchone()[0]
+        if not exists:
+            return 0
+        return conn.execute("SELECT count(*) FROM raw_logs").fetchone()[0]
+    finally:
+        conn.close()
+
+
+@router.post(
+    "/logs/load",
+    responses={
+        200: {"model": LogUploadResponse,
+              "description": "Multipart JSONL upload result (Admin Panel)"},
+        201: {"model": LogLoadingResponse,
+              "description": "JSON events validated; conforming events stored"},
+        400: {"description": "Malformed request body or unsupported content type"},
+        422: {"description": "Events rejected per LOG-SPEC validation rules"},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": LogLoadingRequest.model_json_schema(),
+                },
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary",
+                                     "description": "JSONL log corpus (.jsonl)"},
+                        },
+                    },
+                },
+            },
+        },
+    },
+)
+async def load_logs(request: Request, background_tasks: BackgroundTasks):
+    """Ingest log events
+
+    Two content types are accepted:
+
+    - ``application/json``: the published OpenAPI contract
+      (LogLoadingRequest -> 201 LogLoadingResponse). Every event is validated
+      against the schema definition;
+      A request whose events are all malformed is
+      rejected outright with 422.
+    - ``multipart/form-data``: the Admin Panel JSONL upload. The corpus is
+      replaced wholesale, keeping only events that pass the same validation.
+    """
+    content_type = (request.headers.get("content-type") or "").lower()
+    if content_type.startswith("application/json"):
+        return await _load_logs_json(request, background_tasks)
+    if content_type.startswith("multipart/form-data"):
+        return await _load_logs_file(request, background_tasks)
+    raise HTTPException(
+        status_code=400,
+        detail="Unsupported content type: send application/json events or a multipart .jsonl file.",
+    )
+
+
+async def _load_logs_json(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+    try:
+        payload = await request.json()
+    except Exception: 
+        raise HTTPException(
+            status_code=400,
+            detail=[{"loc": ["body"], "msg": "request body is not valid JSON", "type": "value_error.json"}],
+        )
+    try:
+        req = LogLoadingRequest.model_validate(payload)
+    except ValidationError as e:
+        # Wrong enum casing ("SUCCESS"), missing fields, wrong types: rejected
+        # here with the standard {loc, msg, type} detail the contract declares.
+        raise HTTPException(
+            status_code=422,
+            detail=e.errors(include_url=False, include_context=False, include_input=False),
+        )
+
+    events = [ev.model_dump(mode="json") for ev in req.events]
+    spec_failures: list[tuple[int, str, str]] = []
+    valid: list[dict] = []
+    for i, event in enumerate(events):
+        errors = _spec_errors(event, i)
+        if errors:
+            spec_failures.append((i, event.get("event_id", f"<idx={i}>"), "; ".join(errors)))
+        else:
+            valid.append(event)
+
+    if events and not valid:
+        raise HTTPException(
+            status_code=422,
+            detail=[
+                {"loc": ["events", idx], "msg": reason, "type": "log_spec_violation"}
+                for idx, _, reason in spec_failures
+            ],
+        )
+
+    if valid:
+        result = insert_events(valid)
+        load_id = result["load_id"]
+        stored = result["events_stored"]
+        insert_rejects = result["rejection_reasons"] or []
+        corpus_size = result["corpus_size"]
+        if stored:
+            # insert_events appends to raw_logs but does not clear the corpus
+            # caches, so /events/{id} and detection would miss the new rows.
+            get_corpus.cache_clear()
+            get_event_index.cache_clear()
+            invalidate_detection_cache()
+            background_tasks.add_task(_all_incidents)
+    else:  # events == []
+        load_id = str(uuid.uuid4())
+        stored = 0
+        insert_rejects = []
+        corpus_size = _corpus_size()
+
+    reasons = [RejectionReason(event_id=eid, reason=r) for _, eid, r in spec_failures]
+    reasons += [RejectionReason(**rr) for rr in insert_rejects]
+    body = LogLoadingResponse(
+        load_id=load_id,
+        events_received=len(events),
+        events_stored=stored,
+        events_rejected=len(events) - stored,
+        corpus_size=corpus_size,
+        rejection_reasons=reasons or None,
+    )
+    return JSONResponse(status_code=201, content=body.model_dump())
+
+
+async def _load_logs_file(request: Request, background_tasks: BackgroundTasks) -> LogUploadResponse:
+    form = await request.form()
+    file = form.get("file")
+    if file is None or isinstance(file, str) or not (file.filename or "").endswith(".jsonl"):
         return LogUploadResponse(
             message="Invalid file type. Please upload a .jsonl file.", status="error"
         )
@@ -308,19 +468,38 @@ async def load_logs(
         LOGS_JSONL.parent.mkdir(parents=True, exist_ok=True)
         with open(LOGS_JSONL, "wb") as f:
             f.write(content)
-        conn = duckdb.connect(str(DB_FILE))
-        try:
-            conn.execute(
-                "CREATE OR REPLACE TABLE raw_logs AS "
-                f"SELECT * FROM read_ndjson_auto('{LOGS_JSONL}', columns={ndjson_columns_literal()});"
+
+        events: list[dict] = []
+        rejected = 0
+        for line in content.decode("utf-8", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                rejected += 1
+        valid = []
+        for i, event in enumerate(events):
+            if _spec_errors(event, i):
+                rejected += 1
+            else:
+                valid.append(event)
+
+        if not valid:
+            return LogUploadResponse(
+                message=f"No events in {file.filename} passed LOG-SPEC validation "
+                        f"({rejected} rejected).",
+                status="error",
             )
-        finally:
-            conn.close()
+
+        replace_events(valid)  # full replace, clears the corpus caches
         # Same eager-start pattern as /chaos-engine.
         invalidate_detection_cache()
         background_tasks.add_task(_run_detection_pass)
+        rejected_note = f", {rejected} rejected per LOG-SPEC" if rejected else ""
         return LogUploadResponse(
-            message=f"Loaded {file.filename} ({len(content)} bytes). Detection running in background.",
+            message=f"Loaded {file.filename}: {len(valid)} events stored"
+                    f"{rejected_note}. Detection running in background.",
             status="success",
         )
     except Exception as e:  # noqa: BLE001

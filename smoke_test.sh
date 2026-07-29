@@ -428,11 +428,12 @@ section "Log upload (JSONL corpus)"
 TMPDIR_LOGS="$(pwd)/.smoke_tmp_logs"
 mkdir -p "$TMPDIR_LOGS"
 cat > "$TMPDIR_LOGS/test_logs.jsonl" << 'JSONLEOF'
-{"event_id":"smoke-evt-001","timestamp":"2024-01-15T10:00:00Z","source_ip":"192.168.1.100","dest_ip":"10.0.0.1","user_id":"user001","action":"login","status":"failure","department":"engineering","seniority":"junior","job_title":"developer","location":"Vancouver","nationality":"Canadian"}
-{"event_id":"smoke-evt-002","timestamp":"2024-01-15T10:00:05Z","source_ip":"192.168.1.100","dest_ip":"10.0.0.1","user_id":"user001","action":"login","status":"failure","department":"engineering","seniority":"junior","job_title":"developer","location":"Vancouver","nationality":"Canadian"}
-{"event_id":"smoke-evt-003","timestamp":"2024-01-15T10:00:10Z","source_ip":"192.168.1.100","dest_ip":"10.0.0.1","user_id":"user001","action":"login","status":"failure","department":"engineering","seniority":"junior","job_title":"developer","location":"Vancouver","nationality":"Canadian"}
-{"event_id":"smoke-evt-004","timestamp":"2024-01-15T10:00:15Z","source_ip":"192.168.1.100","dest_ip":"10.0.0.1","user_id":"user001","action":"login","status":"success","department":"engineering","seniority":"junior","job_title":"developer","location":"Vancouver","nationality":"Canadian"}
-{"event_id":"smoke-evt-005","timestamp":"2024-01-15T10:05:00Z","source_ip":"10.1.2.3","dest_ip":"10.0.0.2","user_id":"admin","action":"privilege_escalation","status":"success","department":"it","seniority":"senior","job_title":"sysadmin","location":"Victoria","nationality":"Canadian"}
+{"event_id":"EVT-90001","timestamp":"2026-07-15T10:00:00Z","source_ip":"192.168.1.100","user_id":"u0901_eng","department":"Engineering","seniority":"junior","action":"login","resource":"/auth/login","status":"failure","session_id":"-"}
+{"event_id":"EVT-90002","timestamp":"2026-07-15T10:00:05Z","source_ip":"192.168.1.100","user_id":"u0901_eng","department":"Engineering","seniority":"junior","action":"login","resource":"/auth/login","status":"failure","session_id":"-"}
+{"event_id":"EVT-90003","timestamp":"2026-07-15T10:00:10Z","source_ip":"192.168.1.100","user_id":"u0901_eng","department":"Engineering","seniority":"junior","action":"login","resource":"/auth/login","status":"failure","session_id":"-"}
+{"event_id":"EVT-90004","timestamp":"2026-07-15T10:00:15Z","source_ip":"192.168.1.100","user_id":"u0901_eng","department":"Engineering","seniority":"junior","action":"login","resource":"/auth/login","status":"success","session_id":"sess_smoke001"}
+{"event_id":"EVT-90005","timestamp":"2026-07-15T10:05:00Z","source_ip":"10.1.2.3","user_id":"u0902_ops","department":"Operations","seniority":"senior","action":"sudo_exec","resource":"/usr/bin/systemctl","status":"success","session_id":"sess_smoke002"}
+{"event_id":"smoke-bad-001","timestamp":"2026-07-15T10:06:00Z","source_ip":"10.1.2.3","user_id":"u0902_ops","department":"Operations","seniority":"senior","action":"login","resource":"/auth/login","status":"success","session_id":"sess_smoke002"}
 JSONLEOF
 
 http_post "$BACKEND/api/logs/load" \
@@ -441,16 +442,23 @@ http_post "$BACKEND/api/logs/load" \
 assert_status 200 "POST /api/logs/load (JSONL upload)"
 echo "  body: ${LAST_BODY:0:300}"
 
+# The malformed line (event_id without EVT-/ATK- prefix) must be rejected
+if echo "$LAST_BODY" | grep -q "1 rejected per LOG-SPEC"; then
+  pass "POST /api/logs/load → malformed event rejected per LOG-SPEC (1.2)"
+else
+  fail "POST /api/logs/load → expected '1 rejected per LOG-SPEC' in: $LAST_BODY"
+fi
+
 # Give backend a moment to ingest & detect
 sleep 2
 
 # Verify new events are queryable
-http_get "$BACKEND/api/events/smoke-evt-001"
+http_get "$BACKEND/api/events/EVT-90001"
 if [[ "$LAST_CODE" == "200" ]]; then
-  pass "GET /api/events/smoke-evt-001 → uploaded event is retrievable"
+  pass "GET /api/events/EVT-90001 → uploaded event is retrievable"
   assert_json_field "event_id\|id" "uploaded event record"
 else
-  skip "GET /api/events/smoke-evt-001 → HTTP $LAST_CODE (event may not have been indexed yet)"
+  skip "GET /api/events/EVT-90001 → HTTP $LAST_CODE (event may not have been indexed yet)"
 fi
 
 # Wrong extension should be rejected — backend returns 200 with status:"error" (soft rejection)

@@ -80,6 +80,81 @@ def test_configure_detectors_integration():
         set_confidence_threshold(original)
 
 
+def test_logs_load_schema_compliance_four_events():
+    base = {
+        "timestamp": "2026-07-14T02:11:03Z",
+        "event_id": "EVT-91300",
+        "source_ip": "10.0.2.18",
+        "user_id": "u0012_fin",
+        "department": "Finance",
+        "seniority": "junior",
+        "action": "login",
+        "resource": "/auth/login",
+        "status": "success",
+        "session_id": "sess_a3f9b2c1",
+    }
+    try:
+        # 1. Valid event -> accepted and stored.
+        r = client.post("/api/logs/load", json={"events": [base]})
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["events_stored"] == 1
+        assert body["events_rejected"] == 0
+
+        # 2. Invalid dept abbrev in user_id (u0012_finance) -> rejected.
+        r = client.post(
+            "/api/logs/load",
+            json={"events": [{**base, "event_id": "EVT-91301", "user_id": "u0012_finance"}]},
+        )
+        assert r.status_code == 422, r.text
+        assert "abbrev" in str(r.json()["detail"])
+
+        # 3. Wrong-case status -> rejected (enum is exact-match per LOG-SPEC).
+        r = client.post(
+            "/api/logs/load",
+            json={"events": [{**base, "event_id": "EVT-91302", "status": "SUCCESS"}]},
+        )
+        assert r.status_code == 422, r.text
+
+        # 4. event_id missing ATK-/EVT- prefix -> rejected.
+        r = client.post(
+            "/api/logs/load",
+            json={"events": [{**base, "event_id": "0042"}]},
+        )
+        assert r.status_code == 422, r.text
+        assert "prefix" in str(r.json()["detail"])
+    finally:
+        teardown_db()
+
+
+def test_logs_load_json_mixed_batch_partial_reject():
+    """A batch mixing valid and malformed events stores the valid ones and
+    reports per-event rejection reasons (LogLoadingResponse contract)."""
+    base = {
+        "timestamp": "2026-07-14T02:11:03Z",
+        "event_id": "EVT-91310",
+        "source_ip": "10.0.2.18",
+        "user_id": "u0012_fin",
+        "department": "Finance",
+        "seniority": "junior",
+        "action": "login",
+        "resource": "/auth/login",
+        "status": "success",
+        "session_id": "sess_a3f9b2c1",
+    }
+    bad = {**base, "event_id": "0042"}
+    try:
+        r = client.post("/api/logs/load", json={"events": [base, bad]})
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["events_received"] == 2
+        assert body["events_stored"] == 1
+        assert body["events_rejected"] == 1
+        assert body["rejection_reasons"] and "prefix" in body["rejection_reasons"][0]["reason"]
+    finally:
+        teardown_db()
+
+
 def test_logs_load_api_integration():
     """
     True integration test for the POST /api/logs/load endpoint.
