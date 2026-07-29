@@ -197,7 +197,7 @@ def _execute_call(
     t0 = time.perf_counter()
     result = _dispatch(tool, args, source)
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-    state.trace.append({"tool": tool, "args": args, "result": _slim_trace_result(tool, result), "elapsed_ms": elapsed_ms})
+    state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
         state.query_total_count = max(
@@ -908,12 +908,40 @@ def _threat_overview(
         t0 = time.perf_counter()
         result = find_pattern(vector, source=source)
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        # The overview trace goes into the API response but isn't the answer
+        # to any specific query — keep only the metadata the frontend needs
+        # for the threat summary, not full event_id lists per incident.
+        slim_result = _slim_overview_result(result)
         trace.append({
             "tool": "find_pattern", "args": {"pattern_type": vector},
-            "result": result, "elapsed_ms": elapsed_ms,
+            "result": slim_result, "elapsed_ms": elapsed_ms,
         })
+        # Full matches (with all event_ids) for internal use by _finalize.
         matches.extend(result.get("matches", []))
     return matches, trace
+
+
+def _slim_overview_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Compact an overview find_pattern result for the API trace.
+
+    Keeps attack_type, count, recommended_action, source_ip, user_id, and
+    timing windows — strips the full event_id lists which can be 20-30 items
+    per incident and are not the answer to the analyst's question.
+    """
+    slim_matches = []
+    for m in result.get("matches", []):
+        slim_matches.append({
+            "attack_type": m.get("attack_type"),
+            "count": m.get("count"),
+            "recommended_action": m.get("recommended_action"),
+            "source_ip": m.get("source_ip"),
+            "user_id": m.get("user_id"),
+            "session_id": m.get("session_id"),
+            "window_start": m.get("window_start"),
+            "window_end": m.get("window_end"),
+            "detail": m.get("detail"),
+        })
+    return {"pattern_type": result.get("pattern_type"), "matches": slim_matches}
 
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:
