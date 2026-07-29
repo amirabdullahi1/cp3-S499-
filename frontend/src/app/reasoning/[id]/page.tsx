@@ -14,7 +14,6 @@ import {
   AttackTypeBadge,
   BiasBadge,
   Button,
-  ConfidenceMeter,
   Panel,
   StateBlock,
 } from "@/components/ui";
@@ -202,10 +201,6 @@ export default function ReasoningDetailPage() {
                   <div className="flex items-center gap-2">
                     <span className="panel-label">Recommended</span>
                     <ActionChip action={trace.recommended_action} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="panel-label">Confidence</span>
-                    <ConfidenceMeter value={trace.confidence} />
                   </div>
                 </div>
               </div>
