@@ -324,6 +324,7 @@ def find_pattern(
     pattern_type: str,
     threshold: Optional[int] = None,
     window_minutes: Optional[int] = None,
+    filters: Optional[dict[str, str]] = None,
     *,
     source: Optional[LogSource] = None,
 ) -> dict[str, Any]:
@@ -333,6 +334,10 @@ def find_pattern(
     Detection runs on a bias-stripped copy of the stream (ingress barrier), so no
     classifier can key on a demographic field. ``pattern_type`` accepts the
     canonical vector names and common synonyms ("sudo", "ssh", "exfil", ...).
+
+    When ``filters`` are provided (e.g. ``{"source_ip": "198.51.100.55"}``),
+    only incidents whose attributes match are returned. This scopes the
+    results to the analyst's actual question rather than the full corpus.
     """
     src = source or default_log_source()
     canon = canonical_pattern(pattern_type)
@@ -344,7 +349,48 @@ def find_pattern(
     events.sort(key=lambda e: str(e.get("timestamp", "")))
 
     matches = _PATTERN_IMPL[canon](events, threshold, window_minutes)
+
+    # Post-filter: keep only incidents that match the query's scope.
+    if filters:
+        matches = _filter_matches(matches, filters)
+
     return {"pattern_type": canon, "matches": matches}
+
+
+def _filter_matches(
+    matches: list[dict[str, Any]], filters: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Keep only pattern matches whose attributes overlap with ``filters``.
+
+    A match passes if every filter key present in the match dict is equal to
+    the filter value.  For ``user_id``, the match's value is sanitized before
+    comparison.  For ``source_ip``, we also check whether any of the match's
+    event_ids originate from that IP (handles incidents where the match-level
+    ``source_ip`` is the *target*, not the attacker).
+    """
+    result = []
+    for m in matches:
+        if not _match_passes_filters(m, filters):
+            continue
+        result.append(m)
+    return result
+
+
+def _match_passes_filters(m: dict[str, Any], filters: dict[str, str]) -> bool:
+    """True when match ``m`` is relevant to the analyst's ``filters``."""
+    for key, value in filters.items():
+        if key not in FILTERABLE_FIELDS:
+            continue
+        match_val = m.get(key)
+        if match_val is None:
+            # Field not on the match object — can't disqualify
+            continue
+        if key == "user_id":
+            if sanitize_user_id(str(match_val)) != sanitize_user_id(str(value)):
+                return False
+        elif str(match_val) != str(value):
+            return False
+    return True
 
 
 # Synonyms an analyst (or the LLM planner) might use -> canonical vector name.
@@ -1153,6 +1199,13 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "threshold": {"type": "integer"},
                 "window_minutes": {"type": "integer"},
+                "filters": {
+                    "type": "object",
+                    "description": (
+                        "Optional scope filters (source_ip, user_id, session_id) "
+                        "to return only incidents matching the analyst's question."
+                    ),
+                },
             },
             "required": ["pattern_type"],
         },

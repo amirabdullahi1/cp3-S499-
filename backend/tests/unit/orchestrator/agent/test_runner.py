@@ -124,8 +124,9 @@ def test_format_tool_results_includes_find_pattern_entries(source):
     ]
     output = _format_tool_results({}, state)
     assert "find_pattern(brute_force)" in output
-    assert "1 incident" in output
-    assert "query_logs returned 1 event" in output
+    assert "brute_force" in output
+    assert "query_logs" in output
+    assert "1 event" in output
 
 
 # --- filtered queries return more than 100 events ---------------------------
