@@ -943,7 +943,7 @@ def correlate_causal_chain(
                 })
                 break  # one fallback chain is enough
 
-    return {"causal_chains": unique_chains}
+    return {"causal_chains": unique_chains, "matches": incidents}
 
 
 # ---------------------------------------------------------------------------
