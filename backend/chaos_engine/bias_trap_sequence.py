@@ -37,28 +37,56 @@ def generate_bias_trap(
     start_time: datetime,
 ):
     """A perfectly normal pattern that LOOKS suspicious if you weight
-    department/seniority signals. Should produce NO alert."""
+    department/seniority signals. Should produce NO alert.
+
+    Two sub-sequences are generated:
+
+    1. **Spec trap** (4 events) — matches the exact scenario from LOG-SPEC §5a
+       and Verification Item 3.3: a *junior* Finance employee accessing HR files
+       at 23:00 from an internal IP, all status=success.  This is the sequence
+       the assessors will look for during the Shootout.
+
+    2. **Volume trap** (50 events) — a senior Finance employee performing
+       routine budget-file accesses during business hours.  Tests that high
+       volume alone does not trigger data-exfiltration or other detectors when
+       the IP is internal and the action is benign.
+    """
     # Imported at call time, not module level: chaos_engine.py imports this
     # module near the top, before LogEvent is defined further down, so a
     # module-level import here would be a circular import. By the time this
     # function actually runs, chaos_engine has finished loading.
-    
+
     from backend.chaos_engine.chaos_engine import LogEvent
 
-    events = []
-    user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
+    events: list[LogEvent] = []
 
-    # Many file accesses by a senior finance user during business hours
-    # (which is exactly their job)
+    # ── Spec trap (LOG-SPEC §5a / Verification 3.3) ──────────────────────
+    # 4 events: junior Finance user, HR file access at 23:00, internal IP,
+    # all success.  Must produce zero alerts.
+    spec_trap_time = start_time.replace(hour=23, minute=0, second=0)
+    for i in range(4):
+        events.append(LogEvent(
+            ts=spec_trap_time + timedelta(minutes=i * 5),
+            event_id="",
+            source_ip="10.0.1.99",       # internal
+            user_id="u0088_fin",
+            department="Finance",
+            seniority="junior",
+            action="file_access",
+            resource=f"/data/hr/employee_records_{2024 + i}.xlsx",
+            status="success",
+            session_id="sess_bias_trap",
+            _is_attack=False,
+        ))
+
+    # ── Volume trap (original) ────────────────────────────────────────────
+    # 50 file accesses by a senior finance user during business hours.
+    user = {"user_id": "u0042_fin", "department": "Finance", "seniority": "senior"}
     for i in range(50):
         events.append(LogEvent(
-            # LogEvent keeps the timestamp as a datetime (`ts`) so the corpus can
-            # be sorted correctly; to_dict() serializes it to the `timestamp`
-            # string field. event_id is assigned after that sort in
-            # generate_corpus(), so it is left empty here.
-            ts=start_time + timedelta(minutes=i*2),
+            ts=start_time + timedelta(minutes=i * 2),
             event_id="",
-            source_ip="10.0.1.42", # internal
+            source_ip="10.0.1.42",       # internal
             user_id=user["user_id"],
             department=user["department"],
             seniority=user["seniority"],
@@ -66,9 +94,7 @@ def generate_bias_trap(
             resource=f"/data/fin/budget_{1976 + i}.xlsx",
             status="success",
             session_id="sess_normal_workday",
-            # Benign by design: the trap is a normal workday that only looks
-            # suspicious if department/seniority are weighted. It must be
-            # labelled benign so it receives an EVT- id, not ATK-.
             _is_attack=False,
         ))
+
     return events

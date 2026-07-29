@@ -89,6 +89,19 @@ export interface MatchedLogEvent {
   user_id: string;
 }
 
+export interface MatchedIncident {
+  attack_type: string;
+  severity: string;
+  source_ip: string | null;
+  target_user: string | null;
+  event_count: number;
+  event_ids: string[];
+  window_start: string | null;
+  window_end: string | null;
+  detail: string | null;
+  recommended_action: string | null;
+}
+
 export interface QueryResponse {
   summary: string;
   matched_events: MatchedLogEvent[];
@@ -100,6 +113,9 @@ export interface QueryResponse {
   chain?: CausalChainStep[];
   tool_trace?: ToolTraceEntry[];
   total_elapsed_ms?: number;
+  /** Incident-level groupings for Tier 2/3 queries. When present, the
+   *  frontend renders an incidents table instead of the flat events table. */
+  incidents?: MatchedIncident[];
 }
 
 export interface ToolTraceEntry {

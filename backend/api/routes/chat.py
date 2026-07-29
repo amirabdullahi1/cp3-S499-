@@ -12,7 +12,12 @@ narrative through the configured LLM endpoint when one is set.
 from fastapi import APIRouter
 
 from backend.api.models.requests import QueryRequest
-from backend.api.models.responses import CausalChainStep, MatchedLogEvent, QueryResponse
+from backend.api.models.responses import (
+    CausalChainStep,
+    MatchedIncident,
+    MatchedLogEvent,
+    QueryResponse,
+)
 from backend.log_store.audit import record_agent_run
 from backend.orchestrator.agent import run_agent
 
@@ -37,6 +42,36 @@ async def query(req: QueryRequest) -> QueryResponse:
         playbook_section=result.playbook_section,
         tool_trace=result.tool_trace,
     )
+    # Build incident-level groupings for Tier 2/3 queries
+    incidents: list[MatchedIncident] = []
+    if result.chain:
+        # Tier 3: each chain step is an incident phase
+        for step in result.chain:
+            incidents.append(MatchedIncident(
+                attack_type=step.get("label", "unknown"),
+                event_count=len(step.get("event_ids", [])),
+                event_ids=step.get("event_ids", []),
+                source_ip=step.get("source_ip"),
+                target_user=step.get("user_id"),
+                window_start=step.get("window_start"),
+                window_end=step.get("window_end"),
+                detail=step.get("action_summary"),
+            ))
+    elif result.patterns:
+        # Tier 2: each pattern match is an incident
+        for m in result.patterns:
+            incidents.append(MatchedIncident(
+                attack_type=m.get("attack_type", "unknown"),
+                event_count=m.get("count", len(m.get("event_ids", []))),
+                event_ids=m.get("event_ids", []),
+                source_ip=m.get("source_ip"),
+                target_user=m.get("user_id"),
+                window_start=m.get("window_start"),
+                window_end=m.get("window_end"),
+                detail=m.get("detail"),
+                recommended_action=m.get("recommended_action"),
+            ))
+
     return QueryResponse(
         summary=result.summary,
         matched_events=[MatchedLogEvent(**e) for e in result.matched_events],
@@ -46,4 +81,5 @@ async def query(req: QueryRequest) -> QueryResponse:
         tool_trace=result.tool_trace,
         total_elapsed_ms=result.total_elapsed_ms,
         chain=[CausalChainStep(**s) for s in result.chain],
+        incidents=incidents,
     )

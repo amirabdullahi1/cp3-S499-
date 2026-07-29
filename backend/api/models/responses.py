@@ -23,6 +23,20 @@ class CausalChainStep(BaseModel):
     link_to_next: Optional[str] = None
 
 
+class MatchedIncident(BaseModel):
+    """Incident-level grouping surfaced for Tier 2/3 chat queries."""
+    attack_type: str
+    severity: str = "medium"
+    source_ip: Optional[str] = None
+    target_user: Optional[str] = None
+    event_count: int
+    event_ids: list[str] = []
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    detail: Optional[str] = None
+    recommended_action: Optional[str] = None
+
+
 class IncidentResponse(BaseModel):
     incident_id: str
     attack_type: str
@@ -47,6 +61,7 @@ class QueryResponse(BaseModel):
     tool_trace: list[dict] = []
     total_elapsed_ms: float = 0.0
     chain: list[CausalChainStep] = []
+    incidents: list[MatchedIncident] = []
 
 
 class UpdateDetectorConfidenceThresholdResponse(BaseModel):
