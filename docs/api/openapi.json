@@ -1039,6 +1039,11 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "detection_in_progress": {
+            "type": "boolean",
+            "title": "Detection In Progress",
+            "default": false
           }
         },
         "type": "object",
