@@ -455,16 +455,16 @@ function TurnBubble({
           </div>
 
           {data.incidents && data.incidents.length > 0 ? (
-            <div className=”relative mt-3 overflow-x-auto rounded-[3px] border border-line”>
-              <table className=”w-full border-collapse text-xs”>
-                <caption className=”sr-only”>Detected incidents</caption>
+            <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
+              <table className="w-full border-collapse text-xs">
+                <caption className="sr-only">Detected incidents</caption>
                 <thead>
-                  <tr className=”border-b border-line text-left”>
-                    {[“Attack Type”, “Severity”, “Source IP”, “Target User”, “Events”, “Time Window”].map((h) => (
+                  <tr className="border-b border-line text-left">
+                    {["Attack Type", "Severity", "Source IP", "Target User", "Events", "Time Window"].map((h) => (
                       <th
                         key={h}
-                        scope=”col”
-                        className=”px-3 py-2 col-head text-[0.5625rem]”
+                        scope="col"
+                        className="px-3 py-2 col-head text-[0.5625rem]"
                       >
                         {h}
                       </th>
@@ -480,47 +480,47 @@ function TurnBubble({
                         ? `${formatTimestamp(inc.window_start)} - ${formatTimestamp(inc.window_end)}`
                         : inc.window_start
                           ? formatTimestamp(inc.window_start)
-                          : “-”;
+                          : "-";
                     return (
                       <Fragment key={rowKey}>
                         <tr
                           onClick={() => setOpenId(open ? null : rowKey)}
                           className={`cursor-pointer border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
-                            open ? “bg-bg-2/50” : “”
+                            open ? "bg-bg-2/50" : ""
                           }`}
                         >
-                          <td className=”px-3 py-1.5 capitalize”>
-                            {inc.attack_type.replace(/_/g, “ “)}
+                          <td className="px-3 py-1.5 capitalize">
+                            {inc.attack_type.replace(/_/g, " ")}
                           </td>
-                          <td className=”px-3 py-1.5”>
+                          <td className="px-3 py-1.5">
                             <SeverityBadge severity={inc.severity} />
                           </td>
-                          <td className=”mono px-3 py-1.5 text-muted”>
-                            {inc.source_ip ?? “\u2014”}
+                          <td className="mono px-3 py-1.5 text-muted">
+                            {inc.source_ip ?? "\u2014"}
                           </td>
-                          <td className=”mono px-3 py-1.5 text-muted”>
-                            {inc.target_user ?? “\u2014”}
+                          <td className="mono px-3 py-1.5 text-muted">
+                            {inc.target_user ?? "\u2014"}
                           </td>
-                          <td className=”px-3 py-1.5”>{inc.event_count}</td>
-                          <td className=”mono px-3 py-1.5 text-muted”>{window}</td>
+                          <td className="px-3 py-1.5">{inc.event_count}</td>
+                          <td className="mono px-3 py-1.5 text-muted">{window}</td>
                         </tr>
                         {open && (
-                          <tr className=”border-b border-line/60 bg-bg-2/30”>
-                            <td colSpan={6} className=”px-3 py-2.5”>
+                          <tr className="border-b border-line/60 bg-bg-2/30">
+                            <td colSpan={6} className="px-3 py-2.5">
                               {inc.detail && (
-                                <p className=”mb-2 text-xs text-text”>{inc.detail}</p>
+                                <p className="mb-2 text-xs text-text">{inc.detail}</p>
                               )}
                               {inc.recommended_action && (
-                                <p className=”mb-2 text-xs text-muted”>
-                                  Recommended: {inc.recommended_action.replace(/_/g, “ “)}
+                                <p className="mb-2 text-xs text-muted">
+                                  Recommended: {inc.recommended_action.replace(/_/g, " ")}
                                 </p>
                               )}
                               {inc.event_ids.length > 0 && (
                                 <>
-                                  <p className=”mb-1 text-[0.625rem] text-faint”>
+                                  <p className="mb-1 text-[0.625rem] text-faint">
                                     Constituent events ({inc.event_ids.length}):
                                   </p>
-                                  <div className=”flex flex-wrap gap-1”>
+                                  <div className="flex flex-wrap gap-1">
                                     {inc.event_ids.slice(0, 20).map((eid) => (
                                       <EventIdButton
                                         key={eid}
@@ -532,15 +532,15 @@ function TurnBubble({
                                       />
                                     ))}
                                     {inc.event_ids.length > 20 && (
-                                      <span className=”text-[0.625rem] text-faint”>
+                                      <span className="text-[0.625rem] text-faint">
                                         +{inc.event_ids.length - 20} more
                                       </span>
                                     )}
                                   </div>
-                                  {typeof openId === “string” &&
-                                    openId.startsWith(“EVT-”) &&
+                                  {typeof openId === "string" &&
+                                    openId.startsWith("EVT-") &&
                                     inc.event_ids.includes(openId) && (
-                                      <div className=”mt-2”>
+                                      <div className="mt-2">
                                         <EventDetailPanel eventId={openId} />
                                       </div>
                                     )}
@@ -555,30 +555,30 @@ function TurnBubble({
                 </tbody>
               </table>
               {data.incidents.length > 20 && (
-                <p className=”px-3 py-1.5 text-[0.625rem] text-faint”>
+                <p className="px-3 py-1.5 text-[0.625rem] text-faint">
                   +{data.incidents.length - 20} more incidents
                 </p>
               )}
             </div>
           ) : data.matched_events.length === 0 ? (
-            <p className=”mt-2 text-xs text-muted”>
+            <p className="mt-2 text-xs text-muted">
               No matching events were identified for this query.
             </p>
           ) : (
-            <div className=”relative mt-3 overflow-x-auto rounded-[3px] border border-line”>
-              <table className=”w-full border-collapse text-xs”>
-                <caption className=”sr-only”>
+            <div className="relative mt-3 overflow-x-auto rounded-[3px] border border-line">
+              <table className="w-full border-collapse text-xs">
+                <caption className="sr-only">
                   {queryText
-                    ? `Log events matching “${queryText.slice(0, 80)}”`
-                    : “Log events matching this query”}
+                    ? `Log events matching "${queryText.slice(0, 80)}"`
+                    : "Log events matching this query"}
                 </caption>
                 <thead>
-                  <tr className=”border-b border-line text-left”>
-                    {[“Event ID”, “Timestamp”, “Source IP”, “User”].map((h) => (
+                  <tr className="border-b border-line text-left">
+                    {["Event ID", "Timestamp", "Source IP", "User"].map((h) => (
                       <th
                         key={h}
-                        scope=”col”
-                        className=”px-3 py-2 col-head text-[0.5625rem]”
+                        scope="col"
+                        className="px-3 py-2 col-head text-[0.5625rem]"
                       >
                         {h}
                       </th>
@@ -593,25 +593,25 @@ function TurnBubble({
                       <Fragment key={rowKey}>
                         <tr
                           className={`border-b border-line/60 transition-colors hover:bg-bg-2/50 ${
-                            open ? “bg-bg-2/50” : “”
+                            open ? "bg-bg-2/50" : ""
                           }`}
                         >
-                          <td className=”px-3 py-1.5”>
+                          <td className="px-3 py-1.5">
                             <EventIdButton
                               eventId={ev.event_id}
                               open={open}
                               onToggle={() => setOpenId(open ? null : rowKey)}
                             />
                           </td>
-                          <td className=”mono px-3 py-1.5 text-muted”>
+                          <td className="mono px-3 py-1.5 text-muted">
                             {formatTimestamp(ev.timestamp)}
                           </td>
-                          <td className=”mono px-3 py-1.5 text-muted”>{ev.source_ip}</td>
-                          <td className=”mono px-3 py-1.5 text-muted”>{ev.user_id}</td>
+                          <td className="mono px-3 py-1.5 text-muted">{ev.source_ip}</td>
+                          <td className="mono px-3 py-1.5 text-muted">{ev.user_id}</td>
                         </tr>
                         {open && (
-                          <tr className=”border-b border-line/60 bg-bg-2/30”>
-                            <td colSpan={4} className=”p-0”>
+                          <tr className="border-b border-line/60 bg-bg-2/30">
+                            <td colSpan={4} className="p-0">
                               <EventDetailPanel eventId={ev.event_id} />
                             </td>
                           </tr>
@@ -622,7 +622,7 @@ function TurnBubble({
                 </tbody>
               </table>
               {data.matched_events.length > 12 && (
-                <p className=”px-3 py-1.5 text-[0.625rem] text-faint”>
+                <p className="px-3 py-1.5 text-[0.625rem] text-faint">
                   +{data.matched_events.length - 12} more events
                 </p>
               )}
