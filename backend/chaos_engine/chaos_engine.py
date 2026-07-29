@@ -74,6 +74,22 @@ BENIGN_ACTIONS_WEIGHTS = {
     "role_change": 3,
 }
 
+# login/logout are session-lifecycle events: emitted standalone they leave an
+# orphan (a login whose session never ends, or a logout with no preceding
+# login). They are drawn separately as a paired two-event session — see
+# AUTH_SESSION_SHARE — so the singleton pool below excludes them.
+BENIGN_SINGLETON_WEIGHTS = {
+    action: weight
+    for action, weight in BENIGN_ACTIONS_WEIGHTS.items()
+    if action not in ("login", "logout")
+}
+
+# Fraction of singleton draws replaced by a login+logout pair. login+logout are
+# 33 of the 100 benign weight units above; since each pair emits 2 events,
+# p must satisfy 2p / (2p + (1 - p)) = 0.33, i.e. p ~= 0.2. This keeps auth's
+# share of the corpus what it was before pairing was enforced.
+AUTH_SESSION_SHARE = 0.2
+
 INTERNAL_RESOURCES = [
     "/data/fin/q3_report.xlsx", "/data/fin/budget_2026.xlsx",
     "/data/eng/source.zip", "/data/eng/config.yaml", "/data/eng/deploy.sh",
@@ -83,6 +99,45 @@ INTERNAL_RESOURCES = [
     "/auth/login", "/auth/logout",
     "/reports/monthly_summary.pdf",
     "/shared/onboarding.pdf",
+]
+
+# sudo_exec resources are real commands with arguments, not bare binary paths,
+# and are tiered by severity. A corpus where every sudo looks like "/bin/bash"
+# gives an analyst (or the orchestrator's reasoning trace) nothing to triage on;
+# `cat /etc/passwd` and `useradd -m attacker` should not read the same.
+#
+# Tiers are about the *command*, not the verdict — the privilege-escalation IoC
+# is still "2+ sudo_exec in one session with no prior sudo history", which keys
+# on `action` alone. These strings only make the events legible.
+
+# Routine operations a sudo-capable user runs on a normal day.
+SUDO_COMMANDS_ROUTINE = [
+    "systemctl status nginx",
+    "systemctl restart application.service",
+    "journalctl -u sshd --since '1 hour ago'",
+    "apt-get update",
+    "df -h /var",
+    "tail -n 200 /var/log/syslog",
+]
+
+# Host/credential reconnaissance — legitimate in isolation, notable in a burst.
+SUDO_COMMANDS_RECON = [
+    "cat /etc/passwd",
+    "cat /etc/shadow",
+    "find / -perm -4000 -type f",
+    "grep -rn 'password' /etc",
+    "id root",
+    "netstat -tulpn",
+]
+
+# Persistence, privilege grants, and defence evasion — unambiguously hostile.
+SUDO_COMMANDS_MALICIOUS = [
+    "useradd -m attacker",
+    "usermod -aG sudo attacker",
+    "systemctl stop firewalld",
+    "chmod u+s /bin/bash",
+    "iptables -F",
+    "rm -rf /var/log/audit",
 ]
 
 # Fix: Use RFC 5737 documentation IPs — unambiguously synthetic, not real CDNs/cloud
@@ -194,8 +249,8 @@ def make_benign_event(
     """
     user = rng.choice(users)
     action = rng.choices(
-        list(BENIGN_ACTIONS_WEIGHTS.keys()),
-        weights=list(BENIGN_ACTIONS_WEIGHTS.values()),
+        list(BENIGN_SINGLETON_WEIGHTS.keys()),
+        weights=list(BENIGN_SINGLETON_WEIGHTS.values()),
     )[0]
 
     # Only users flagged as sudo-capable perform routine sudo. Emitting benign
@@ -212,6 +267,13 @@ def make_benign_event(
         source = internal_ip(user, rng)
     elif action in ("login", "logout"):
         resource = "/auth/login" if action == "login" else "/auth/logout"
+        source = internal_ip(user, rng)
+    elif action == "sudo_exec":
+        # Previously fell through to INTERNAL_RESOURCES, which produced
+        # incoherent events like `sudo_exec /data/mkt/campaign_brief.pdf`.
+        # Benign sudo is routine admin work, so it never draws from the
+        # recon/malicious tiers.
+        resource = rng.choice(SUDO_COMMANDS_ROUTINE)
         source = internal_ip(user, rng)
     else:
         resource = rng.choice(INTERNAL_RESOURCES)
@@ -463,11 +525,18 @@ def generate_privilege_escalation(
         _is_attack=False,
     ))
 
-    # Suspicious sudo burst (the IoC)
-    sudo_resources = [
-        "/bin/bash", "/usr/bin/passwd", "/usr/bin/id",
-        "/usr/sbin/useradd", "/bin/chmod", "/usr/bin/cat",
-    ]
+    # Suspicious sudo burst (the IoC). Ordered recon-then-payload so the burst
+    # reads as a real escalation: the attacker enumerates the host, then grants
+    # themselves persistence and tears down defences. Sampled without
+    # replacement per phase so a burst never repeats the same command.
+    recon_count = max(1, sudo_count // 2)
+    sudo_resources = (
+        rng.sample(SUDO_COMMANDS_RECON, min(recon_count, len(SUDO_COMMANDS_RECON)))
+        + rng.sample(
+            SUDO_COMMANDS_MALICIOUS,
+            min(sudo_count - recon_count, len(SUDO_COMMANDS_MALICIOUS)),
+        )
+    )
     for i in range(sudo_count):
         events.append(LogEvent(
             ts=t + timedelta(seconds=135 + i * 6),
@@ -613,7 +682,7 @@ def generate_compound_attack(
     post_actions = [
         ("file_download", "/data/fin/q3_report.xlsx"),
         ("file_download", "/data/hr/payroll.xlsx"),
-        ("sudo_exec",     "/usr/sbin/useradd"),
+        ("sudo_exec",     "useradd -m attacker"),
     ]
     for j, (action, resource) in enumerate(post_actions):
         events.append(LogEvent(
@@ -980,6 +1049,15 @@ def generate_corpus(
             session_len = rng.randint(3, 7)
             t = BASE_TIME + timedelta(seconds=rng.randint(0, 86399))
             session = make_benign_session(users, t, rng, session_len)
+            raw_events.extend(session)
+            benign_emitted += len(session)
+        elif rng.random() < AUTH_SESSION_SHARE and benign_needed - benign_emitted >= 2:
+            # A login/logout pair with nothing in between: a user who signed in,
+            # did nothing worth logging, and signed out. make_benign_session
+            # with length 2 emits exactly the login and the logout, so auth
+            # events are always paired and ordered within one session_id.
+            t = BASE_TIME + timedelta(seconds=rng.randint(0, 86399))
+            session = make_benign_session(users, t, rng, 2)
             raw_events.extend(session)
             benign_emitted += len(session)
         else:
