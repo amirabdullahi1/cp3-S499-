@@ -128,9 +128,22 @@ assert_query_ok() {
     fail "$label → expected HTTP 200, got $LAST_CODE"
     echo "       body: $LAST_BODY"
   fi
-  local summary
-  summary=$(echo "$LAST_BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('summary',''))" 2>/dev/null || echo "$LAST_BODY")
-  echo "       summary: $summary"
+  echo "$LAST_BODY" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print('       summary:', d.get('summary', ''))
+    tc = d.get('tool_calls_made') or d.get('tool_trace') or d.get('tools_used')
+    if tc:
+        print('       tools  :', json.dumps(tc))
+    evts = d.get('matched_events', [])
+    print('       events :', len(evts), 'matched' if evts else '(none)')
+    pb = d.get('playbook_section')
+    if pb:
+        print('       playbook:', str(pb)[:120])
+except Exception:
+    print('       raw:', sys.stdin.read())
+" 2>/dev/null || echo "       raw: $LAST_BODY"
 }
 
 # ── query banks ────────────────────────────────────────────────────────────────

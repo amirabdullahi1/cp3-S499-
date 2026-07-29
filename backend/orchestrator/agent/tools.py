@@ -298,13 +298,16 @@ def aggregate_logs(
 
     groups.sort(key=lambda g: g["count"], reverse=True)
 
+    # limit <= 0 means "return all groups" (guards against LLM passing 0).
+    capped = groups if limit <= 0 else groups[:limit]
+
     return {
         "group_by": group_by,
         "metric": metric,
         "filters_applied": safe,
         "total_events_scanned": len(events),
         "total_groups": len(groups),
-        "groups": groups[:limit],
+        "groups": capped,
     }
 
 
