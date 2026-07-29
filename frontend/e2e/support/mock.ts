@@ -198,7 +198,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
 
     // POST /api/query
     if (path.endsWith("/api/query") && method === "POST") {
-      const body = req.postDataJSON() as { text: string; history?: unknown };
+      const body = (req.postDataJSON() ?? {}) as { text: string; history?: unknown };
       opts.queryLog?.push(body);
       const resolved =
         typeof opts.query === "function"
@@ -230,7 +230,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
     }
 
     if (path.endsWith("/api/chaos-engine") && method === "POST") {
-      const body = req.postDataJSON() as { seed: string; event_set_size: string };
+      const body = (req.postDataJSON() ?? {}) as { seed: string; event_set_size: string };
       return json(route, {
         status: "success",
         message: `Chaos engine configured (seed=${body.seed}, count=${body.event_set_size}) and data re-ingested.`,
