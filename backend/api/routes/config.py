@@ -436,7 +436,7 @@ async def _load_logs_json(request: Request, background_tasks: BackgroundTasks) -
             get_corpus.cache_clear()
             get_event_index.cache_clear()
             invalidate_detection_cache()
-            background_tasks.add_task(_all_incidents)
+            background_tasks.add_task(_run_detection_pass)
     else:  # events == []
         load_id = str(uuid.uuid4())
         stored = 0

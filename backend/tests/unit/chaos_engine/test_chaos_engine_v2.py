@@ -71,12 +71,22 @@ def test_generate_corpus_includes_compound_attack_for_tier3():
     """The scaled generator also embeds the guaranteed 3-phase compound
     attack (brute_force -> credential_compromise -> sensitive_access) that
     Tier 3 causal correlation depends on."""
-    corpus, attack_metadata, trap_ids, compound_chain = generate_corpus(
+    corpus, attack_metadata, trap_ids, compound_chains = generate_corpus(
         total_target=2000, seed=1
     )
-    labels = [phase["label"] for phase in compound_chain["phases"]]
+    # generate_corpus returns a list of chains (bf_sensitive_access and
+    # bf_lm_exfil). Select by chain_type rather than position so this stays
+    # correct if another variant is added or the order changes.
+    chain = next(
+        (c for c in compound_chains if c["chain_type"] == "bf_sensitive_access"), None
+    )
+    assert chain is not None, (
+        "no bf_sensitive_access chain in "
+        f"{[c['chain_type'] for c in compound_chains]}"
+    )
+    labels = [phase["label"] for phase in chain["phases"]]
     assert labels == ["brute_force", "credential_compromise", "sensitive_access"]
-    for phase in compound_chain["phases"]:
+    for phase in chain["phases"]:
         assert phase["event_ids"], f"compound attack phase {phase['label']} has no events"
 
 
