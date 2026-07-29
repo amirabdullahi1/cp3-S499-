@@ -88,6 +88,14 @@ adversarial-test-cases:
     - pytest backend/tests/unit/orchestrator/test_bias_adversarial.py
         --minimum-test-count=3
 
+rag-retrieval-tests:
+  tags:
+    - docker-ci
+  extends: .backend-pytest
+  script:
+    # RAG retrieval correctness with similarity scores
+    - pytest backend/tests/test_rag_retrieval.py -v
+
 secret_detection:
   tags:
     - docker-ci
