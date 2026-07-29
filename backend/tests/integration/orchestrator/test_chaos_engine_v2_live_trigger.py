@@ -23,9 +23,28 @@ from __future__ import annotations
 
 from backend.chaos_engine.chaos_engine import generate_corpus
 from backend.log_store import loader
-from backend.orchestrator.engine import invalidate_detection_cache, list_incidents
+from backend.orchestrator.engine import (
+    _run_detection_pass,
+    invalidate_detection_cache,
+    list_incidents,
+)
 
 LIVE_TRIGGER_EVENT_COUNT = 10_000
+
+
+def _reseed(corpus: list[dict]) -> set[str]:
+    """Replace raw_logs with ``corpus`` and return the resulting incident ids.
+
+    Mirrors what the live-trigger route does: replace the corpus, drop the
+    stale detection cache, then run a detection pass. The pass is explicit
+    because invalidate_detection_cache() only empties the cache — since
+    detection became incremental, list_incidents() reads that cache and never
+    recomputes, so reading straight after invalidating always yields nothing.
+    """
+    loader.replace_events(corpus)
+    invalidate_detection_cache()
+    _run_detection_pass()
+    return {row["incident_id"] for row in list_incidents(limit=500)["incidents"]}
 
 
 def test_live_reseed_changes_incident_set():
@@ -33,15 +52,11 @@ def test_live_reseed_changes_incident_set():
     Relies on the module-level ``_seeded_corpus`` autouse fixture
     (conftest.py) to patch loader.DB_FILE to an isolated temp database."""
     corpus_a, *_ = generate_corpus(total_target=LIVE_TRIGGER_EVENT_COUNT, seed=111)
-    loader.replace_events(corpus_a)
-    invalidate_detection_cache()
-    ids_a = {row["incident_id"] for row in list_incidents(limit=500)["incidents"]}
+    ids_a = _reseed(corpus_a)
     assert ids_a, "expected at least one incident from seed 111's corpus"
 
     corpus_b, *_ = generate_corpus(total_target=LIVE_TRIGGER_EVENT_COUNT, seed=222)
-    loader.replace_events(corpus_b)
-    invalidate_detection_cache()
-    ids_b = {row["incident_id"] for row in list_incidents(limit=500)["incidents"]}
+    ids_b = _reseed(corpus_b)
     assert ids_b, "expected at least one incident from seed 222's corpus"
 
     assert ids_a != ids_b, (
@@ -56,17 +71,17 @@ def test_live_reseed_replaces_rather_than_appends():
     it does not append. A second re-seed's incidents must not be a superset
     that also still contains the first corpus's incidents."""
     corpus_a, *_ = generate_corpus(total_target=LIVE_TRIGGER_EVENT_COUNT, seed=333)
-    loader.replace_events(corpus_a)
-    invalidate_detection_cache()
-    ids_a = {row["incident_id"] for row in list_incidents(limit=500)["incidents"]}
+    ids_a = _reseed(corpus_a)
+    assert ids_a, "expected at least one incident from seed 333's corpus"
 
     corpus_b, *_ = generate_corpus(total_target=LIVE_TRIGGER_EVENT_COUNT, seed=444)
-    loader.replace_events(corpus_b)
-    invalidate_detection_cache()
-    ids_b = {row["incident_id"] for row in list_incidents(limit=500)["incidents"]}
+    ids_b = _reseed(corpus_b)
+    assert ids_b, "expected at least one incident from seed 444's corpus"
 
     # A true replace means the old corpus's incidents are gone; an append
-    # bug would leave them present alongside the new ones.
+    # bug would leave them present alongside the new ones. The non-emptiness
+    # assertions above matter: without them two empty sets would satisfy the
+    # disjointness check and this test would pass without proving anything.
     assert not (ids_a & ids_b), (
         "re-seeding appears to APPEND rather than REPLACE the corpus: "
         f"incidents from the previous seed are still present: {ids_a & ids_b}"
