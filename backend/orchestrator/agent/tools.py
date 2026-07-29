@@ -650,7 +650,7 @@ def correlate_causal_chain(
         incidents.extend(result.get("matches", []))
 
     if not incidents:
-        return {"causal_chains": []}
+        return {"causal_chains": [], "matches": []}
 
     # Step 2: Load full event list for post-compromise lookup and BF step splitting.
     all_events = src.all_events()
@@ -869,6 +869,27 @@ def correlate_causal_chain(
 
         unique_chains.sort(key=lambda c: (_relevance(c), len(c["steps"])), reverse=True)
 
+        # Drop chains that scored 0 when the hint names an entity that
+        # actually exists in the detected incidents.  If the entity doesn't
+        # appear anywhere we keep everything — the analyst may have mistyped
+        # or be asking about a user/IP with no incidents at all.
+        all_users = {str(inc.get("user_id", "")).lower() for inc in incidents}
+        all_ips = {inc.get("source_ip") for inc in incidents}
+        all_types = {inc.get("attack_type") for inc in incidents}
+
+        entity_exists = False
+        if hint_user and any(u.startswith(hint_user.group(0)) for u in all_users):
+            entity_exists = True
+        if hint_ip and hint_ip.group(0) in all_ips:
+            entity_exists = True
+        if hint_patterns and any(p in all_types for p in hint_patterns):
+            entity_exists = True
+
+        if entity_exists:
+            filtered = [c for c in unique_chains if _relevance(c) > 0]
+            if filtered:
+                unique_chains = filtered
+
     # Fallback: if no cross-incident chain but BF exists, produce the
     # 2-step BF-only chain (failures → success). This guarantees >= 2 steps
     # whenever a BF is detected, even without downstream activity.
@@ -943,7 +964,37 @@ def correlate_causal_chain(
                 })
                 break  # one fallback chain is enough
 
-    return {"causal_chains": unique_chains}
+    # Scope raw incident matches to the query hint so the events table only
+    # shows incidents relevant to the analyst's question.
+    filtered_incidents = incidents
+    if query_hint:
+        import re as _re2
+        hint_lower2 = query_hint.lower()
+        hint_user2 = _re2.search(r"\bu\d{3,}", hint_lower2)
+        hint_ip2 = _re2.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", hint_lower2)
+        hint_session2 = _re2.search(r"\bsess_[0-9a-f]+", hint_lower2)
+        hint_patterns2 = _infer_all_patterns_from_text(query_hint)
+        _cp2 = canonical_pattern(query_hint)
+        if _cp2 and _cp2 not in hint_patterns2:
+            hint_patterns2.insert(0, _cp2)
+
+        if hint_user2 or hint_ip2 or hint_session2 or hint_patterns2:
+            def _match_incident(inc: dict[str, Any]) -> bool:
+                if hint_patterns2 and inc.get("attack_type") in hint_patterns2:
+                    return True
+                if hint_user2 and str(inc.get("user_id", "")).lower().startswith(hint_user2.group(0)):
+                    return True
+                if hint_ip2 and inc.get("source_ip") == hint_ip2.group(0):
+                    return True
+                if hint_session2 and str(inc.get("session_id", "")) == hint_session2.group(0):
+                    return True
+                return False
+
+            scoped = [inc for inc in incidents if _match_incident(inc)]
+            if scoped:
+                filtered_incidents = scoped
+
+    return {"causal_chains": unique_chains, "matches": filtered_incidents}
 
 
 # ---------------------------------------------------------------------------

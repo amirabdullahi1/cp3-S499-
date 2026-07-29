@@ -209,6 +209,7 @@ def _execute_call(
         state.pattern_matches.extend(result.get("matches", []))
     elif tool == "correlate_causal_chain":
         state.causal_chains.extend(result.get("causal_chains", []))
+        state.pattern_matches.extend(result.get("matches", []))
     elif tool == "retrieve_playbook":
         state.playbook = result
     return result
