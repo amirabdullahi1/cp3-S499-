@@ -92,9 +92,22 @@ rag-retrieval-tests:
   tags:
     - docker-ci
   extends: .backend-pytest
+  variables:
+    HF_HOME: "$CI_PROJECT_DIR/.hf"
+  cache:
+    key: hf-models
+    paths:
+      - .hf/
+  before_script:
+    - pip install -e ".[dev,embeddings]"
+    - python -c "import sentence_transformers"
   script:
     # RAG retrieval correctness with similarity scores
-    - pytest backend/tests/test_rag_retrieval.py -v
+    - pytest backend/tests/test_rag_retrieval.py -v -rs -s --junitxml=report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
 
 secret_detection:
   tags:
