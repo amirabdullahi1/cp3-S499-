@@ -42,23 +42,62 @@ def test_5_1_full_path(api, record):
 
 
 # ---- 5.2 CI green / suites -------------------------------------------------
-def test_5_2_suites_green(record):
-    # Run the backend unit+integration suites (exclude this demo dir to avoid
-    # recursion / needing a live server).
-    targets = [str(REPO / "backend" / "tests" / "unit"),
-               str(REPO / "backend" / "tests" / "integration")]
-    out = subprocess.run([sys.executable, "-m", "pytest", *targets, "-q",
-                          "--ignore", str(REPO / "backend" / "tests" / "demo")],
-                         cwd=REPO, capture_output=True, text=True, timeout=900)
-    text = out.stdout + out.stderr
+def _count(text: str) -> tuple[int, bool]:
+    """(passed, any_failed) from a pytest/vitest/playwright summary line."""
     import re
-    passed = int(re.search(r"(\d+) passed", text).group(1)) if re.search(r"(\d+) passed", text) else 0
-    failed = bool(re.search(r"(\d+) failed", text)) and "0 failed" not in text
-    awarded = 2 if (passed > 0 and not failed) else (1 if passed else 0)
+    m = re.search(r"(\d+) passed", text)
+    passed = int(m.group(1)) if m else 0
+    failed = bool(re.search(r"\b[1-9]\d* failed", text))
+    return passed, failed
+
+
+def test_5_2_suites_green(record):
+    """Backend *and* frontend, in one number.
+
+    The earlier version ran only the backend suites and noted "frontend
+    vitest/e2e: verify separately" — which meant item 5.2 could report green
+    while the frontend suite was red, since nothing here ever looked. CI runs
+    both, so this does too.
+    """
+    results, notes = [], []
+
+    out = subprocess.run(
+        [sys.executable, "-m", "pytest",
+         str(REPO / "backend" / "tests" / "unit"),
+         str(REPO / "backend" / "tests" / "integration"), "-q",
+         "--ignore", str(REPO / "backend" / "tests" / "demo")],
+        cwd=REPO, capture_output=True, text=True, timeout=1800)
+    b_pass, b_fail = _count(out.stdout + out.stderr)
+    results.append(("backend pytest", b_pass, b_fail))
+
+    fe = REPO / "frontend"
+    npm = "npm.cmd" if sys.platform == "win32" else "npm"
+    for label, args, timeout in (
+        ("frontend vitest", ["run", "test"], 900),
+        ("frontend playwright", ["run", "test:e2e"], 2400),
+    ):
+        try:
+            r = subprocess.run([npm, *args], cwd=fe, capture_output=True,
+                               text=True, timeout=timeout)
+            p_, f_ = _count(r.stdout + r.stderr)
+            if p_ == 0 and r.returncode != 0:
+                f_ = True
+            results.append((label, p_, f_))
+        except Exception as e:
+            results.append((label, 0, True))
+            notes.append(f"{label} could not run: {type(e).__name__}")
+
+    total = sum(p for _, p, _ in results)
+    any_failed = any(f for _, _, f in results)
+    ran_all = all(p > 0 for _, p, _ in results)
+    awarded = 2 if (ran_all and not any_failed) else (1 if total and not any_failed else 0)
+
+    detail = "; ".join(f"{lab}: {p} passed{' + FAILURES' if f else ''}"
+                       for lab, p, f in results)
     record("5.2", awarded, "PASS" if awarded == 2 else "PARTIAL",
-           f"backend unit+integration: {passed} passed, failures={failed} "
-           f"(frontend vitest/e2e + CI-dashboard: verify separately)")
-    assert passed > 0 and not failed
+           detail + ("; " + "; ".join(notes) if notes else "") +
+           " (CI dashboard on main = confirm by eye)")
+    assert total > 0 and not any_failed, detail
 
 
 # ---- 5.3 Rotation-map slide (manual) --------------------------------------

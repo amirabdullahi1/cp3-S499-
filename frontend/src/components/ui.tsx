@@ -6,12 +6,16 @@ import { actionLabel, attackLabel, severityColor } from "@/lib/format";
 
 export function Panel({
   label,
+  after,
   right,
   children,
   className = "",
   style,
 }: {
   label?: string;
+  /** Rendered immediately after the heading, for controls that belong with
+   * the title rather than at the far edge of the bar. */
+  after?: ReactNode;
   right?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -24,13 +28,22 @@ export function Panel({
       style={style}
       aria-labelledby={label ? labelId : undefined}
     >
-      {(label || right) && (
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-          {label && (
-            <h2 id={labelId} className="panel-label">
-              {label}
-            </h2>
-          )}
+      {(label || after || right) && (
+        // flex-wrap for WCAG 1.4.10: at 320px a title plus an action button
+        // ("View raw logs (3 events)") exceeds the viewport on one line, and an
+        // unwrapped flex row widens the whole page rather than the header,
+        // pushing every panel below it off-screen sideways.
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5">
+          {/* Grouped with the heading, so `after` sits beside the title while
+              `right` stays pinned to the far edge. */}
+          <div className="flex min-w-0 items-center gap-3">
+            {label && (
+              <h2 id={labelId} className="panel-title">
+                {label}
+              </h2>
+            )}
+            {after}
+          </div>
           {right}
         </header>
       )}
@@ -57,7 +70,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
         <div className="min-w-0">
           {label && <p className="panel-label mb-1">{label}</p>}
-          <h1 className="text-2xl font-extrabold tracking-tight text-text">
+          <h1 className="text-2xl font-extrabold tracking-tight wrap-anywhere text-text">
             {title}
           </h1>
           {subtitle && (
@@ -80,9 +93,13 @@ export function SeverityBadge({ severity }: { severity: string }) {
     <span
       className="inline-flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em]"
       style={{
-        color,
-        background: `color-mix(in oklab, ${color} 14%, transparent)`,
-        border: `1px solid color-mix(in oklab, ${color} 38%, transparent)`,
+        // Evyatar's WCAG fix (feature/WCAG-Fixes-tts): the severity hue as ink
+        // on its own 14% wash was the weakest text pair on the page. Severity
+        // is still carried non-textually by the dot, the border and the wash,
+        // and textually by the label itself, so 1.4.1 is unaffected.
+        color: "var(--color-text)",
+        background: `color-mix(in oklab, ${color} var(--chip-tint-strong), transparent)`,
+        border: `1px solid color-mix(in oklab, ${color} var(--chip-edge), transparent)`,
       }}
     >
       <span
@@ -108,8 +125,8 @@ export function ActionChip({ action }: { action: string }) {
     <span
       className="inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-accent"
       style={{
-        background: "color-mix(in oklab, var(--color-accent) 12%, transparent)",
-        border: "1px solid color-mix(in oklab, var(--color-accent) 40%, transparent)",
+        background: "color-mix(in oklab, var(--color-accent) var(--chip-tint), transparent)",
+        border: "1px solid color-mix(in oklab, var(--color-accent) var(--chip-edge), transparent)",
       }}
     >
       {actionLabel(action)}
@@ -124,8 +141,8 @@ export function BiasBadge({ passed }: { passed: boolean }) {
       className="inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em]"
       style={{
         color,
-        background: `color-mix(in oklab, ${color} 12%, transparent)`,
-        border: `1px solid color-mix(in oklab, ${color} 40%, transparent)`,
+        background: `color-mix(in oklab, ${color} var(--chip-tint), transparent)`,
+        border: `1px solid color-mix(in oklab, ${color} var(--chip-edge), transparent)`,
       }}
     >
       {passed ? "Bias Check Passed" : "Bias Check Failed"}
@@ -262,7 +279,7 @@ export function Button({
     "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const styles =
     variant === "primary"
-      ? "bg-accent text-bg hover:brightness-110"
+      ? "bg-accent text-on-accent hover:brightness-110"
       : "border border-line-bright text-text hover:bg-surface-2";
   return <button {...props} className={`${base} ${styles} ${className}`} />;
 }

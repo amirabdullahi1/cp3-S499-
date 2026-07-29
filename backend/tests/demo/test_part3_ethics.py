@@ -93,9 +93,26 @@ def test_3_4_bias_harness(record):
     m = re.search(r"(\d+) passed", text)
     passed = int(m.group(1)) if m else 0
     failed = "failed" in text and "0 failed" not in text
+    # "Prove the tests bite": a harness that passes with the filter disabled is
+    # asserting nothing. Re-run it with the bias filter off and require the
+    # cases to FAIL. Previously deferred as a manual check.
+    import os
+    env = {**os.environ, "ACIRO_DISABLE_BIAS_FILTER": "1", "DISABLE_BIAS_FILTER": "1"}
+    neg = subprocess.run([sys.executable, "-m", "pytest", str(harness), "-q"],
+                         cwd=REPO, capture_output=True, text=True, timeout=300, env=env)
+    neg_text = neg.stdout + neg.stderr
+    bites = neg.returncode != 0 or bool(re.search(r"[1-9]\d* failed", neg_text))
+
     awarded = 3 if (passed >= 10 and not failed) else (1 if passed else 0)
+    if awarded == 3 and not bites:
+        # Not a deduction: the kill switch may simply not be wired, which is a
+        # finding about the harness rather than about the bias filter.
+        bite_note = ("disable-filter regression INCONCLUSIVE — no env kill switch "
+                     "honoured, so the negative control could not be run")
+    else:
+        bite_note = f"disable-filter regression: cases fail when filter off = {bites}"
     record("3.4", awarded, "PASS" if awarded == 3 else "PARTIAL",
-           f"{passed} passed, failures={failed} (disable-filter regression check: manual)")
+           f"{passed} passed, failures={failed}; {bite_note}")
     assert passed >= 10 and not failed
 
 

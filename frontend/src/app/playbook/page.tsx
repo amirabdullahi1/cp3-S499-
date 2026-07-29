@@ -9,11 +9,39 @@
  * the reader can get back to the trace.
  */
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader, Panel, StateBlock } from "@/components/ui";
+import { Button, PageHeader, Panel, StateBlock } from "@/components/ui";
 import { BASE_URL } from "@/lib/api";
 import PlaybookViewer from "./PlaybookViewer";
+
+/**
+ * Returns to whatever opened the playbook — a reasoning trace or a chat
+ * answer — rather than assuming one of them.
+ *
+ * The decision is made in the handler, not at render: reading
+ * `window.history` during render would differ between the server and the
+ * client and flip the label after hydration. Opened cold (a pasted link, or a
+ * new tab) there is no entry to go back to, so it falls through to the
+ * Reasoning dashboard instead of leaving a dead control.
+ */
+function BackButton() {
+  const router = useRouter();
+  return (
+    // The shared Button primitive rather than bespoke classes: its accent fill
+    // and on-accent ink are already tokenised, so it stays legible in both
+    // polarities instead of needing a second set of colours here.
+    <Button
+      onClick={() => {
+        if (window.history.length > 1) router.back();
+        else router.push("/reasoning");
+      }}
+      className="mono px-2.5 py-1 text-xs"
+    >
+      <span aria-hidden>‹ </span>Back
+    </Button>
+  );
+}
 
 function Viewer() {
   const params = useSearchParams();
@@ -27,7 +55,12 @@ function Viewer() {
     file && file.startsWith(`${BASE_URL}/api/playbooks/`) ? file : "";
 
   return (
-    <div className="flex flex-col gap-6">
+    // Sized to the viewport so the PAGE never scrolls: the viewer below takes
+    // whatever height is left and owns the only scrollbar. Previously it was a
+    // fixed 75vh box inside a taller-than-viewport stack, so the document and
+    // the page each had one — 1048px of page in a 900px window.
+    // 8rem covers the sticky navbar plus main's vertical padding.
+    <div className="flex h-[calc(100dvh-8rem)] min-h-112 flex-col gap-6">
       <PageHeader
         label="Security Playbook"
         title="Playbook"
@@ -37,8 +70,12 @@ function Viewer() {
             : "Opened at the cited page."
         }
       />
-      <Panel label="Document">
-        <div className="px-4 py-4">
+      <Panel
+        label="Document"
+        after={<BackButton />}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="flex min-h-0 flex-1 flex-col px-4 py-4">
           {safeFile ? (
             <PlaybookViewer file={safeFile} page={page} search={search} />
           ) : (

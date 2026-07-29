@@ -22,16 +22,137 @@
   --color-accent: #38e1c8;
   --color-accent-dim: #1c8b7d;
 
+  /* Retrieved-passage highlight. Accent-family rather than a new hue: the
+     system reserves warm tones for threat state, and the highlighted passage
+     is itself the link to its source page, which is what accent means here.
+     Light wash with dark ink, the way a highlighter pen works — a dark tint
+     under pale text reads as "selected" and, at this text size, as muddy. */
+  --color-highlight: #7fe3d4;
+  --color-highlight-strong: #a8efe3;
+
   /* Severity: warm scale, used only for threat state. */
   --color-critical: #ff4d4d;
   --color-high: #ff9340;
   --color-medium: #ffd23d;
   --color-low: #54d0c4;
 
+  /* Ink for text sitting ON a filled accent/highlight surface. NOT the same as
+     --color-bg: in light mode the accent fill goes dark, so this must go
+     light, while the highlighter stays a pale wash in both themes and always
+     needs dark ink. Tying these to --color-bg would invert one of them. */
+  --color-on-accent: #05231f;
+  --color-on-highlight: #06231f;
+
+  /* Slightly-dimmed heading inks. Tokens rather than the literals they used to
+     be: at #dde4f0 / #e2e8f3 the panel eyebrow and every table column header
+     were invisible on white (measured 2.4:1). */
+  --color-label: #dde4f0;
+  --color-col-head: #e2e8f3;
+
+  /* Panel edge + elevation. Dark leans on a lit rim and a deep shadow; light
+     leans on a hairline and a soft cast, so both are tokens. */
+  /* Panel fill. Translucent over near-black reads as a lifted glass surface;
+     over near-white it composites to exactly the ground, so light goes
+     opaque and drops the blur (there is nothing behind it to diffuse). */
+  --panel-bg: color-mix(in oklab, var(--color-surface) 80%, transparent);
+  /* Strength of the colour wash behind a chip/badge, and of its edge. On the
+   * near-black ground a 12-14% wash barely moves the backdrop, so the label
+   * keeps its full ratio. On paper the same wash darkens a white surface
+   * enough to cost ~0.9:1 — measured: Revoke Access fell to 4.42:1. The tint
+   * is therefore a token, so both polarities can carry the strength that
+   * preserves the label rather than one value that suits only dark. */
+  --chip-tint: 12%;
+  --chip-tint-strong: 14%;
+  --chip-edge: 40%;
+  --panel-blur: blur(12px) saturate(1.1);
+  --panel-edge: #5b6c88;
+  --panel-rim: rgba(255, 255, 255, 0.28);
+  --panel-rim-fade: rgba(255, 255, 255, 0.06);
+  --panel-inset: rgba(255, 255, 255, 0.04);
+  --panel-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+  --heading-shadow: 0 2px 16px rgba(4, 7, 11, 0.6);
+  --selection-bg: rgba(56, 225, 200, 0.25);
+  --body-glow-1: rgba(56, 225, 200, 0.05);
+  --body-glow-2: rgba(56, 113, 225, 0.04);
+
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", monospace;
 
   --radius: 4px;
+}
+
+/* ---------------------------------------------------------------------------
+   LIGHT THEME
+   Authored, not inverted. Two things a mechanical flip gets wrong:
+
+   1. Elevation reverses. In dark, "raised" is lighter and an inset field is
+      darker. In light, panels are white and everything recessed — fields,
+      hover rows, tracks, bands — must be a touch GREY, or every Input and
+      Select renders white-on-white and disappears.
+   2. The severity scale is used as text and as 1.5px strokes, so each value is
+      re-picked for >=4.5:1 on a white panel. The dark neons measure 1.5-4.0:1
+      there; yellow is the worst at ~1.5:1.
+   Measured contrasts on #ffffff are noted per line.
+   --------------------------------------------------------------------------- */
+:root[data-theme="light"] {
+  --color-bg: #e7ecf3; /* paper ground, deep enough that white panels lift off it */
+  --color-bg-2: #dfe5ee; /* inset: fields, hover rows, expansion rows */
+  --color-surface: #ffffff; /* panels sit above the ground */
+  --color-surface-2: #f1f4f9; /* recessed bands, chips, tracks */
+  --color-line: #ccd5e3;
+  --color-line-bright: #a2b0c4;
+  --color-text: #10151f; /* 17.9:1 */
+  --color-muted: #4a5566; /* 7.5:1 */
+  --color-faint: #626c7c; /* 5.2:1 */
+
+  --color-accent: #0d7a6f; /* 5.3:1 — it is the link colour, so it must pass */
+  --color-accent-dim: #3f9b8f; /* 3.3:1 — borders only (1.4.11) */
+
+  /* The highlighter is a pale wash with dark ink in BOTH themes: it already
+     works on white, and keeping it identical means the "this is the retrieved
+     passage" signal is learned once. */
+  --color-highlight: #7fe3d4;
+  --color-highlight-strong: #a8efe3;
+  --color-on-accent: #ffffff; /* 5.3:1 on the darkened accent */
+
+  --color-label: #1b2231;
+  --color-col-head: #1b2231;
+
+  /* Glass becomes paper: no lit rim (there is nothing to light against a white
+     ground — it just erases the edge), a real hairline, and a soft neutral
+     cast that carries the elevation the glow used to. */
+  --panel-bg: var(--color-surface);
+  --panel-blur: none;
+  --panel-edge: #c3ccda;
+  --panel-rim: rgba(16, 21, 31, 0.06);
+  --panel-rim-fade: rgba(16, 21, 31, 0.02);
+  --panel-inset: rgba(255, 255, 255, 0.9);
+  --panel-shadow: 0 10px 24px -18px rgba(16, 21, 31, 0.45);
+  --heading-shadow: none; /* a dark halo on white is a smudge */
+  --selection-bg: rgba(13, 122, 111, 0.22);
+  --body-glow-1: rgba(13, 122, 111, 0.05);
+  --body-glow-2: rgba(56, 113, 225, 0.04);
+
+  --color-critical: #c81e1e; /* 5.7:1  (dark #ff4d4d was 4.0:1) */
+  --color-high: #a2540a; /* 5.5:1  (dark #ff9340 was 2.2:1) */
+  --color-medium: #7a5c00; /* 6.4:1  (dark #ffd23d was 1.5:1) */
+  --color-low: #0a6e7d; /* 6.0:1, and visibly bluer than the accent teal */
+  /* Halved: on white, ink darker than the wash is what carries the ratio. */
+  --chip-tint: 6%;
+  --chip-tint-strong: 7%;
+  --chip-edge: 52%; /* the edge does the work the fill no longer does (1.4.11) */
+}
+
+@layer components {
+  /* Context that is present in a record but excluded from detection — the
+     inline event expansion and the Contextual Metadata panel. Defined once so
+     the two callouts cannot drift apart, and kept a soft tint: it marks
+     "recorded but not used", which should read quieter than the retrieved
+     passage the citation actually rests on. */
+  .context-callout {
+    border: 1px solid color-mix(in oklab, var(--color-low) 55%, transparent);
+    background: color-mix(in oklab, var(--color-low) 16%, transparent);
+  }
 }
 
 @layer base {
@@ -45,6 +166,19 @@
     scroll-padding-top: 6rem;
   }
 
+  /* The boot script also sets `color-scheme` inline (highest precedence); these
+     are the no-JS fallback and keep the two in step. `color-scheme` is what
+     makes the browser's OWN surfaces follow the theme — native <select>
+     popups, the file input's button, form-control accents, scrollbars and the
+     PDF viewer — none of which our tokens can reach. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
   body {
     background-color: var(--color-bg);
     color: var(--color-text);
@@ -52,23 +186,15 @@
     /* Subtle depth glows only — the animated fog provides the texture, so no
        grid lines. */
     background-image:
-      radial-gradient(
-        1100px 600px at 78% -8%,
-        rgba(56, 225, 200, 0.05),
-        transparent 60%
-      ),
-      radial-gradient(
-        900px 500px at 8% 110%,
-        rgba(56, 113, 225, 0.04),
-        transparent 55%
-      );
+      radial-gradient(1100px 600px at 78% -8%, var(--body-glow-1), transparent 60%),
+      radial-gradient(900px 500px at 8% 110%, var(--body-glow-2), transparent 55%);
     background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: rgba(56, 225, 200, 0.25);
+    background: var(--selection-bg);
     color: var(--color-text);
   }
 
@@ -79,7 +205,7 @@
 
   h1, h2, h3 {
     letter-spacing: -0.01em;
-    text-shadow: 0 2px 16px rgba(4, 7, 11, 0.6);
+    text-shadow: var(--heading-shadow);
   }
 }
 
@@ -88,13 +214,13 @@
      content forward, legible. */
   .panel {
     position: relative;
-    background-color: color-mix(in oklab, var(--color-surface) 80%, transparent);
-    border: 1px solid color-mix(in oklab, var(--color-line-bright) 72%, #5b6c88);
+    background-color: var(--panel-bg);
+    border: 1px solid color-mix(in oklab, var(--color-line-bright) 72%, var(--panel-edge));
     border-radius: var(--radius);
-    backdrop-filter: blur(12px) saturate(1.1);
+    backdrop-filter: var(--panel-blur);
     box-shadow:
-      0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
-      0 18px 40px -28px rgba(0, 0, 0, 0.9);
+      0 1px 0 0 var(--panel-inset) inset,
+      var(--panel-shadow);
   }
 
   /* Premium lit edge: a gradient hairline ring layered over the base border —
@@ -109,10 +235,10 @@
     padding: 1px;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.28),
-      rgba(255, 255, 255, 0.06) 28%,
-      rgba(56, 225, 200, 0.06) 72%,
-      rgba(56, 225, 200, 0.01)
+      var(--panel-rim),
+      var(--panel-rim-fade) 28%,
+      color-mix(in oklab, var(--color-accent) 6%, transparent) 72%,
+      transparent
     );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -123,13 +249,38 @@
   }
 
   /* Section / card headers — bright and legible. */
+
+  /* A panel's own heading. Distinct from .panel-label — that is a small
+     caption used for field names and inline labels, and when a panel heading
+     and the filter labels beneath it share one size, the bar reads as four
+     more headings instead of a title with its controls. */
+  .panel-title {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-text);
+  }
+
+  /* Field label above a control: deliberately subordinate to .panel-title in
+     size, weight and colour, while staying well clear of the 4.5:1 floor. */
+  .field-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
   .panel-label {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #dde4f0;
+    color: var(--color-label);
   }
 
   /* Table column headers — bright, near-white. */
@@ -139,7 +290,34 @@
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #e2e8f3;
+    color: var(--color-col-head);
+  }
+
+  /* Backdrop strength is polarity-dependent: the same plumes that read as
+     atmosphere on near-black read as a stain on paper, so light runs the
+     frame much weaker. */
+  .smoke-frame {
+    opacity: 0.62;
+    /* Two mask layers union by default (mask-composite: add): the first
+       reveals the left/right gutters full height, the second a band across the
+       very top. The central column stays masked out so the translucent glass
+       cards sit on calm solid background rather than on moving texture. */
+    --smoke-mask:
+      linear-gradient(90deg, #000 0%, #000 6%, transparent 16%, transparent 84%, #000 94%, #000 100%),
+      linear-gradient(180deg, #000 0%, #000 5%, transparent 22%);
+    -webkit-mask-image: var(--smoke-mask);
+    mask-image: var(--smoke-mask);
+  }
+
+  /* Opaque in light. The fog paints onto the page colour itself, so there is
+     nothing to blend — and blending a light fog over a light page is exactly
+     what read as a white haze laid over the plumes.
+     Full bleed, too: light panels are opaque, so there is no glass to protect
+     from moving texture, and cutting the centre out left a flat pale rectangle
+     framed by fog wherever content did not reach the bottom of the viewport. */
+  :root[data-theme="light"] .smoke-frame {
+    opacity: 1;
+    --smoke-mask: none;
   }
 
   .mono {

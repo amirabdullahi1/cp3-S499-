@@ -13,7 +13,7 @@
     "orientationAngle": 0,
     "orientationType": "landscape-primary"
   },
-  "timestamp": "2026-07-24T02:32:53.462Z",
+  "timestamp": "2026-07-29T02:38:48.765Z",
   "url": "http://localhost:3000/chat-query",
   "toolOptions": {
     "runOnly": {
@@ -919,6 +919,204 @@
             }
           ],
           "impact": null,
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
+          "target": [
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-allowed-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attributes are used correctly for the defined role"
+            },
+            {
+              "id": "aria-allowed-attr-elm",
+              "data": null,
+              "relatedNodes": [],
+              "message": "ARIA attributes are allowed for this element",
+              "impact": "critical"
+            }
+          ],
+          "none": [
+            {
+              "id": "aria-unsupported-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute is supported"
+            }
+          ],
+          "impact": null,
           "html": "<textarea rows=\"1\" placeholder=\"Enter query…  (Enter to send, Shift+Enter for newline)\" aria-label=\"Query the log corpus\" class=\"max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim\">",
           "target": [
             "textarea"
@@ -1027,6 +1225,114 @@
           ],
           "none": [],
           "impact": null,
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
+          "target": [
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-conditional-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "none": [],
+          "impact": null,
           "html": "<textarea rows=\"1\" placeholder=\"Enter query…  (Enter to send, Shift+Enter for newline)\" aria-label=\"Query the log corpus\" class=\"max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim\">",
           "target": [
             "textarea"
@@ -1084,9 +1390,81 @@
             }
           ],
           "impact": null,
-          "html": "<div class=\"ml-auto flex items-center gap-2\" role=\"status\">",
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
           "target": [
-            ".ml-auto"
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "deprecatedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "minor",
+              "message": "ARIA role is not deprecated"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "deprecatedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "minor",
+              "message": "ARIA role is not deprecated"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "deprecatedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "minor",
+              "message": "ARIA role is not deprecated"
+            }
+          ],
+          "impact": null,
+          "html": "<div class=\"flex items-center gap-2\" role=\"status\">",
+          "target": [
+            ".gap-2.items-center[role=\"status\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "deprecatedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "minor",
+              "message": "ARIA role is not deprecated"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
           ]
         },
         {
@@ -1213,7 +1591,7 @@
           ],
           "none": [],
           "impact": null,
-          "html": "<div aria-hidden=\"true\" class=\"pointer-events-none fixed inset-0 z-0 overflow-hidden\">",
+          "html": "<div aria-hidden=\"true\" class=\"pointer-events-none fixed inset-0 z-0 overflow-hidden\"><div class=\"smoke-frame absolute inset-0\"><canvas class=\"block h-full w-full\" aria-hidden=\"true\" width=\"1280\" height=\"720\"></canvas></div></div>",
           "target": [
             ".pointer-events-none"
           ]
@@ -1309,9 +1687,169 @@
           ],
           "none": [],
           "impact": null,
+          "html": "<svg viewBox=\"0 0 16 16\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\">",
+          "target": [
+            "button[data-choice=\"light\"] > svg[width=\"13\"][height=\"13\"][viewBox=\"0 0 16 16\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "focusable-modal-open",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements while a modal is open"
+            },
+            {
+              "id": "focusable-disabled",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            },
+            {
+              "id": "focusable-not-tabbable",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<svg viewBox=\"0 0 16 16\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M6.2 1.4a6.6 6.6 0 1 0 8.4 8.4A5.6 5.6 0 0 1 6.2 1.4\"></path></svg>",
+          "target": [
+            "button[data-choice=\"dark\"] > svg[width=\"13\"][height=\"13\"][viewBox=\"0 0 16 16\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "focusable-modal-open",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements while a modal is open"
+            },
+            {
+              "id": "focusable-disabled",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            },
+            {
+              "id": "focusable-not-tabbable",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            }
+          ],
+          "none": [],
+          "impact": null,
           "html": "<span class=\"live-dot inline-block h-2 w-2 rounded-full\" style=\"background: var(--color-low); box-shadow: 0 0 10px 0 var(--color-low);\" aria-hidden=\"true\"></span>",
           "target": [
             ".live-dot"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "focusable-modal-open",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements while a modal is open"
+            },
+            {
+              "id": "focusable-disabled",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            },
+            {
+              "id": "focusable-not-tabbable",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M7.5 2.2v11.6l-3.6-2.9H1.8A.6.6 0 0 1 1.2 10.3V5.7a.6.6 0 0 1 .6-.6h2.1z\"></path><path d=\"M14.3 5.7 13.3 4.7 11.5 6.5 9.7 4.7 8.7 5.7 10.5 7.5 8.7 9.3l1 1 1.8-1.8 1.8 1.8 1-1-1.8-1.8z\"></path></svg>",
+          "target": [
+            "svg[width=\"16\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "focusable-modal-open",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements while a modal is open"
+            },
+            {
+              "id": "focusable-disabled",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            },
+            {
+              "id": "focusable-not-tabbable",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M2.5 1.5h8.7L14.5 4.8v9.7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1m1.5 1.5v3.5h6V3zm-.5 6v5h9v-5z\"></path></svg>",
+          "target": [
+            ".disabled\\:opacity-40 > svg[width=\"14\"][height=\"14\"][viewBox=\"0 0 16 16\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "focusable-modal-open",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements while a modal is open"
+            },
+            {
+              "id": "focusable-disabled",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            },
+            {
+              "id": "focusable-not-tabbable",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No focusable elements contained within element"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M8 1.5a6.5 6.5 0 1 0 6.28 8.16l-1.45-.38A5 5 0 1 1 8 3v2.2l3-2.6-3-2.6z\"></path><path d=\"M7.25 5h1.5v3.2l2.2 1.3-.75 1.3-2.95-1.75z\"></path></svg>",
+          "target": [
+            "button[aria-haspopup=\"dialog\"] > svg[width=\"14\"][height=\"14\"][viewBox=\"0 0 16 16\"]"
           ]
         },
         {
@@ -1416,6 +1954,114 @@
             }
           ],
           "impact": null,
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
+          "target": [
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "aria-prohibited-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "ARIA attribute is allowed"
+            }
+          ],
+          "impact": null,
           "html": "<textarea rows=\"1\" placeholder=\"Enter query…  (Enter to send, Shift+Enter for newline)\" aria-label=\"Query the log corpus\" class=\"max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim\">",
           "target": [
             "textarea"
@@ -1473,9 +2119,81 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<div class=\"ml-auto flex items-center gap-2\" role=\"status\">",
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
           "target": [
-            ".ml-auto"
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-required-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "All required ARIA attributes are present"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-required-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "All required ARIA attributes are present"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-required-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "All required ARIA attributes are present"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<div class=\"flex items-center gap-2\" role=\"status\">",
+          "target": [
+            ".gap-2.items-center[role=\"status\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-required-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "All required ARIA attributes are present"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
           ]
         },
         {
@@ -1562,9 +2280,137 @@
             }
           ],
           "impact": null,
-          "html": "<div class=\"ml-auto flex items-center gap-2\" role=\"status\">",
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
           "target": [
-            ".ml-auto"
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "invalidrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is valid"
+            },
+            {
+              "id": "abstractrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Abstract roles are not used"
+            },
+            {
+              "id": "unsupportedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "invalidrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is valid"
+            },
+            {
+              "id": "abstractrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Abstract roles are not used"
+            },
+            {
+              "id": "unsupportedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "invalidrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is valid"
+            },
+            {
+              "id": "abstractrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Abstract roles are not used"
+            },
+            {
+              "id": "unsupportedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<div class=\"flex items-center gap-2\" role=\"status\">",
+          "target": [
+            ".gap-2.items-center[role=\"status\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [],
+          "none": [
+            {
+              "id": "invalidrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is valid"
+            },
+            {
+              "id": "abstractrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Abstract roles are not used"
+            },
+            {
+              "id": "unsupportedrole",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA role is supported"
+            }
+          ],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
           ]
         },
         {
@@ -1743,6 +2589,198 @@
           ],
           "none": [],
           "impact": null,
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
+          "target": [
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "aria-valid-attr-value",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute values are valid"
+            },
+            {
+              "id": "aria-errormessage",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-errormessage exists and references elements visible to screen readers that use a supported aria-errormessage technique"
+            },
+            {
+              "id": "aria-level",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-level values are valid"
+            }
+          ],
+          "none": [],
+          "impact": null,
           "html": "<textarea rows=\"1\" placeholder=\"Enter query…  (Enter to send, Shift+Enter for newline)\" aria-label=\"Query the log corpus\" class=\"max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim\">",
           "target": [
             "textarea"
@@ -1850,6 +2888,114 @@
           "all": [],
           "none": [],
           "impact": null,
+          "html": "<div role=\"radiogroup\" aria-label=\"Colour theme\" class=\"flex items-center gap-0.5 rounded-[3px] border border-line p-0.5\">",
+          "target": [
+            ".gap-0\\.5"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-valid-attr",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "ARIA attribute name is valid"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
           "html": "<textarea rows=\"1\" placeholder=\"Enter query…  (Enter to send, Shift+Enter for newline)\" aria-label=\"Query the log corpus\" class=\"max-h-40 min-h-11 flex-1 resize-none rounded-[3px] border border-line bg-bg-2 px-3.5 py-3 text-sm text-text outline-none transition-colors focus:border-accent-dim\">",
           "target": [
             "textarea"
@@ -1893,6 +3039,38 @@
       "help": "Inline text spacing must be adjustable with custom stylesheets",
       "helpUrl": "https://dequeuniversity.com/rules/axe/4.12/avoid-inline-spacing?application=playwright",
       "nodes": [
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "important-letter-spacing",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Letter-spacing in the style attribute is not set to !important, or meets the minimum"
+            },
+            {
+              "id": "important-word-spacing",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "word-spacing in the style attribute is not set to !important, or meets the minimum"
+            },
+            {
+              "id": "important-line-height",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "line-height in the style attribute is not set to !important, or meets the minimum"
+            }
+          ],
+          "none": [],
+          "impact": null,
+          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\" data-theme=\"dark\" style=\"color-scheme: dark;\">",
+          "target": [
+            "html"
+          ]
+        },
         {
           "any": [],
           "all": [
@@ -2057,9 +3235,113 @@
           "all": [],
           "none": [],
           "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "button-has-visible-text",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Element has inner text that is visible to screen readers"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "aria-label",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-label attribute exists and is not empty"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "button-has-visible-text",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Element has inner text that is visible to screen readers"
+            },
+            {
+              "id": "aria-label",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-label attribute exists and is not empty"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "button-has-visible-text",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Element has inner text that is visible to screen readers"
+            },
+            {
+              "id": "aria-label",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "aria-label attribute exists and is not empty"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "button-has-visible-text",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "critical",
+              "message": "Element has inner text that is visible to screen readers"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Show failed logins for user u0012</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(1)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(1)"
           ]
         },
         {
@@ -2077,7 +3359,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Brute force attempts from external IPs</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(2)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(2)"
           ]
         },
         {
@@ -2095,7 +3377,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">File downloads to external destinations</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(3)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(3)"
           ]
         },
         {
@@ -2113,7 +3395,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Privilege escalation via sudo</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(4)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(4)"
           ]
         },
         {
@@ -2129,7 +3411,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<button type=\"submit\" disabled=\"\" class=\"h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-bg transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50\">Send</button>",
+          "html": "<button type=\"submit\" disabled=\"\" class=\"h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-on-accent transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50\">Send</button>",
           "target": [
             ".h-11"
           ]
@@ -2170,7 +3452,7 @@
               "data": null,
               "relatedNodes": [
                 {
-                  "html": "<h1 class=\"text-2xl font-extrabold tracking-tight text-text\">Chat Query</h1>",
+                  "html": "<h1 class=\"text-2xl font-extrabold tracking-tight wrap-anywhere text-text\">Chat Query</h1>",
                   "target": [
                     "h1"
                   ]
@@ -2197,7 +3479,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\">",
+          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\" data-theme=\"dark\" style=\"color-scheme: dark;\">",
           "target": [
             "html"
           ]
@@ -2282,7 +3564,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\">",
+          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\" data-theme=\"dark\" style=\"color-scheme: dark;\">",
           "target": [
             "html"
           ]
@@ -2359,7 +3641,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\">",
+          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\" data-theme=\"dark\" style=\"color-scheme: dark;\">",
           "target": [
             "html"
           ]
@@ -2398,7 +3680,7 @@
             }
           ],
           "impact": null,
-          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\">",
+          "html": "<html lang=\"en\" class=\"archivo_9443aef7-module__vKFuNW__variable jetbrains_mono_f8290d5a-module__2Nw1lG__variable h-full\" data-theme=\"dark\" style=\"color-scheme: dark;\">",
           "target": [
             "html"
           ]
@@ -2505,7 +3787,7 @@
             }
           ],
           "impact": null,
-          "html": "<a href=\"#main\" class=\"sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-bg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50\">Skip to main content</a>",
+          "html": "<a href=\"#main\" class=\"sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50\">Skip to main content</a>",
           "target": [
             ".focus\\:not-sr-only"
           ]
@@ -2710,9 +3992,99 @@
           "all": [],
           "none": [],
           "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Element does not have focusable descendants"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Element does not have focusable descendants"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Element does not have focusable descendants"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button disabled=\"\" aria-label=\"Save this chat and s...\" class=\"inline-flex items-ce...\">",
+          "target": [
+            ".disabled\\:opacity-40"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Element does not have focusable descendants"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Element does not have focusable descendants"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Show failed logins for user u0012</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(1)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(1)"
           ]
         },
         {
@@ -2730,7 +4102,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Brute force attempts from external IPs</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(2)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(2)"
           ]
         },
         {
@@ -2748,7 +4120,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">File downloads to external destinations</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(3)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(3)"
           ]
         },
         {
@@ -2766,7 +4138,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Privilege escalation via sudo</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(4)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(4)"
           ]
         },
         {
@@ -2782,7 +4154,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<button type=\"submit\" disabled=\"\" class=\"h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-bg transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50\">Send</button>",
+          "html": "<button type=\"submit\" disabled=\"\" class=\"h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-on-accent transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50\">Send</button>",
           "target": [
             ".h-11"
           ]
@@ -2817,7 +4189,7 @@
           "all": [],
           "none": [],
           "impact": null,
-          "html": "<a href=\"#main\" class=\"sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-bg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50\">Skip to main content</a>",
+          "html": "<a href=\"#main\" class=\"sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50\">Skip to main content</a>",
           "target": [
             ".focus\\:not-sr-only"
           ]
@@ -2988,6 +4360,134 @@
               "id": "target-size",
               "data": {
                 "minSize": 24,
+                "width": 25,
+                "height": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Control has sufficient size (25px by 24px, should be at least 24px by 24px)"
+            },
+            {
+              "id": "target-offset",
+              "data": {
+                "closestOffset": 24,
+                "minOffset": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Target has sufficient space from its closest neighbors. Safe clickable space has a diameter of 24px which is at least 24px."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"light\" aria-checked=\"false\" tabindex=\"-1\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors text-faint hover:text-muted\">",
+          "target": [
+            "button[data-choice=\"light\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "target-size",
+              "data": {
+                "minSize": 24,
+                "width": 25,
+                "height": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Control has sufficient size (25px by 24px, should be at least 24px by 24px)"
+            },
+            {
+              "id": "target-offset",
+              "data": {
+                "closestOffset": 24,
+                "minOffset": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Target has sufficient space from its closest neighbors. Safe clickable space has a diameter of 24px which is at least 24px."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"radio\" data-choice=\"dark\" aria-checked=\"true\" tabindex=\"0\" class=\"flex h-6 min-w-6 items-center gap-1.5 rounded-[2px] px-1.5 text-xs transition-colors bg-surface-2 text-text\">",
+          "target": [
+            "button[data-choice=\"dark\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "target-size",
+              "data": {
+                "minSize": 24,
+                "width": 32,
+                "height": 32
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Control has sufficient size (32px by 32px, should be at least 24px by 24px)"
+            },
+            {
+              "id": "target-offset",
+              "data": {
+                "closestOffset": 24,
+                "minOffset": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Target has sufficient space from its closest neighbors. Safe clickable space has a diameter of 24px which is at least 24px."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Auto-read new answers\" class=\"flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors border-line text-faint hover:text-muted\">",
+          "target": [
+            ".h-8"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "target-size",
+              "data": {
+                "minSize": 24,
+                "width": 111.1,
+                "height": 34
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Control has sufficient size (111.1px by 34px, should be at least 24px by 24px)"
+            },
+            {
+              "id": "target-offset",
+              "data": {
+                "closestOffset": 24,
+                "minOffset": 24
+              },
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Target has sufficient space from its closest neighbors. Safe clickable space has a diameter of 24px which is at least 24px."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": null,
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ]
+        },
+        {
+          "any": [
+            {
+              "id": "target-size",
+              "data": {
+                "minSize": 24,
                 "width": 199.9,
                 "height": 30
               },
@@ -3011,7 +4511,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Show failed logins for user u0012</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(1)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(1)"
           ]
         },
         {
@@ -3043,7 +4543,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Brute force attempts from external IPs</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(2)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(2)"
           ]
         },
         {
@@ -3075,7 +4575,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">File downloads to external destinations</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(3)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(3)"
           ]
         },
         {
@@ -3107,7 +4607,7 @@
           "impact": null,
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Privilege escalation via sudo</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(4)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(4)"
           ]
         },
         {
@@ -3405,7 +4905,7 @@
               },
               "relatedNodes": [
                 {
-                  "html": "<section class=\"panel rise\"><div class=\"flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4\"><div class=\"min-w-0\"><p class=\"panel-label mb-1\">Natural Language Discovery</p><h1 class=\"text-2xl font-extrabold tracking-tight text-text\">Chat Query</h1></div></div></section>",
+                  "html": "<section class=\"panel rise\">",
                   "target": [
                     "section"
                   ]
@@ -3436,7 +4936,7 @@
               },
               "relatedNodes": [
                 {
-                  "html": "<section class=\"panel rise\"><div class=\"flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4\"><div class=\"min-w-0\"><p class=\"panel-label mb-1\">Natural Language Discovery</p><h1 class=\"text-2xl font-extrabold tracking-tight text-text\">Chat Query</h1></div></div></section>",
+                  "html": "<section class=\"panel rise\">",
                   "target": [
                     "section"
                   ]
@@ -3449,9 +4949,71 @@
           "all": [],
           "none": [],
           "impact": "serious",
-          "html": "<h1 class=\"text-2xl font-extrabold tracking-tight text-text\">Chat Query</h1>",
+          "html": "<h1 class=\"text-2xl font-extrabold tracking-tight wrap-anywhere text-text\">Chat Query</h1>",
           "target": [
             "h1"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+        },
+        {
+          "any": [
+            {
+              "id": "color-contrast",
+              "data": {
+                "fontSize": "9.0pt (12px)",
+                "fontWeight": "normal",
+                "messageKey": "pseudoContent",
+                "expectedContrastRatio": "4.5:1"
+              },
+              "relatedNodes": [
+                {
+                  "html": "<section class=\"panel rise\">",
+                  "target": [
+                    "section"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element's background color could not be determined due to a pseudo element"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<button aria-haspopup=\"dialog\" aria-label=\"Saved chats (0)\" class=\"inline-flex items-ce...\">",
+          "target": [
+            "button[aria-haspopup=\"dialog\"]"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+        },
+        {
+          "any": [
+            {
+              "id": "color-contrast",
+              "data": {
+                "fontSize": "9.0pt (12px)",
+                "fontWeight": "normal",
+                "messageKey": "pseudoContent",
+                "expectedContrastRatio": "4.5:1"
+              },
+              "relatedNodes": [
+                {
+                  "html": "<section class=\"panel rise\">",
+                  "target": [
+                    "section"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element's background color could not be determined due to a pseudo element"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<span class=\"mono tabular-nums opacity-70\">0</span>",
+          "target": [
+            ".mono"
           ],
           "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
         },
@@ -3544,7 +5106,7 @@
           "impact": "serious",
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Show failed logins for user u0012</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(1)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(1)"
           ],
           "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
         },
@@ -3575,7 +5137,7 @@
           "impact": "serious",
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Brute force attempts from external IPs</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(2)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(2)"
           ],
           "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
         },
@@ -3606,7 +5168,7 @@
           "impact": "serious",
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">File downloads to external destinations</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(3)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(3)"
           ],
           "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
         },
@@ -3637,7 +5199,7 @@
           "impact": "serious",
           "html": "<button class=\"rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text\">Privilege escalation via sudo</button>",
           "target": [
-            ".border-line-bright.bg-surface-2.text-xs:nth-child(4)"
+            ".hover\\:border-accent-dim.bg-surface-2.border-line-bright:nth-child(4)"
           ],
           "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
         }

@@ -7,10 +7,12 @@ info:
   license:
     name: Unlicensed
 servers:
+  - url: http://localhost:8000
+    description: Development
   - url: /
     description: Current API host
 paths:
-  /incidents:
+  /api/incidents:
     get:
       operationId: listIncidents
       summary: Detected security incident listing
@@ -56,7 +58,7 @@ paths:
                 $ref: '#/components/schemas/IncidentListingError'
 
 
-  /query:
+  /api/query:
     post:
       operationId: queryLogs
       summary: Natural language query over log corpus
@@ -87,7 +89,7 @@ paths:
                 $ref: '#/components/schemas/QueryingError'
 
 
-  /incidents/{incident_id}/trace:
+  /api/incidents/{incident_id}/trace:
     get:
       operationId: getIncidentTrace
       summary: Incident reasoning trace and playbook citation
@@ -116,7 +118,7 @@ paths:
                 $ref: '#/components/schemas/TracingCitingError'
 
 
-  /logs/load:
+  /api/logs/load:
     post:
       operationId: loadLogs
       summary: Load logs into log corpus
@@ -147,7 +149,7 @@ paths:
                 $ref: '#/components/schemas/LogLoadingError'
 
 
-  /bias-proxy-list:
+  /api/bias-proxy-list:
     get:
       operationId: listBiasProxies
       summary: "Bias proxy listing"
@@ -191,7 +193,7 @@ paths:
                 $ref: '#/components/schemas/HealthStatingError'
 
 
-  /chaos-engine:
+  /api/chaos-engine:
     post:
       operationId: configureChaosEngine
       summary: Configure chaos engine
@@ -228,7 +230,7 @@ paths:
                 $ref: '#/components/schemas/ChaosConfigurationError'
 
 
-  /detectors:
+  /api/detectors:
     patch:
       operationId: updateDetectorConfidenceThreshold
       summary: Update detector confidence threshold
@@ -265,7 +267,7 @@ paths:
                 $ref: '#/components/schemas/UpdateDetectorConfidenceThresholdError'
 
 
-  /playbooks:
+  /api/playbooks:
     post:
       operationId: addPlaybook
       summary: Add a security playbook
@@ -290,7 +292,7 @@ paths:
                 $ref: '#/components/schemas/AddUpdateSecurityPlaybookError'
 
 
-  /playbooks/{id}:
+  /api/playbooks/{id}:
     put:
       operationId: updatePlaybook
       summary: Update a security playbook
@@ -327,7 +329,7 @@ paths:
                 $ref: '#/components/schemas/AddUpdateSecurityPlaybookError'
 
 
-  /events/{event_id}:
+  /api/events/{event_id}:
     get:
       operationId: getEvent
       summary: Raw log event detail (bias-sanitised) for reasoning-trace round-trips
@@ -348,7 +350,7 @@ paths:
           description: Event not found
 
 
-  /system-config:
+  /api/system-config:
     get:
       operationId: getSystemConfig
       summary: Current console system configuration

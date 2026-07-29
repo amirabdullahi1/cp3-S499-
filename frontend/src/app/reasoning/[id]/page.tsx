@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   BASE_URL,
@@ -13,11 +13,20 @@ import {
   ActionChip,
   AttackTypeBadge,
   BiasBadge,
+  Button,
   ConfidenceMeter,
   Panel,
   StateBlock,
 } from "@/components/ui";
+import {
+  compareText,
+  nextSort,
+  SortableTh,
+  type SortOn,
+} from "@/components/incident-filters";
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
+import { TextToSpeechButton } from "@/components/TextToSpeech";
+import { RawLogDialog } from "@/components/RawLogDialog";
 import { formatTimestamp } from "@/lib/format";
 
 /** First sentence (or 180 chars) of the retrieved chunk — enough to verify the
@@ -43,12 +52,24 @@ function playbookHref(c: {
   const q = new URLSearchParams({ file: pdf });
   if (c.page) q.set("page", String(c.page));
   if (c.excerpt) {
-    // A short, distinctive phrase matches more reliably than a long one.
-    const phrase = c.excerpt.replace(/\s+/g, " ").trim().split(" ").slice(0, 8).join(" ");
+    // The whole retrieved passage, so the viewer highlights the section rather
+    // than its opening words. Long phrases can miss when the PDF's text layer
+    // hyphenates or breaks lines, so the viewer falls back to shorter prefixes
+    // on a miss — see PlaybookViewer. Capped to keep the URL sane.
+    const phrase = c.excerpt.replace(/\s+/g, " ").trim().slice(0, 600);
     if (phrase) q.set("search", phrase);
   }
   return `/playbook?${q.toString()}`;
 }
+
+type IocSortKey = "event_id" | "field" | "value" | "timestamp";
+
+const IOC_COLUMNS: { key: IocSortKey; label: string }[] = [
+  { key: "event_id", label: "Event ID" },
+  { key: "field", label: "Field" },
+  { key: "value", label: "Value" },
+  { key: "timestamp", label: "Timestamp" },
+];
 
 /** decodeURIComponent that never throws on a malformed %-sequence. */
 function safeDecode(v: string): string {
@@ -66,7 +87,14 @@ export default function ReasoningDetailPage() {
   const [trace, setTrace] = useState<TracingCitingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [openIoc, setOpenIoc] = useState<string | null>(null);
+  // Rows expanded to their raw record inline, keyed stably so re-sorting does
+  // not shuffle which panels are open.
+  const [openIocs, setOpenIocs] = useState<Set<string>>(new Set());
+  // Every distinct event id, opened together in the console dialog from the
+  // panel header. Individual rows stay inline — the dialog is for reading the
+  // whole incident's logs end to end.
+  const [rawLogFor, setRawLogFor] = useState<string[] | null>(null);
+  const [iocSort, setIocSort] = useState<SortOn<IocSortKey>>(null);
 
   useEffect(() => {
     let alive = true;
@@ -87,11 +115,39 @@ export default function ReasoningDetailPage() {
     };
   }, [id]);
 
+  // Sorted view of the IoC table. The key is bound to the original position,
+  // so a row keeps its expanded state when the order changes.
+  const iocRows = useMemo(() => {
+    const rows = (trace?.triggering_iocs ?? []).map((ioc, i) => ({
+      ioc,
+      key: `${ioc.event_id}-${i}`,
+    }));
+    if (!iocSort) return rows;
+    const dir = iocSort.dir === "asc" ? 1 : -1;
+    return rows.sort((a, b) => {
+      if (iocSort.key === "timestamp") {
+        return (
+          dir *
+          (new Date(a.ioc.timestamp).getTime() - new Date(b.ioc.timestamp).getTime())
+        );
+      }
+      return dir * compareText(a.ioc[iocSort.key], b.ioc[iocSort.key]);
+    });
+  }, [trace, iocSort]);
+
+  // One fetch per distinct event, so the count is what expanding actually costs.
+  const distinctEvents = useMemo(
+    () => [...new Set(iocRows.map((r) => r.ioc.event_id))],
+    [iocRows],
+  );
   const ctx = trace?.contextual_metadata;
   const hasCtx = ctx && "target_user_department" in ctx;
 
   return (
     <div className="flex flex-col gap-6">
+      {rawLogFor && (
+        <RawLogDialog eventIds={rawLogFor} onClose={() => setRawLogFor(null)} />
+      )}
       <Link
         href="/reasoning"
         className="mono w-fit text-xs text-muted transition-colors hover:text-text"
@@ -132,7 +188,10 @@ export default function ReasoningDetailPage() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="panel-label mb-1">Reasoning Trace</p>
-                  <h1 className="mono text-2xl font-extrabold tracking-tight text-text">
+                  {/* break-anywhere: an incident id has no spaces, so at 320px (WCAG
+                      1.4.10) its min-content width was 373px and widened the whole
+                      page, pushing the trace off-screen sideways. */}
+                  <h1 className="mono text-2xl font-extrabold tracking-tight wrap-anywhere text-text">
                     {trace.incident_id}
                   </h1>
                   <p className="mono mt-1 text-xs text-faint">
@@ -156,6 +215,7 @@ export default function ReasoningDetailPage() {
           {/* Summary */}
           <Panel
             label="Plain-Language Summary"
+            right={<TextToSpeechButton text={trace.plain_language_summary} />}
             className="rise"
             style={{ ["--d" as string]: "60ms" }}
           >
@@ -164,12 +224,32 @@ export default function ReasoningDetailPage() {
             </p>
           </Panel>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          {/* minmax(0,…) rather than a bare fraction: a grid item defaults to
+              min-width:auto, so the IoC table's min-content width (~411px) set
+              the column width and the whole page scrolled sideways at 320px
+              (WCAG 1.4.10). With a zero floor the column shrinks and the table
+              scrolls inside its own overflow-x-auto box, which is where the
+              scrolling belongs. */}
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             {/* Triggering IoCs */}
             <Panel
               label={`Triggering IoCs (${trace.triggering_iocs.length})`}
               className="rise"
               style={{ ["--d" as string]: "120ms" }}
+              right={
+                iocRows.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    aria-haspopup="dialog"
+                    className="px-2.5 py-1 text-xs"
+                    onClick={() => setRawLogFor(distinctEvents)}
+                  >
+                    {`View raw logs (${distinctEvents.length} event${
+                      distinctEvents.length === 1 ? "" : "s"
+                    })`}
+                  </Button>
+                ) : undefined
+              }
             >
               {trace.triggering_iocs.length === 0 ? (
                 <StateBlock state="empty" message="No IoCs recorded for this incident." />
@@ -181,33 +261,37 @@ export default function ReasoningDetailPage() {
                     </caption>
                     <thead>
                       <tr className="border-b border-line text-left">
-                        {["Event ID", "Field", "Value", "Timestamp"].map((h) => (
-                          <th
-                            key={h}
-                            scope="col"
-                            className="px-4 py-2.5 col-head"
-                          >
-                            {h}
-                          </th>
+                        {IOC_COLUMNS.map((col) => (
+                          <SortableTh
+                            key={col.key}
+                            label={col.label}
+                            sortKey={col.key}
+                            sort={iocSort}
+                            onToggle={(k) => setIocSort((cur) => nextSort(cur, k))}
+                          />
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {trace.triggering_iocs.map((ioc, i) => {
-                        const rowKey = `${ioc.event_id}-${i}`;
-                        const open = openIoc === rowKey;
+                      {iocRows.map(({ ioc, key: rowKey }) => {
                         return (
                           <Fragment key={rowKey}>
                             <tr
                               className={`border-b border-line/60 transition-colors hover:bg-surface-2 ${
-                                open ? "bg-surface-2" : ""
+                                openIocs.has(rowKey) ? "bg-surface-2" : ""
                               }`}
                             >
                               <td className="px-4 py-2.5 text-xs">
                                 <EventIdButton
                                   eventId={ioc.event_id}
-                                  open={open}
-                                  onToggle={() => setOpenIoc(open ? null : rowKey)}
+                                  open={openIocs.has(rowKey)}
+                                  onToggle={() =>
+                                    setOpenIocs((cur) => {
+                                      const next = new Set(cur);
+                                      if (!next.delete(rowKey)) next.add(rowKey);
+                                      return next;
+                                    })
+                                  }
                                 />
                               </td>
                               <td className="mono px-4 py-2.5 text-xs text-muted">
@@ -220,7 +304,7 @@ export default function ReasoningDetailPage() {
                                 {formatTimestamp(ioc.timestamp)}
                               </td>
                             </tr>
-                            {open && (
+                            {openIocs.has(rowKey) && (
                               <tr className="border-b border-line/60 bg-bg-2/40">
                                 <td colSpan={4} className="p-0">
                                   <EventDetailPanel eventId={ioc.event_id} />
@@ -253,8 +337,15 @@ export default function ReasoningDetailPage() {
                     {/* Retrieval provenance: proves the citation was retrieved
                         (similarity score) rather than hardcoded. */}
                     {typeof trace.playbook_citation.score === "number" && (
-                      <span title="Cosine similarity of the retrieved playbook chunk">
+                      <span>
                         similarity {trace.playbook_citation.score.toFixed(2)}
+                        {/* Spelled out for AT rather than a title attribute:
+                            title tooltips are not keyboard reachable and are
+                            inconsistently announced. */}
+                        <span className="sr-only">
+                          {" "}
+                          (cosine similarity of the retrieved playbook chunk)
+                        </span>
                       </span>
                     )}
                   </div>
@@ -272,12 +363,31 @@ export default function ReasoningDetailPage() {
                         Retrieved text
                       </figcaption>
                       {/* The exact chunk the citation rests on, so the claim is
-                          verifiable in-page. <mark> carries the highlight
-                          semantically, not by colour alone (WCAG 1.4.1). */}
+                          verifiable in-page — and clicking it opens the PDF at
+                          that passage, so the reader can check it at source in
+                          one step. <mark> keeps the highlight semantic rather
+                          than colour-only (WCAG 1.4.1), and the wrapping link
+                          keeps it keyboard reachable. */}
                       <blockquote className="text-xs leading-relaxed text-muted">
-                        <mark className="bg-transparent text-text underline decoration-accent-dim decoration-2 underline-offset-2">
-                          {excerptSnippet(trace.playbook_citation.excerpt)}
-                        </mark>
+                        {trace.playbook_citation.pdf_name ? (
+                          <a
+                            href={playbookHref(trace.playbook_citation)}
+                            className="group rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >
+                            <mark className="rounded-xs bg-highlight box-decoration-clone px-1 py-0.5 text-on-highlight transition-colors group-hover:bg-highlight-strong">
+                              {excerptSnippet(trace.playbook_citation.excerpt)}
+                            </mark>
+                            <span className="sr-only">
+                              {" "}
+                              — open this passage in the playbook at page{" "}
+                              {trace.playbook_citation.page || "unknown"}
+                            </span>
+                          </a>
+                        ) : (
+                          <mark className="rounded-xs bg-highlight box-decoration-clone px-1 py-0.5 text-on-highlight">
+                            {excerptSnippet(trace.playbook_citation.excerpt)}
+                          </mark>
+                        )}
                       </blockquote>
                     </figure>
                   )}
@@ -311,15 +421,9 @@ export default function ReasoningDetailPage() {
                         </dd>
                       </div>
                     </dl>
-                    <p
-                      className="rounded-[3px] border px-3 py-2 text-xs leading-relaxed text-muted"
-                      style={{
-                        borderColor:
-                          "color-mix(in oklab, var(--color-low) 35%, transparent)",
-                        background:
-                          "color-mix(in oklab, var(--color-low) 8%, transparent)",
-                      }}
-                    >
+                    {/* Same callout as the inline event expansion: both say
+                        "present in the record, excluded from detection". */}
+                    <p className="context-callout rounded-[3px] px-3 py-2 text-xs leading-relaxed text-muted">
                       {ctx.note}
                     </p>
                   </div>

@@ -1,23 +1,486 @@
 [
   {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.rounded-[4px]",
+    "text": "6 endpoints disagree wit",
+    "fontPx": 12,
+    "ratio": 4.8,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/docs",
+    "fontPx": 12,
+    "ratio": 4.8,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
     "screen": "threat-map",
-    "label": "span.inline-flex",
-    "text": "critical",
-    "fontPx": 11,
+    "label": "span.font-mono",
+    "text": "API Online",
+    "fontPx": 10,
     "ratio": 4.97,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "light",
     "screen": "threat-map",
-    "label": "span.mono",
-    "text": "critical",
-    "fontPx": 10,
-    "ratio": 5.68,
+    "label": "a.mono",
+    "text": "INC-brute_force_authenti",
+    "fontPx": 14,
+    "ratio": 5.21,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.mono",
+    "text": "INC-data_exfiltration-00",
+    "fontPx": 14,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.mono",
+    "text": "INC-lateral_movement-000",
+    "fontPx": 14,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.mono",
+    "text": "INC-privilege_escalation",
+    "fontPx": 14,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.inline-flex",
+    "text": "Revoke Access",
+    "fontPx": 12,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.mono",
+    "text": "▶ATK-0031",
+    "fontPx": 12,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.mono",
+    "text": "▶ATK-0046",
+    "fontPx": 12,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "a.text-xs",
+    "text": "Swagger ↗",
+    "fontPx": 12,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "POST",
+    "fontPx": 11,
+    "ratio": 5.21,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "2",
+    "fontPx": 11,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.ml-1",
+    "text": "(7)",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "00",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "06",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "12",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "18",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.ml-1",
+    "text": "(1)",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "none",
+    "fontPx": 10,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "8 matches",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.text-faint",
+    "text": "↕",
+    "fontPx": 11,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.mono",
+    "text": "detected 13 Jul, 18:22:1",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.inline-block",
+    "text": "▶",
+    "fontPx": 8,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.mono",
+    "text": "https://example.gov/pb#p",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.mt-1.5",
+    "text": "Set to an Ollama or comp",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "button.flex",
+    "text": "Dark",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.mt-1.5",
+    "text": "Applies immediately and ",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.mt-1.5",
+    "text": "Off by default: audio th",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "ACIRO API v0.1.0 · check",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 56ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.w-full",
+    "text": "Responded as documented.",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 57ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.w-full",
+    "text": "Accepted an empty body a",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 58ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 10ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 60ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 70ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 62ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 124ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 123ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 65ms",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.mono",
+    "text": "7 ok · 6 drift · 0 faili",
+    "fontPx": 12,
+    "ratio": 5.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.font-mono",
+    "text": "high",
+    "fontPx": 10,
+    "ratio": 5.51,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 5.51,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "Drift",
+    "fontPx": 11,
+    "ratio": 5.51,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.font-mono",
+    "text": "critical",
+    "fontPx": 10,
+    "ratio": 5.74,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 5.74,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.font-mono",
     "text": "critical",
@@ -27,24 +490,207 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "span.",
-    "text": "earliest",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 5.77,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.font-mono",
+    "text": "low",
+    "fontPx": 10,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.inline-flex",
+    "text": "Bias Check Passed",
+    "fontPx": 12,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "department",
+    "fontPx": 14,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "seniority",
+    "fontPx": 14,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "job_title",
+    "fontPx": 14,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "location",
+    "fontPx": 14,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "nationality",
+    "fontPx": 14,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "GET",
+    "fontPx": 11,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "OK",
+    "fontPx": 11,
+    "ratio": 5.93,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.context-callout",
+    "text": "Contextual fields are ex",
+    "fontPx": 12,
+    "ratio": 5.98,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "2",
+    "fontPx": 11,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.ml-1",
+    "text": "(7)",
     "fontPx": 10,
     "ratio": 6.24,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "span.",
-    "text": "latest",
+    "label": "span.mono",
+    "text": "00",
     "fontPx": 10,
     "ratio": 6.24,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "06",
+    "fontPx": 10,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "12",
+    "fontPx": 10,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "18",
+    "fontPx": 10,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.ml-1",
+    "text": "(1)",
+    "fontPx": 10,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "none",
+    "fontPx": 10,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "span.mono",
     "text": "8 matches",
@@ -54,6 +700,47 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.text-faint",
+    "text": "↕",
+    "fontPx": 11,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.mono",
+    "text": "detected 13 Jul, 18:22:1",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.inline-block",
+    "text": "▶",
+    "fontPx": 8,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.mono",
+    "text": "https://example.gov/pb#p",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.mt-1.5",
     "text": "Set to an Ollama or comp",
@@ -63,33 +750,827 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.inline-flex",
-    "text": "high",
-    "fontPx": 11,
-    "ratio": 6.82,
+    "theme": "dark",
+    "screen": "admin",
+    "label": "button.flex",
+    "text": "Light",
+    "fontPx": 12,
+    "ratio": 6.24,
     "threshold": 4.5,
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.inline-flex",
-    "text": "low",
-    "fontPx": 11,
-    "ratio": 7.78,
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.mt-1.5",
+    "text": "Applies immediately and ",
+    "fontPx": 12,
+    "ratio": 6.24,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.mt-1.5",
+    "text": "Off by default: audio th",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "ACIRO API v0.1.0 · check",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 53ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.w-full",
+    "text": "Responded as documented.",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.w-full",
+    "text": "Accepted an empty body a",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 10ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 15ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 57ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 61ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 118ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "200 · 59ms",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.mono",
+    "text": "7 ok · 6 drift · 0 faili",
+    "fontPx": 12,
+    "ratio": 6.24,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.font-mono",
+    "text": "medium",
+    "fontPx": 10,
+    "ratio": 6.25,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
     "screen": "threat-map",
     "label": "span.mono",
-    "text": "high",
-    "fontPx": 10,
-    "ratio": 8.4,
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 6.25,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "PUT",
+    "fontPx": 11,
+    "ratio": 6.25,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.relative",
+    "text": "Reasoning",
+    "fontPx": 14,
+    "ratio": 6.32,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.relative",
+    "text": "Chat Query",
+    "fontPx": 14,
+    "ratio": 6.32,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.relative",
+    "text": "Admin",
+    "fontPx": 14,
+    "ratio": 6.32,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "a.relative",
+    "text": "Threat Map",
+    "fontPx": 14,
+    "ratio": 6.32,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "a.mono",
+    "text": "‹ All incidents",
+    "fontPx": 12,
+    "ratio": 6.36,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.rounded-[4px]",
+    "text": "6 endpoints disagree wit",
+    "fontPx": 12,
+    "ratio": 7.36,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/docs",
+    "fontPx": 12,
+    "ratio": 7.36,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.mono",
+    "text": "8 incidents detected in ",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Brute Force",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Data Exfiltration",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Lateral Movement",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Privilege Escalation",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.mono",
+    "text": "Mon 13(7)",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.mono",
+    "text": "Tue 14(1)",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Type",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Severity",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.field-label",
+    "text": "Date",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Rows",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 17:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.0",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u0_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 18:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.1",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u1_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 19:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.2",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u2_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 20:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.3",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u3_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 21:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.4",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u4_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 22:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.5",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u5_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "13 Jul, 23:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.6",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u6_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "14 Jul, 00:15:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "10.0.0.7",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "td.mono",
+    "text": "u7_eng",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "Showing 1–8 of 8 · one p",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "action",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "13 Jul, 18:20:00",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "13 Jul, 18:22:15",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.",
+    "text": "§ Credential Access — Br",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.",
+    "text": "page 12",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.mt-2",
+    "text": "Generate fresh attack co",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Generates 10,000 fresh e",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Regenerate the synthetic",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Replace the active log c",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Raise the threshold to s",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Upload a PDF playbook. I",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.field-label",
+    "text": "Appearance",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.field-label",
+    "text": "Read aloud",
+    "fontPx": 11,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.border-b",
+    "text": "Attributes the detection",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.text-sm",
+    "text": "d",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.text-sm",
+    "text": "s",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.text-sm",
+    "text": "j",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.text-sm",
+    "text": "l",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.text-sm",
+    "text": "n",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Every endpoint from the ",
+    "fontPx": 14,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.flex",
+    "text": "Auto every 60s",
+    "fontPx": 12,
+    "ratio": 7.55,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.context-callout",
+    "text": "Contextual fields are ex",
+    "fontPx": 12,
+    "ratio": 8.09,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.font-mono",
     "text": "high",
@@ -99,24 +1580,27 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.inline-flex",
-    "text": "medium",
-    "fontPx": 11,
-    "ratio": 9.59,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "span.mono",
-    "text": "low",
-    "fontPx": 10,
-    "ratio": 9.91,
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 8.53,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "Drift",
+    "fontPx": 11,
+    "ratio": 8.53,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.font-mono",
     "text": "low",
@@ -126,6 +1610,27 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 10.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.inline-flex",
+    "text": "Bias Check Passed",
+    "fontPx": 12,
+    "ratio": 10.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "department",
@@ -135,6 +1640,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "seniority",
@@ -144,6 +1650,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "job_title",
@@ -153,6 +1660,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "location",
@@ -162,6 +1670,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "nationality",
@@ -171,6 +1680,27 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "GET",
+    "fontPx": 11,
+    "ratio": 10.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "OK",
+    "fontPx": 11,
+    "ratio": 10.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "span.font-mono",
     "text": "API Online",
@@ -180,78 +1710,7 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 17:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 18:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 19:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 20:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 21:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 22:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "13 Jul, 23:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "14 Jul, 00:15:00",
-    "fontPx": 11,
-    "ratio": 10.77,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.mono",
     "text": "8 incidents detected in ",
@@ -261,6 +1720,107 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Brute Force",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Data Exfiltration",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Lateral Movement",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.flex-1",
+    "text": "Privilege Escalation",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.mono",
+    "text": "Mon 13(7)",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.mono",
+    "text": "Tue 14(1)",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Type",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Severity",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.field-label",
+    "text": "Date",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "label.field-label",
+    "text": "Rows",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 17:15:00",
@@ -270,6 +1830,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.0",
@@ -279,6 +1840,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u0_eng",
@@ -288,6 +1850,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 18:15:00",
@@ -297,6 +1860,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.1",
@@ -306,6 +1870,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u1_eng",
@@ -315,6 +1880,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 19:15:00",
@@ -324,6 +1890,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.2",
@@ -333,6 +1900,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u2_eng",
@@ -342,6 +1910,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 20:15:00",
@@ -351,6 +1920,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.3",
@@ -360,6 +1930,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u3_eng",
@@ -369,6 +1940,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 21:15:00",
@@ -378,6 +1950,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.4",
@@ -387,6 +1960,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u4_eng",
@@ -396,6 +1970,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 22:15:00",
@@ -405,6 +1980,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.5",
@@ -414,6 +1990,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u5_eng",
@@ -423,6 +2000,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "13 Jul, 23:15:00",
@@ -432,6 +2010,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.6",
@@ -441,6 +2020,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u6_eng",
@@ -450,6 +2030,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "14 Jul, 00:15:00",
@@ -459,6 +2040,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "10.0.0.7",
@@ -468,6 +2050,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "td.mono",
     "text": "u7_eng",
@@ -477,6 +2060,67 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "Showing 1–8 of 8 · one p",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "action",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "13 Jul, 18:20:00",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "13 Jul, 18:22:15",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.",
+    "text": "§ Credential Access — Br",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.",
+    "text": "page 12",
+    "fontPx": 12,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.mt-2",
     "text": "Generate fresh attack co",
@@ -486,6 +2130,17 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Generates 10,000 fresh e",
+    "fontPx": 14,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.text-sm",
     "text": "Regenerate the synthetic",
@@ -495,24 +2150,7 @@
     "pass": true
   },
   {
-    "screen": "admin",
-    "label": "p.text-sm",
-    "text": "Raise the threshold to s",
-    "fontPx": 14,
-    "ratio": 10.94,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "admin",
-    "label": "p.text-sm",
-    "text": "Upload a PDF playbook. I",
-    "fontPx": 14,
-    "ratio": 10.94,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.text-sm",
     "text": "Replace the active log c",
@@ -522,6 +2160,47 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Raise the threshold to s",
+    "fontPx": 14,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Upload a PDF playbook. I",
+    "fontPx": 14,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.field-label",
+    "text": "Appearance",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.field-label",
+    "text": "Read aloud",
+    "fontPx": 11,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.border-b",
     "text": "Attributes the detection",
@@ -531,6 +2210,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.text-sm",
     "text": "d",
@@ -540,6 +2220,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.text-sm",
     "text": "s",
@@ -549,6 +2230,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.text-sm",
     "text": "j",
@@ -558,6 +2240,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.text-sm",
     "text": "l",
@@ -567,6 +2250,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.text-sm",
     "text": "n",
@@ -576,51 +2260,27 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "INC-brute_force_authenti",
+    "theme": "dark",
+    "screen": "admin",
+    "label": "p.text-sm",
+    "text": "Every endpoint from the ",
+    "fontPx": 14,
+    "ratio": 10.94,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "label.flex",
+    "text": "Auto every 60s",
     "fontPx": 12,
-    "ratio": 11.3,
+    "ratio": 10.94,
     "threshold": 4.5,
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.mt-1.5",
-    "text": "View reasoning trace ›",
-    "fontPx": 11,
-    "ratio": 11.3,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "INC-data_exfiltration-00",
-    "fontPx": 12,
-    "ratio": 11.3,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "INC-lateral_movement-000",
-    "fontPx": 12,
-    "ratio": 11.3,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "INC-privilege_escalation",
-    "fontPx": 12,
-    "ratio": 11.3,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.relative",
     "text": "Reasoning",
@@ -630,6 +2290,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.relative",
     "text": "Chat Query",
@@ -639,6 +2300,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.relative",
     "text": "Admin",
@@ -648,6 +2310,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.mono",
     "text": "INC-brute_force_authenti",
@@ -657,6 +2320,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.mono",
     "text": "INC-data_exfiltration-00",
@@ -666,6 +2330,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.mono",
     "text": "INC-lateral_movement-000",
@@ -675,6 +2340,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.mono",
     "text": "INC-privilege_escalation",
@@ -684,7 +2350,8 @@
     "pass": true
   },
   {
-    "screen": "admin",
+    "theme": "dark",
+    "screen": "reasoning-detail",
     "label": "a.relative",
     "text": "Threat Map",
     "fontPx": 14,
@@ -693,15 +2360,67 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "span.mono",
-    "text": "medium",
-    "fontPx": 10,
-    "ratio": 12.86,
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.inline-flex",
+    "text": "Revoke Access",
+    "fontPx": 12,
+    "ratio": 11.47,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.mono",
+    "text": "▶ATK-0031",
+    "fontPx": 12,
+    "ratio": 11.47,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.mono",
+    "text": "▶ATK-0046",
+    "fontPx": 12,
+    "ratio": 11.47,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "a.text-xs",
+    "text": "Swagger ↗",
+    "fontPx": 12,
+    "ratio": 11.47,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "POST",
+    "fontPx": 11,
+    "ratio": 11.47,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "a.mono",
+    "text": "‹ All incidents",
+    "fontPx": 12,
+    "ratio": 11.48,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.font-mono",
     "text": "medium",
@@ -711,6 +2430,37 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.mono",
+    "text": "1",
+    "fontPx": 11,
+    "ratio": 13.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.inline-flex",
+    "text": "PUT",
+    "fontPx": 11,
+    "ratio": 13.06,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.truncate",
+    "text": "All dates",
+    "fontPx": 14,
+    "ratio": 14.43,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.panel-label",
     "text": "Operations / Live",
@@ -720,42 +2470,57 @@
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "h2.panel-label",
-    "text": "Incident Timeline",
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.panel-label",
+    "text": "Reasoning Trace",
     "fontPx": 11,
     "ratio": 14.76,
     "threshold": 4.5,
     "pass": true
   },
   {
-    "screen": "threat-map",
-    "label": "h2.panel-label",
-    "text": "Incident Index",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "threat-map",
+    "theme": "dark",
+    "screen": "reasoning-detail",
     "label": "span.panel-label",
-    "text": "Type",
+    "text": "Recommended",
     "fontPx": 11,
     "ratio": 14.76,
     "threshold": 4.5,
     "pass": true
   },
   {
-    "screen": "threat-map",
+    "theme": "dark",
+    "screen": "reasoning-detail",
     "label": "span.panel-label",
-    "text": "Severity",
+    "text": "Confidence",
     "fontPx": 11,
     "ratio": 14.76,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "dt.panel-label",
+    "text": "Department",
+    "fontPx": 11,
+    "ratio": 14.76,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "dt.panel-label",
+    "text": "Seniority",
+    "fontPx": 11,
+    "ratio": 14.76,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "p.panel-label",
     "text": "System Configuration",
@@ -765,15 +2530,7 @@
     "pass": true
   },
   {
-    "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "Chaos Engine",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "Configuration",
@@ -783,6 +2540,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "Seed",
@@ -792,6 +2550,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "Event Set Size",
@@ -801,51 +2560,7 @@
     "pass": true
   },
   {
-    "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "Detector Confidence",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "Security Playbook",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "admin",
-    "label": "label.panel-label",
-    "text": "Name (optional)",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "admin",
-    "label": "label.panel-label",
-    "text": "PDF File",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
-    "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "Log Corpus",
-    "fontPx": 11,
-    "ratio": 14.76,
-    "threshold": 4.5,
-    "pass": true
-  },
-  {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "JSONL File",
@@ -855,15 +2570,27 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "System Configuration",
+    "label": "label.panel-label",
+    "text": "Name (optional)",
     "fontPx": 11,
     "ratio": 14.76,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "PDF File",
+    "fontPx": 11,
+    "ratio": 14.76,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "LLM Endpoint",
@@ -873,6 +2600,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.panel-label",
     "text": "Refresh Interval (s)",
@@ -882,69 +2610,397 @@
     "pass": true
   },
   {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.text-[1.05rem]",
+    "text": "ACIRO",
+    "fontPx": 17,
+    "ratio": 15.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "a.relative",
+    "text": "Threat Map",
+    "fontPx": 14,
+    "ratio": 15.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "a.relative",
+    "text": "Reasoning",
+    "fontPx": 14,
+    "ratio": 15.31,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
     "screen": "admin",
-    "label": "h2.panel-label",
-    "text": "Bias Proxy List · Read-O",
-    "fontPx": 11,
-    "ratio": 14.76,
+    "label": "a.relative",
+    "text": "Admin",
+    "fontPx": 14,
+    "ratio": 15.31,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Incident ID",
+    "label": "button.flex",
+    "text": "Incident ID↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Type",
+    "label": "button.flex",
+    "text": "Type↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Severity",
+    "label": "button.flex",
+    "text": "Severity↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Detected",
+    "label": "button.flex",
+    "text": "Detected↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Source IP",
+    "label": "button.flex",
+    "text": "Source IP↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
-    "label": "th.px-4",
-    "text": "Target",
+    "label": "button.flex",
+    "text": "Target↕",
     "fontPx": 11,
     "ratio": 15.34,
     "threshold": 4.5,
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Event ID↕",
+    "fontPx": 11,
+    "ratio": 15.34,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Field↕",
+    "fontPx": 11,
+    "ratio": 15.34,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Value↕",
+    "fontPx": 11,
+    "ratio": 15.34,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Timestamp↕",
+    "fontPx": 11,
+    "ratio": 15.34,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.panel-label",
+    "text": "Operations / Live",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Incident ID↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Type↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Severity↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Detected↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Source IP↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.flex",
+    "text": "Target↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.panel-label",
+    "text": "Reasoning Trace",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.panel-label",
+    "text": "Recommended",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.panel-label",
+    "text": "Confidence",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Event ID↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Field↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Value↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.flex",
+    "text": "Timestamp↕",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "dt.panel-label",
+    "text": "Department",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "dt.panel-label",
+    "text": "Seniority",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "p.panel-label",
+    "text": "System Configuration",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "Configuration",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "Seed",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "Event Set Size",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "JSONL File",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "Name (optional)",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "PDF File",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "LLM Endpoint",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.panel-label",
+    "text": "Refresh Interval (s)",
+    "fontPx": 11,
+    "ratio": 15.91,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "h1.text-2xl",
     "text": "Threat Map",
@@ -954,6 +3010,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "button.inline-flex",
     "text": "Pause live updates",
@@ -963,6 +3020,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "p.mono",
     "text": "2",
@@ -972,6 +3030,247 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "h2.panel-title",
+    "text": "Incident Timeline",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "‹",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "›",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "h2.panel-title",
+    "text": "Incident Index",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "low",
+    "fontPx": 11,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "medium",
+    "fontPx": 11,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "high",
+    "fontPx": 11,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "critical",
+    "fontPx": 11,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "‹ Prev",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "Next ›",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "h1.mono",
+    "text": "INC-brute_force_authenti",
+    "fontPx": 24,
+    "ratio": 16.79,
+    "threshold": 3,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "span.mono",
+    "text": "95%",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Plain-Language Summary",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.inline-flex",
+    "text": "Listen",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.px-4",
+    "text": "An external IP made many",
+    "fontPx": 15,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Triggering IoCs (2)",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "button.inline-flex",
+    "text": "View raw logs (2 events)",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "login_failed",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "login_success",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Playbook Citation",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "p.text-sm",
+    "text": "Federal IR Playbook",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Contextual Metadata",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "dd.mono",
+    "text": "Finance",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "dd.mono",
+    "text": "junior",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "h1.text-2xl",
     "text": "Admin Panel",
@@ -981,6 +3280,47 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Chaos Engine v2 · Live T",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Chaos Engine",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Log Corpus",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Detector Confidence",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "span.mono",
     "text": "0.50",
@@ -990,6 +3330,27 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Security Playbook",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "System Configuration",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "label.flex",
     "text": "Enable notifications",
@@ -999,6 +3360,187 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Bias Proxy List · Read-O",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "API Health · Swagger Con",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "button.inline-flex",
+    "text": "Re-run Checks",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/bias-proxy-list",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/chaos-engine",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/chaos-engine/live-t",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "button.inline-flex",
+    "text": "Execute",
+    "fontPx": 12,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/detectors",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/events/{event_id}",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/incidents",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/incidents/{incident",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/logs/load",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/playbooks",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/playbooks/{filename",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/query",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/system-config",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/health",
+    "fontPx": 14,
+    "ratio": 16.79,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "screen": "threat-map",
+    "label": "span.truncate",
+    "text": "All dates",
+    "fontPx": 14,
+    "ratio": 17.18,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "span.text-[1.05rem]",
     "text": "ACIRO",
@@ -1008,6 +3550,7 @@
     "pass": true
   },
   {
+    "theme": "dark",
     "screen": "threat-map",
     "label": "a.relative",
     "text": "Threat Map",
@@ -1017,6 +3560,17 @@
     "pass": true
   },
   {
+    "theme": "dark",
+    "screen": "reasoning-detail",
+    "label": "a.relative",
+    "text": "Reasoning",
+    "fontPx": 14,
+    "ratio": 17.61,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "dark",
     "screen": "admin",
     "label": "a.relative",
     "text": "Admin",
@@ -1026,29 +3580,532 @@
     "pass": true
   },
   {
-    "screen": "reasoning-detail",
-    "label": "h1.",
-    "text": "This page couldn’t load",
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "h1.text-2xl",
+    "text": "Threat Map",
     "fontPx": 24,
-    "ratio": 17.93,
+    "ratio": 18.28,
     "threshold": 3,
     "pass": true
   },
   {
-    "screen": "reasoning-detail",
-    "label": "p.",
-    "text": "Reload to try again, or ",
-    "fontPx": 14,
-    "ratio": 17.93,
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "Pause live updates",
+    "fontPx": 12,
+    "ratio": 18.28,
     "threshold": 4.5,
     "pass": true
   },
   {
-    "screen": "reasoning-detail",
-    "label": "button.",
-    "text": "Back",
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "p.mono",
+    "text": "2",
+    "fontPx": 30,
+    "ratio": 18.28,
+    "threshold": 3,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "h2.panel-title",
+    "text": "Incident Timeline",
     "fontPx": 14,
-    "ratio": 17.93,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "‹",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "›",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "h2.panel-title",
+    "text": "Incident Index",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "low",
+    "fontPx": 11,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "medium",
+    "fontPx": 11,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "high",
+    "fontPx": 11,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "span.inline-flex",
+    "text": "critical",
+    "fontPx": 11,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "‹ Prev",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "threat-map",
+    "label": "button.inline-flex",
+    "text": "Next ›",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "h1.mono",
+    "text": "INC-brute_force_authenti",
+    "fontPx": 24,
+    "ratio": 18.28,
+    "threshold": 3,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "span.mono",
+    "text": "95%",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Plain-Language Summary",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.inline-flex",
+    "text": "Listen",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.px-4",
+    "text": "An external IP made many",
+    "fontPx": 15,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Triggering IoCs (2)",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "button.inline-flex",
+    "text": "View raw logs (2 events)",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "login_failed",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "td.mono",
+    "text": "login_success",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Playbook Citation",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "p.text-sm",
+    "text": "Federal IR Playbook",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "h2.panel-title",
+    "text": "Contextual Metadata",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "dd.mono",
+    "text": "Finance",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "reasoning-detail",
+    "label": "dd.mono",
+    "text": "junior",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h1.text-2xl",
+    "text": "Admin Panel",
+    "fontPx": 24,
+    "ratio": 18.28,
+    "threshold": 3,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Chaos Engine v2 · Live T",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Chaos Engine",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Log Corpus",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Detector Confidence",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "0.50",
+    "fontPx": 18,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Security Playbook",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "System Configuration",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "label.flex",
+    "text": "Enable notifications",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "Bias Proxy List · Read-O",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "h2.panel-title",
+    "text": "API Health · Swagger Con",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "button.inline-flex",
+    "text": "Re-run Checks",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/bias-proxy-list",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/chaos-engine",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/chaos-engine/live-t",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "button.inline-flex",
+    "text": "Execute",
+    "fontPx": 12,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/detectors",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/events/{event_id}",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/incidents",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/incidents/{incident",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/logs/load",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/playbooks",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/playbooks/{filename",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/query",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/api/system-config",
+    "fontPx": 14,
+    "ratio": 18.28,
+    "threshold": 4.5,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "screen": "admin",
+    "label": "span.mono",
+    "text": "/health",
+    "fontPx": 14,
+    "ratio": 18.28,
     "threshold": 4.5,
     "pass": true
   }

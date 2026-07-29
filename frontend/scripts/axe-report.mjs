@@ -90,19 +90,34 @@ const SCREENS = [
 
 const stamp = process.env.REPORT_TIMESTAMP ?? new Date().toISOString();
 
+/** Both polarities are scanned: light mode is an accessibility feature, so an
+ * unscanned light theme is an unevidenced one. Seeding localStorage in an init
+ * script means the boot script in <head> stamps the polarity before first
+ * paint, so axe never measures a half-themed page. */
+const THEMES = ["dark", "light"];
+const THEME_KEY = "aciro-theme";
+
 const browser = await chromium.launch();
-const context = await browser.newContext();
-const page = await context.newPage();
-await installMock(page);
 mkdirSync(OUT, { recursive: true });
 
 const rows = [];
+for (const theme of THEMES) {
+const context = await browser.newContext();
+await context.addInitScript(
+  ([k, v]) => window.localStorage.setItem(k, v),
+  [THEME_KEY, theme],
+);
+const page = await context.newPage();
+await installMock(page);
 for (const s of SCREENS) {
   await page.goto(`${BASE}${s.path}`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelectorAll(".animate-spin").length === 0, undefined, { timeout: 10_000 }).catch(() => {});
+  const applied = await page.evaluate(() => document.documentElement.dataset.theme);
+  if (applied !== theme) throw new Error(`${s.path}: expected data-theme=${theme}, got ${applied}`);
   const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  writeFileSync(join(OUT, `${s.name}.json`), JSON.stringify(result, null, 2));
+  writeFileSync(join(OUT, `${s.name}-${theme}.json`), JSON.stringify(result, null, 2));
   rows.push({
+    theme,
     screen: s.name,
     path: s.path,
     violations: result.violations.length,
@@ -111,7 +126,9 @@ for (const s of SCREENS) {
     axeVersion: result.testEngine.version,
     detail: result.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length })),
   });
-  console.log(`${s.path}: ${result.violations.length} violations, ${result.passes.length} passes`);
+  console.log(`[${theme}] ${s.path}: ${result.violations.length} violations, ${result.passes.length} passes`);
+}
+await context.close();
 }
 await browser.close();
 
@@ -130,12 +147,12 @@ const md = `# axe-core Accessibility Report — Item 3.6
 ${rows.map((r) => `| ${r.screen} | \`${r.path}\` | **${r.violations}** | ${r.passes} | ${r.incomplete.join(", ") || "—"} |`).join("\n")}
 
 ${rows.every((r) => r.violations === 0)
-  ? "All screens pass the automated WCAG A/AA rule set with zero violations."
+  ? "All screens pass the automated WCAG A/AA rule set with zero violations, in **both** the default dark theme and the light theme reached from the appearance toggle."
   : "See per-screen JSON for violation detail."}
 
 **\"Incomplete: color-contrast\"** means axe declined to auto-compute contrast over the \`color-mix()\`/translucent surfaces used by the badges and toasts. Those surfaces are computed directly — resolving each to real sRGB pixels and compositing the stack — in [contrast.md](contrast.md) (\`npm run axe:contrast\`): 0 failures, lowest ratio 4.97:1, consistent with the 2026-07-08 triage ([wcag_triage_2026-07-08.pdf](wcag_triage_2026-07-08.pdf)).
 
-Per-screen raw results: ${rows.map((r) => `\`${r.screen}.json\``).join(", ")}.
+Per-screen raw results: ${rows.map((r) => `\`${r.screen}-${r.theme}.json\``).join(", ")}.
 `;
 writeFileSync(join(OUT, "summary.md"), md);
 console.log(`\nWrote ${rows.length} JSON reports + summary.md to ${OUT}`);

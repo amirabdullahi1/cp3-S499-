@@ -1,7 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ApiError,
   getSystemConfig,
@@ -25,15 +27,29 @@ import {
   severityColor,
   SEVERITY_ORDER,
 } from "@/lib/format";
+import {
+  applyFilters,
+  ATTACK_OPTIONS,
+  DEFAULT_PAGE_SIZE,
+  dayCountsOf,
+  type DayRange,
+  IncidentFilterBar,
+  nextSort,
+  Pager,
+  SortableTh,
+  type SortKey,
+  type SortState,
+} from "@/components/incident-filters";
 
-const ATTACK_OPTIONS: AttackType[] = [
-  "brute_force_authentication",
-  "data_exfiltration",
-  "lateral_movement",
-  "privilege_escalation",
+const COLUMNS: { key: SortKey; label: string }[] = [
+  { key: "incident_id", label: "Incident ID" },
+  { key: "attack_type", label: "Type" },
+  { key: "severity", label: "Severity" },
+  { key: "detected_at", label: "Detected" },
+  { key: "source_ip", label: "Source IP" },
+  { key: "target_user", label: "Target" },
 ];
-const SEVERITY_OPTIONS: Severity[] = ["low", "medium", "high", "critical"];
-const PAGE_SIZE = 50;
+
 // The tallies/timeline corpus view is bounded to keep the marker count sane.
 const CORPUS_VIEW_LIMIT = 500;
 
@@ -48,11 +64,47 @@ export default function ThreatMapPage() {
 
   const [attackType, setAttackType] = useState<AttackType | "">("");
   const [severity, setSeverity] = useState<Severity | "">("");
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sort, setSort] = useState<SortState>(null);
+  // `/api/incidents` has no date parameter, so a chosen span is applied on the
+  // client over the corpus view the tallies and timeline already load.
+  const [dayRange, setDayRange] = useState<DayRange | null>(null);
 
+  // Month shown on the timeline. Held here (not in Timeline) so the controls
+  // can sit in the panel header, on the same line as the title.
+  const [monthIdx, setMonthIdx] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [refreshSec, setRefreshSec] = useState(15);
   const [paused, setPaused] = useState(false);
   const knownIds = useRef<Set<string> | null>(null);
+
+  const dayCounts = useMemo(() => dayCountsOf(all), [all]);
+
+  // `/api/incidents` offers neither a date nor a sort parameter, so either one
+  // switches the table onto the corpus view and pages it here. Sorting only
+  // the fetched page would reorder 25 rows and call it "sorted by severity",
+  // which is worse than not offering it.
+  const clientSide = dayRange !== null || sort !== null;
+  const clientRows = useMemo(
+    () =>
+      clientSide && all ? applyFilters(all, { attackType, severity, dayRange, sort }) : null,
+    [all, clientSide, dayRange, attackType, severity, sort],
+  );
+
+  const viewRows = clientSide
+    ? clientRows
+      ? clientRows.slice(offset, offset + pageSize)
+      : null
+    : rows;
+  const viewTotal = clientSide ? (clientRows?.length ?? 0) : total;
+  // Sorting/date filtering span only what the corpus view holds; say so rather
+  // than implying the whole corpus was ordered.
+  const partialView = clientSide && corpusTotal > (all?.length ?? 0);
+
+  const toggleSort = useCallback((key: SortKey) => {
+    setOffset(0);
+    setSort((cur) => nextSort(cur, key));
+  }, []);
 
   // Severity tallies + timeline come from the unfiltered corpus.
   useEffect(() => {
@@ -119,7 +171,7 @@ export default function ThreatMapPage() {
         })
         .catch(() => {});
       listIncidents({
-        limit: PAGE_SIZE,
+        limit: pageSize,
         offset,
         attack_type: attackType || undefined,
         severity: severity || undefined,
@@ -142,7 +194,7 @@ export default function ThreatMapPage() {
       alive = false;
       clearInterval(id);
     };
-  }, [refreshSec, attackType, severity, offset, paused]);
+  }, [refreshSec, attackType, severity, offset, pageSize, paused]);
 
   // Table view honours the active filters (server-side).
   useEffect(() => {
@@ -151,7 +203,7 @@ export default function ThreatMapPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(null);
     listIncidents({
-      limit: PAGE_SIZE,
+      limit: pageSize,
       offset,
       attack_type: attackType || undefined,
       severity: severity || undefined,
@@ -175,7 +227,7 @@ export default function ThreatMapPage() {
     return () => {
       alive = false;
     };
-  }, [attackType, severity, offset]);
+  }, [attackType, severity, offset, pageSize]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
@@ -253,8 +305,19 @@ export default function ThreatMapPage() {
       </div>
 
       {/* Timeline */}
-      <Panel label="Incident Timeline" className="rise" style={{ ["--d" as string]: "320ms" }}>
-        <Timeline incidents={all} />
+      <Panel
+        label="Incident Timeline"
+        className="rise"
+        style={{ ["--d" as string]: "320ms" }}
+        right={
+          <TimelineMonthNav
+            incidents={all}
+            monthIdx={monthIdx}
+            onChange={setMonthIdx}
+          />
+        }
+      >
+        <Timeline incidents={all} monthIdx={monthIdx} />
       </Panel>
 
       {/* Incident index */}
@@ -264,54 +327,44 @@ export default function ThreatMapPage() {
         style={{ ["--d" as string]: "380ms" }}
         right={
           <span className="mono text-xs text-faint">
-            {rows ? `${total} match${total === 1 ? "" : "es"}` : ""}
+            {viewRows ? `${viewTotal} match${viewTotal === 1 ? "" : "es"}` : ""}
           </span>
         }
       >
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="panel-label">Type</span>
-            <Select
-              aria-label="Filter by attack type"
-              value={attackType}
-              onChange={(e) => {
-                setAttackType(e.target.value as AttackType | "");
-                setOffset(0);
-              }}
-              className="w-48"
-            >
-              <option value="">All</option>
-              {ATTACK_OPTIONS.map((a) => (
-                <option key={a} value={a}>
-                  {attackLabel(a)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="panel-label">Severity</span>
-            <Select
-              aria-label="Filter by severity"
-              value={severity}
-              onChange={(e) => {
-                setSeverity(e.target.value as Severity | "");
-                setOffset(0);
-              }}
-              className="w-36"
-            >
-              <option value="">All</option>
-              {SEVERITY_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s[0].toUpperCase() + s.slice(1)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+        <IncidentFilterBar
+          attackType={attackType}
+          onAttackType={(v) => {
+            setAttackType(v);
+            setOffset(0);
+          }}
+          severity={severity}
+          onSeverity={(v) => {
+            setSeverity(v);
+            setOffset(0);
+          }}
+          dayRange={dayRange}
+          onDayRange={(v) => {
+            setDayRange(v);
+            setOffset(0);
+          }}
+          dayCounts={dayCounts}
+          pageSize={pageSize}
+          onPageSize={(v) => {
+            setPageSize(v);
+            setOffset(0);
+          }}
+        />
 
-        {rows === null ? (
+        {partialView && (
+          <p role="status" className="border-b border-line px-4 py-2 text-[0.6875rem] text-faint">
+            Sorting and date filtering cover the {all?.length ?? 0} incidents loaded
+            for this view, of {corpusTotal} in the corpus.
+          </p>
+        )}
+
+        {viewRows === null ? (
           error ? null : <StateBlock state="loading" />
-        ) : rows.length === 0 ? (
+        ) : viewRows.length === 0 ? (
           <StateBlock
             state="empty"
             title="No matching incidents"
@@ -325,21 +378,19 @@ export default function ThreatMapPage() {
               </caption>
               <thead>
                 <tr className="border-b border-line text-left">
-                  {["Incident ID", "Type", "Severity", "Detected", "Source IP", "Target"].map(
-                    (h) => (
-                      <th
-                        key={h}
-                        scope="col"
-                        className="px-4 py-2.5 col-head"
-                      >
-                        {h}
-                      </th>
-                    ),
-                  )}
+                  {COLUMNS.map((col) => (
+                    <SortableTh
+                      key={col.key}
+                      label={col.label}
+                      sortKey={col.key}
+                      sort={sort}
+                      onToggle={toggleSort}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((inc) => (
+                {viewRows.map((inc) => (
                   <tr
                     key={inc.incident_id}
                     className="group border-b border-line/60 transition-colors hover:bg-surface-2"
@@ -369,33 +420,14 @@ export default function ThreatMapPage() {
             </table>
           </div>
         )}
-        {rows && total > PAGE_SIZE && (
-          <nav
-            aria-label="Incident index pages"
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5"
-          >
-            <span className="mono text-xs text-muted">
-              Showing {offset + 1}–{offset + rows.length} of {total}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                className="px-3 py-1 text-xs"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-              >
-                ‹ Prev
-              </Button>
-              <Button
-                variant="ghost"
-                className="px-3 py-1 text-xs"
-                disabled={offset + PAGE_SIZE >= total}
-                onClick={() => setOffset(offset + PAGE_SIZE)}
-              >
-                Next ›
-              </Button>
-            </div>
-          </nav>
+        {viewRows && (
+          <Pager
+            offset={offset}
+            shown={viewRows.length}
+            total={viewTotal}
+            pageSize={pageSize}
+            onOffset={setOffset}
+          />
         )}
       </Panel>
     </div>
@@ -404,80 +436,381 @@ export default function ThreatMapPage() {
 
 /* --- Timeline ------------------------------------------------------------- */
 
-function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
-  // Esc hides the hover/focus tooltips without moving focus (1.4.13);
-  // moving the pointer or refocusing a marker brings them back.
+/** One incident plotted on the timeline. */
+type TimelinePoint = {
+  id: string;
+  at: number; // epoch ms
+  x: number; // 0-100 within its own day column
+  color: string;
+  severity: string;
+  attack_type: string;
+  detected_at: string;
+};
+
+/** Several incidents too close together to be separate targets. */
+type Cluster = { x: number; points: TimelinePoint[] };
+
+const LANE_H = 36; // fits a wrapped two-line label
+/** Marker footprint: a 26px disc + 2px gap + up to two digits. Fixed so a mark
+ * can be clamped inside its day column without measuring every one. */
+const MARK_DISC = 26;
+const MARK_W = MARK_DISC + 2 + 12;
+const MIN_TARGET_PX = MARK_W; // WCAG 2.5.8 minimum target size
+const HIDE_DELAY_MS = 320; // generous enough to cross from a marker onto its card
+
+/** Severity is encoded by SHAPE as well as colour, so the chart never relies
+ * on colour alone (WCAG 1.4.1). Shapes escalate in visual weight. */
+/** Marker fill = severity. Shape is no longer a severity code: the marker
+ * draws the lane's own attack icon, so a mark is identified by the same glyph
+ * that titles its row. Severity stays colour here and is carried as *text* by
+ * the hover card, the four severity tallies above the chart, and the incident
+ * index below it — the same "equivalent mechanism" argument already documented
+ * for this chart's 2.5.8 target sizing (WCAG 1.4.1).
+ */
+
+/** Vector icons. Solid silhouettes, not line art: at 16px on a dark panel a
+ * filled shape reads instantly where thin strokes turn to mush. */
+function AttackIcon({ type, size = 18 }: { type: string; size?: number }) {
+  const p = {
+    viewBox: "0 0 16 16",
+    fill: "currentColor",
+    width: size,
+    height: size,
+    className: "shrink-0",
+    "aria-hidden": true,
+  };
+  // Four deliberately different SILHOUETTES, not four variations on
+  // block-plus-arrow: at 18px an outline is all you get, so a document-and-arrow
+  // and a host-and-arrow read as the same mark. Rounded block / stacked bands /
+  // barbell / chevrons stay apart from each other at a glance.
+  switch (type) {
+    case "brute_force_authentication": // padlock — repeated attempts at a lock
+      return (
+        <svg {...p}>
+          <path d="M5 7V5.5a3 3 0 0 1 6 0V7h.5A1.5 1.5 0 0 1 13 8.5v4A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7zm1.5 0h3V5.5a1.5 1.5 0 0 0-3 0z" />
+        </svg>
+      );
+    case "data_exfiltration": // datastore with records leaving it
+      return (
+        <svg {...p}>
+          <ellipse cx="6" cy="3.3" rx="4.5" ry="1.8" />
+          <path d="M1.5 5.1v2.4c0 1 2 1.8 4.5 1.8s4.5-.8 4.5-1.8V5.1C9.4 5.9 7.8 6.2 6 6.2s-3.4-.3-4.5-1.1z" />
+          <path d="M1.5 9.1v2.4c0 1 2 1.8 4.5 1.8h.6v-1.6H6c-1.8 0-3.4-.4-4.5-1.1z" />
+          <path d="M11.7 9.4 15.2 12l-3.5 2.6v-1.8H8.4v-1.6h3.3z" />
+        </svg>
+      );
+    case "lateral_movement": // one host reached from another
+      return (
+        <svg {...p}>
+          <circle cx="3.3" cy="8" r="2.7" />
+          <circle cx="12.7" cy="8" r="2.7" />
+          <path d="M6.2 7.2h3.6v1.6H6.2z" />
+        </svg>
+      );
+    case "privilege_escalation": // climbing to higher rights
+      return (
+        <svg {...p}>
+          <path d="M8 1.6 14.4 8l-1.7 1.7L8 5l-4.7 4.7L1.6 8z" />
+          <path d="M8 7.3l6.4 6.4-1.7 1.7L8 10.7l-4.7 4.7-1.7-1.7z" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+const MS_DAY = 86_400_000;
+const dayKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+const monthKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth()}`;
+};
+
+/** Months that actually contain incidents — the picker only offers periods
+ * with something to show. Shared by the header control and the chart so they
+ * can never disagree about which month index means what. */
+function monthsWithIncidents(incidents: IncidentListItem[] | null) {
+  const seen = new Map<string, number>();
+  for (const i of incidents ?? []) {
+    const at = new Date(i.detected_at).getTime();
+    if (Number.isNaN(at)) continue;
+    if (!seen.has(monthKey(at))) seen.set(monthKey(at), at);
+  }
+  return [...seen.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .map(([key, at]) => ({
+      key,
+      at,
+      label: new Date(at).toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+      }),
+    }));
+}
+
+/** ‹ month › — lives in the panel header, on the title's line. */
+function TimelineMonthNav({
+  incidents,
+  monthIdx,
+  onChange,
+}: {
+  incidents: IncidentListItem[] | null;
+  monthIdx: number | null;
+  onChange: (i: number) => void;
+}) {
+  const months = useMemo(() => monthsWithIncidents(incidents), [incidents]);
+  if (months.length === 0) return null;
+  const idx = Math.min(monthIdx ?? months.length - 1, months.length - 1);
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        className="px-2 py-1 text-sm leading-none"
+        aria-label="Previous month"
+        disabled={idx <= 0}
+        onClick={() => onChange(Math.max(0, idx - 1))}
+      >
+        ‹
+      </Button>
+      <Select
+        aria-label="Month shown on the timeline"
+        className="w-40"
+        value={String(idx)}
+        onChange={(e) => onChange(Number(e.target.value))}
+      >
+        {months.map((m, i) => (
+          <option key={m.key} value={i}>
+            {m.label}
+          </option>
+        ))}
+      </Select>
+      <Button
+        variant="ghost"
+        className="px-2 py-1 text-sm leading-none"
+        aria-label="Next month"
+        disabled={idx >= months.length - 1}
+        onClick={() => onChange(Math.min(months.length - 1, idx + 1))}
+      >
+        ›
+      </Button>
+    </div>
+  );
+}
+
+/** A timeline hover/click card, rendered into <body> rather than into the
+ * chart.
+ *
+ * The day row scrolls horizontally, and CSS makes that a vertical scroll
+ * container too: per CSS Overflow 3 §3.1 a `visible` value computes to `auto`
+ * when the other axis is not visible. A card parented inside that row both
+ * grew its scrollHeight past its 204px clientHeight — the phantom second
+ * scrollbar — and got clipped at the same edge, which is why capping and
+ * flipping the card only ever moved the symptom. Portalling removes the card
+ * from the scroll container, so its height stops mattering entirely.
+ */
+function FloatingCard({
+  anchor,
+  onMouseEnter,
+  onMouseLeave,
+  focusOnMount = false,
+  className = "",
+  children,
+}: {
+  anchor: DOMRect | null;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  focusOnMount?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  // Measure once mounted, then place: above the marker when there is room,
+  // below otherwise, clamped into the viewport on both axes.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !anchor) return;
+    const { width: w, height: h } = el.getBoundingClientRect();
+    const GAP = 8;
+    let top = anchor.top - h - GAP;
+    if (top < GAP) top = Math.min(anchor.bottom + GAP, window.innerHeight - h - GAP);
+    setPos({
+      top: Math.max(GAP, top),
+      left: Math.min(
+        Math.max(GAP, anchor.left + anchor.width / 2 - w / 2),
+        window.innerWidth - w - GAP,
+      ),
+    });
+  }, [anchor]);
+
+  // Opening a cluster list moves focus into it and returns focus to the
+  // marker on close — the card is no longer in tab order where it is drawn.
+  useEffect(() => {
+    if (!focusOnMount) return;
+    const previous = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("a, button")?.focus();
+    return () => previous?.focus?.();
+  }, [focusOnMount]);
+
+  if (typeof document === "undefined" || !anchor) return null;
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      data-timeline-card
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      style={{ position: "fixed", top: pos?.top ?? 0, left: pos?.left ?? 0 }}
+      className={`z-[60] flex max-h-[min(20rem,60vh)] w-max max-w-80 flex-col rounded-sm border border-line-bright bg-surface text-left shadow-xl ${
+        pos ? "" : "invisible"
+      } ${className}`}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+function Timeline({
+  incidents,
+  monthIdx,
+}: {
+  incidents: IncidentListItem[] | null;
+  monthIdx: number | null;
+}) {
   const [tipsDismissed, setTipsDismissed] = useState(false);
-  // Lane assignment needs the track's real pixel width: WCAG 2.5.8 is a
-  // pixel rule, and percentage positions alone can't tell us whether two
-  // markers' 24px targets overlap (they always do at 320px, never at 1400px).
-  const [trackWidth, setTrackWidth] = useState(0);
+  const [activeTip, setActiveTip] = useState<string | null>(null);
+  // Cards are placed from the anchor's viewport rect, so any scroll makes the
+  // rect stale — see the scroll listener below.
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [openCluster, setOpenCluster] = useState<string | null>(null);
+  const [colWidth, setColWidth] = useState(0);
+
+  // Closing is delayed so the pointer can cross from a marker onto its card;
+  // entering the card cancels the pending close (WCAG 1.4.13 hoverable).
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTipFor = useCallback((key: string, el?: HTMLElement | null) => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (el) setAnchor(el.getBoundingClientRect());
+    setActiveTip(key);
+  }, []);
+  const scheduleHide = useCallback(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setActiveTip(null), HIDE_DELAY_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+
+  // Column width drives clustering, which is a pixel rule. Callback ref: the
+  // track only mounts once incidents load, so a mount-time effect would
+  // measure a null ref.
   const observerRef = useRef<ResizeObserver | null>(null);
-  // Callback ref, not useRef+useEffect: the track only mounts once incidents
-  // have loaded (the component returns a StateBlock before then), so a
-  // mount-time effect would find a null ref and never measure anything.
-  const setTrackRef = useCallback((el: HTMLDivElement | null) => {
+  const setColRef = useCallback((el: HTMLDivElement | null) => {
     observerRef.current?.disconnect();
     observerRef.current = null;
     if (!el) return;
-    setTrackWidth(el.getBoundingClientRect().width);
-    const ro = new ResizeObserver(([entry]) => setTrackWidth(entry.contentRect.width));
+    setColWidth(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver(([e]) => setColWidth(e.contentRect.width));
     ro.observe(el);
     observerRef.current = ro;
   }, []);
+
+  useEffect(() => {
+    if (!openCluster) return;
+    const close = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!t.closest("[data-cluster]") && !t.closest("[data-timeline-card]"))
+        setOpenCluster(null);
+    };
+    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && setOpenCluster(null);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [openCluster]);
+
+  // Scroll the timeline OR read a card, never both: scrolling anywhere but
+  // inside the card itself dismisses it at once, so a fixed card can never
+  // drift away from the marker it describes. The card's own list is exempt
+  // (and `overscroll-contain` stops it chaining into the timeline row).
+  useEffect(() => {
+    if (!activeTip && !openCluster) return;
+    const dismiss = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("[data-timeline-card]")) return;
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      setActiveTip(null);
+      setOpenCluster(null);
+    };
+    window.addEventListener("scroll", dismiss, { capture: true, passive: true });
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("scroll", dismiss, { capture: true });
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [activeTip, openCluster]);
+
+  const newestAt = useMemo(
+    () => points_newest(incidents),
+    [incidents],
+  );
+
   const points = useMemo(() => {
-    if (!incidents || incidents.length === 0) return [];
-    const times = incidents
-      .map((i) => new Date(i.detected_at).getTime())
-      .filter((t) => !Number.isNaN(t));
-    if (times.length === 0) return [];
-    const min = Math.min(...times);
-    const max = Math.max(...times);
-    const span = max - min || 1;
+    if (!incidents) return [] as TimelinePoint[];
     return incidents
       .map((i) => {
-        const t = new Date(i.detected_at).getTime();
-        if (Number.isNaN(t)) return null;
+        const at = new Date(i.detected_at).getTime();
+        if (Number.isNaN(at)) return null;
+        const d = new Date(at);
+        const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
         return {
           id: i.incident_id,
-          x: ((t - min) / span) * 100,
+          at,
+          x: ((at - midnight) / MS_DAY) * 100, // position within its own day
           color: severityColor(i.severity),
           severity: i.severity,
           attack_type: i.attack_type,
           detected_at: i.detected_at,
         };
       })
-      .filter(Boolean) as {
-      id: string;
-      x: number;
-      color: string;
-      severity: string;
-      attack_type: string;
-      detected_at: string;
-    }[];
+      .filter(Boolean) as TimelinePoint[];
   }, [incidents]);
 
-  // Markers closer together than the 24px minimum target size are stacked into
-  // additional rows instead of overlapping (WCAG 2.5.8). Stacking keeps every
-  // marker at its true timestamp -- nudging them apart horizontally would
-  // misrepresent when the incident happened.
-  const TARGET_PX = 24;
-  // Lane pitch must exceed the marker height (h-8 = 32px) or vertically
-  // adjacent targets still intersect.
-  const LANE_PX = 34;
-  // Distance from the top of the track to the time axis. Leader lines measure
-  // back to it, so it has to be shared rather than hard-coded in two places.
-  const AXIS_Y = 16;
-  // Cap the stack: an extreme burst (25 incidents inside a minute on a
-  // day-long axis) would otherwise grow the track to ~850px. Past the cap
-  // markers may overlap again; the incident table below is the equivalent
-  // access path for those (WCAG 2.5.8 "Equivalent" exception).
-  const MAX_LANES = 6;
-  const laned = laneAssign(points, trackWidth, TARGET_PX, MAX_LANES);
-  const laneCount = laned.reduce((n, p) => Math.max(n, p.lane + 1), 1);
+  const months = useMemo(() => monthsWithIncidents(incidents), [incidents]);
+
+  // Default to the most recent month with data.
+  const activeMonth = months.length
+    ? months[Math.min(monthIdx ?? months.length - 1, months.length - 1)]
+    : null;
+
+  // One column per day that has incidents in the selected month.
+  const columns = useMemo(() => {
+    if (!activeMonth) return [] as { key: string; at: number; points: TimelinePoint[] }[];
+    const inMonth = points.filter((p) => monthKey(p.at) === activeMonth.key);
+    const byDay = new Map<string, TimelinePoint[]>();
+    for (const p of inMonth) {
+      const k = dayKey(p.at);
+      const list = byDay.get(k);
+      if (list) list.push(p);
+      else byDay.set(k, [p]);
+    }
+    return [...byDay.entries()]
+      .map(([key, pts]) => ({ key, at: Math.min(...pts.map((p) => p.at)), points: pts }))
+      .sort((a, b) => a.at - b.at);
+  }, [points, activeMonth]);
 
   if (!incidents) return <StateBlock state="loading" />;
-  if (points.length === 0)
+  if (points.length === 0 || !activeMonth)
     return (
       <div className="px-4 py-8 text-center text-sm text-muted">
         No timestamped incidents to plot.
@@ -486,134 +819,432 @@ function Timeline({ incidents }: { incidents: IncidentListItem[] | null }) {
 
   return (
     <div
-      className="overflow-x-clip px-4 pb-6 pt-24"
+      className="px-4 pb-3 pt-3"
       onKeyDown={(e) => {
-        if (e.key === "Escape") setTipsDismissed(true);
+        if (e.key === "Escape") {
+          setTipsDismissed(true);
+          setOpenCluster(null);
+        }
       }}
       onMouseMove={() => tipsDismissed && setTipsDismissed(false)}
       onFocusCapture={() => tipsDismissed && setTipsDismissed(false)}
     >
-      <div
-        ref={setTrackRef}
-        className="relative"
-        style={{ height: Math.max(48, laneCount * LANE_PX + 16) }}
-      >
-        <div className="absolute inset-x-0 h-px bg-line-bright" style={{ top: AXIS_Y }} />
-        {laned.map((p, i) => {
-          // Keep the tooltip inside the card near the edges.
-          const align = p.x < 14 ? "left" : p.x > 86 ? "right" : "center";
-          const tipPos =
-            align === "left"
-              ? "left-0"
-              : align === "right"
-                ? "right-0"
-                : "left-1/2 -translate-x-1/2";
-          return (
-            <Link
-              key={`${p.id}-${i}`}
-              href={`/reasoning/${encodeURIComponent(p.id)}`}
-              aria-label={`${p.id}, ${attackLabel(p.attack_type)}, ${p.severity}, ${formatTimestamp(p.detected_at)}`}
-              className="group absolute z-0 flex -translate-x-1/2 items-center justify-center px-3 hover:z-20 focus-visible:z-20"
-              style={{ left: `${p.x}%`, top: p.lane * LANE_PX }}
+      <div className="flex">
+        {/* Lane labels — the category encoding, always visible. */}
+        <div className="w-44 shrink-0">
+          <div className="h-9 border-b-2 border-line-bright" />
+          {ATTACK_OPTIONS.map((type) => (
+            <div
+              key={type}
+              className="relative flex items-center gap-2 border-b border-line/50 pr-3"
+              style={{ height: LANE_H }}
             >
-              {/* Leader line: stacked markers sit below the axis, so a faint
-                  vertical rule ties each one back to its actual point in time.
-                  Lane 0 already straddles the axis and needs none. */}
-              {p.lane > 0 && (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute bottom-full left-1/2 w-px -translate-x-1/2 bg-line-bright opacity-40 transition-opacity group-hover:opacity-90 group-focus-visible:opacity-90"
-                  style={{ height: p.lane * LANE_PX - AXIS_Y }}
-                />
-              )}
-              {/* Marker */}
+              {/* Left accent bar: the same device the severity tally cards
+                  use, so the timeline reads as part of the console rather than
+                  as a generic zebra-striped table. */}
               <span
-                className="block w-0.75 rounded-full transition-transform duration-150 group-hover:scale-y-125"
-                style={{
-                  height: 32,
-                  background: p.color,
-                  boxShadow: `0 0 10px -1px ${p.color}`,
-                }}
+                aria-hidden
+                className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-line-bright"
               />
-              {/* Styled, clickable tooltip — revealed on hover/focus */}
-              <span
-                role="tooltip"
-                className={`absolute bottom-full z-30 w-max max-w-60 origin-bottom scale-95 pb-2.5 opacity-0 transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${tipPos} ${
-                  tipsDismissed ? "hidden" : ""
-                }`}
-              >
-                <span className="relative block rounded-sm border border-line-bright bg-surface px-3 py-2 shadow-xl backdrop-blur-md">
-                <span className="flex items-center gap-2">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ background: p.color, boxShadow: `0 0 7px 0 ${p.color}` }}
-                  />
-                  <span className="mono text-xs font-semibold text-accent">{p.id}</span>
-                  <span
-                    className="mono text-[0.625rem] font-semibold uppercase tracking-[0.08em]"
-                    style={{ color: p.color }}
-                  >
-                    {p.severity}
-                  </span>
-                </span>
-                <span className="mono mt-1 block text-[0.6875rem] text-muted">
-                  {formatTimestamp(p.detected_at)}
-                </span>
-                <span className="mt-1.5 block text-[0.6875rem] font-semibold text-accent">
-                  View reasoning trace ›
-                </span>
-                {/* Caret */}
-                <span
-                  aria-hidden
-                  className={`absolute top-full h-2 w-2 -translate-y-1 rotate-45 border-b border-r border-line-bright bg-surface ${
-                    align === "left"
-                      ? "left-3"
-                      : align === "right"
-                        ? "right-3"
-                        : "left-1/2 -translate-x-1/2"
-                  }`}
-                />
-                </span>
+              <span className="pl-2 text-muted">
+                <AttackIcon type={type} />
               </span>
-            </Link>
-          );
-        })}
-      </div>
-      <div className="mt-2 flex justify-between font-mono text-[0.625rem] uppercase tracking-[0.14em] text-faint">
-        <span>earliest</span>
-        <span>latest</span>
+              {/* Wraps rather than truncating: "Privilege Escalation" must
+                  stay readable (and is the label AT users hear). */}
+              <span className="flex-1 text-xs leading-tight text-muted">
+                {attackLabel(type)}
+              </span>
+              <span className="mono text-[0.6875rem] tabular-nums text-faint">
+                {points.filter((p) => p.attack_type === type && monthKey(p.at) === activeMonth.key).length}
+              </span>
+            </div>
+          ))}
+          <div className="h-6 border-t border-line/50" />
+        </div>
+
+        {/* One column per day */}
+        {/* Days far apart stay adjacent columns (no empty filler), so a gap
+            marker is drawn between non-consecutive days. Columns keep a
+            minimum width and the row scrolls rather than squeezing markers
+            below their 24px target. */}
+        <div className="flex flex-1 overflow-x-auto">
+          {columns.map((col, colIdx) => {
+            const dayLabel = new Date(col.at).toLocaleDateString(undefined, {
+              weekday: "short",
+              day: "numeric",
+            });
+            const dayKeyStr = `day:${col.key}`;
+            const dayTipOpen = activeTip === dayKeyStr && !tipsDismissed;
+            const prev = columns[colIdx - 1];
+            const gapDays = prev
+              ? Math.round(
+                  (new Date(col.at).setHours(0, 0, 0, 0) -
+                    new Date(prev.at).setHours(0, 0, 0, 0)) /
+                    MS_DAY,
+                ) - 1
+              : 0;
+            return (
+              <div
+                key={col.key}
+                ref={colIdx === 0 ? setColRef : undefined}
+                className={`relative min-w-[220px] flex-1 ${
+                  gapDays > 0
+                    ? "border-l-2 border-dashed border-accent-dim"
+                    : "border-l-2 border-line-bright"
+                }`}
+                title={
+                  gapDays > 0
+                    ? `${gapDays} day${gapDays === 1 ? "" : "s"} with no incidents before this column`
+                    : undefined
+                }
+              >
+                {gapDays > 0 && (
+                  <span className="mono absolute -left-px top-0 z-10 -translate-x-1/2 rounded-sm border border-line-bright bg-surface px-1 text-[0.625rem] text-faint">
+                    +{gapDays}d
+                  </span>
+                )}
+                {/* Date column header — hover for the whole day's tally. */}
+                <div
+                  className="flex h-9 items-center justify-center border-b-2 border-line-bright"
+                  onMouseEnter={(e) => showTipFor(dayKeyStr, e.currentTarget)}
+                  onMouseLeave={scheduleHide}
+                >
+                  <button
+                    type="button"
+                    onFocus={(e) => showTipFor(dayKeyStr, e.currentTarget)}
+                    onBlur={scheduleHide}
+                    aria-label={`${dayLabel}: ${col.points.length} incidents`}
+                    className="mono rounded-[3px] px-2 py-1 text-xs font-semibold text-muted underline decoration-line-bright decoration-dotted underline-offset-4 transition-colors hover:text-text hover:decoration-accent focus-visible:text-text"
+                  >
+                    {dayLabel}
+                    <span className="ml-1 text-[0.625rem] text-faint">({col.points.length})</span>
+                  </button>
+                  {dayTipOpen && (
+                    <FloatingCard
+                      anchor={anchor}
+                      onMouseEnter={() => showTipFor(dayKeyStr)}
+                      onMouseLeave={scheduleHide}
+                      className="p-2"
+                    >
+                      <span className="panel-label mb-1 block shrink-0 px-1">
+                        {col.points.length} incidents ·{" "}
+                        {new Date(col.at).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </span>
+                      <span className="block min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        {[...col.points]
+                          .sort((a, b) => a.at - b.at)
+                          .map((cp) => (
+                            <Link
+                              key={cp.id}
+                              href={`/reasoning/${encodeURIComponent(cp.id)}`}
+                              className="flex items-center gap-2 rounded-[2px] px-1 py-1 hover:bg-surface-2"
+                            >
+                              <span
+                                aria-hidden
+                                className={"h-2 w-2 shrink-0 rounded-full"}
+                                style={{ background: cp.color }}
+                              />
+                              <span className="mono flex-1 truncate text-[0.6875rem] text-accent">
+                                {cp.id}
+                              </span>
+                              <span className="mono text-[0.625rem] text-muted">
+                                {formatTimestamp(cp.detected_at)}
+                              </span>
+                            </Link>
+                          ))}
+                      </span>
+                    </FloatingCard>
+                  )}
+                </div>
+
+                {/* Lanes */}
+                {ATTACK_OPTIONS.map((type) => {
+                  const clusters = clusterPoints(
+                    col.points.filter((p) => p.attack_type === type),
+                    colWidth,
+                    MIN_TARGET_PX,
+                  );
+                  return (
+                    <div
+                      key={type}
+                      className="relative border-b border-line/50"
+                      style={{ height: LANE_H }}
+                    >
+                      {clusters.length === 0 && (
+                        <span className="mono absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.625rem] text-faint">
+                          none
+                        </span>
+                      )}
+                      {clusters.map((cluster, i) => {
+                        const lead = cluster.points[0];
+                        const isCluster = cluster.points.length > 1;
+                        const key = `${col.key}:${type}:${i}`;
+                        const isOpen = openCluster === key;
+                        const showTip = activeTip === key && !tipsDismissed && !isOpen;
+                        const windowLabel = `${formatTimestamp(cluster.points[0].detected_at)} – ${formatTimestamp(
+                          cluster.points[cluster.points.length - 1].detected_at,
+                        )}`;
+                        const isNewest = cluster.points.some((cp) => cp.at === newestAt);
+                        const worst = cluster.points.reduce((a, b) =>
+                          SEVERITY_ORDER.indexOf(a.severity.toLowerCase() as Severity) <=
+                          SEVERITY_ORDER.indexOf(b.severity.toLowerCase() as Severity)
+                            ? a
+                            : b,
+                        );
+                        const handlers = {
+                          onMouseEnter: (e: { currentTarget: HTMLElement }) =>
+                            showTipFor(key, e.currentTarget),
+                          onMouseLeave: scheduleHide,
+                          onFocus: (e: { currentTarget: HTMLElement }) =>
+                            showTipFor(key, e.currentTarget),
+                          onBlur: scheduleHide,
+                        };
+                        // Centred on the incident's own start time, but never
+                        // allowed past either border of the day it belongs to.
+                        const markerStyle = {
+                          left: `clamp(0px, calc(${cluster.x}% - ${MARK_W / 2}px), calc(100% - ${MARK_W}px))`,
+                        };
+                        const markerClass = `group absolute top-1/2 flex h-6 -translate-y-1/2 items-center justify-center ${
+                          showTip || isOpen ? "z-40" : "z-0"
+                        }`;
+
+                        const glyphColor = (isCluster ? worst : lead).color;
+                        // A cluster is the SAME mark as a single incident —
+                        // same shape, colour and halo — just stacked, so it
+                        // reads as "more of this" rather than as a different
+                        // kind of object. The count sits inside either way.
+                        const glyph = (
+                          <span
+                            className="flex items-center gap-[2px] transition-transform duration-150 group-hover:scale-110"
+                            style={{ color: glyphColor }}
+                          >
+                            {/* The disc gives each mark a defined edge against
+                                the lane, which a bare glyph lacked. A drawn
+                                ring, not a glow — a soft halo read as a smudge
+                                behind the icon. The fill is the page ground
+                                rather than the lane, so the circle reads as an
+                                object sitting on the row. */}
+                            <span
+                              className="flex shrink-0 items-center justify-center rounded-full"
+                              style={{
+                                height: MARK_DISC,
+                                width: MARK_DISC,
+                                background: "var(--color-bg)",
+                                border: `1.5px solid ${glyphColor}`,
+                              }}
+                            >
+                              <AttackIcon type={type} size={16} />
+                            </span>
+                            <span className="mono w-[12px] text-left text-[0.6875rem] font-bold leading-none tabular-nums">
+                              {cluster.points.length}
+                            </span>
+                            {isNewest && (
+                              // Decorative only — must never intercept the
+                              // pointer, or the newest marker loses its card.
+                              <span
+                                aria-hidden
+                                className="live-dot pointer-events-none absolute -left-[3px] h-8 w-8 rounded-full"
+                                style={{ boxShadow: `0 0 0 1.5px ${glyphColor}55` }}
+                              />
+                            )}
+                          </span>
+                        );
+
+                        // Hover card. Rendered only while active so an
+                        // invisible box can never swallow a neighbour's
+                        // pointer events, and it keeps itself open on hover.
+                        const card = showTip && (
+                          <FloatingCard
+                            anchor={anchor}
+                            onMouseEnter={() => showTipFor(key)}
+                            onMouseLeave={scheduleHide}
+                            className="px-3 py-2"
+                          >
+                            <span className="panel-label block">{attackLabel(type)}</span>
+                              {isCluster ? (
+                                <>
+                                  <span className="mono mt-1 block text-xs text-muted">
+                                    {cluster.points.length} incidents · {windowLabel}
+                                  </span>
+                                  {/* The list is right here on hover — no click
+                                      needed; each row goes to its own trace. */}
+                                  <span className="mt-1.5 block min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                                    {cluster.points.map((cp) => (
+                                      <Link
+                                        key={cp.id}
+                                        href={`/reasoning/${encodeURIComponent(cp.id)}`}
+                                        className="flex items-center gap-2 rounded-[2px] px-1 py-1 hover:bg-surface-2"
+                                      >
+                                        <span
+                                          aria-hidden
+                                          className={"h-2 w-2 shrink-0 rounded-full"}
+                                          style={{ background: cp.color }}
+                                        />
+                                        <span className="mono flex-1 truncate text-xs text-accent">
+                                          {cp.id}
+                                        </span>
+                                        <span className="mono text-[0.6875rem] text-muted">
+                                          {formatTimestamp(cp.detected_at)}
+                                        </span>
+                                      </Link>
+                                    ))}
+                                  </span>
+                                </>
+                              ) : (
+                                // Portalled out of the marker's <Link>, so the
+                                // card carries its own link to the trace.
+                                <Link
+                                  href={`/reasoning/${encodeURIComponent(lead.id)}`}
+                                  className="block"
+                                >
+                                  <span className="mono mt-1 block text-xs font-semibold text-accent">
+                                    {lead.id}
+                                  </span>
+                                  <span
+                                    className="mono mt-0.5 block text-[0.625rem] font-semibold uppercase tracking-[0.08em]"
+                                    style={{ color: lead.color }}
+                                  >
+                                    {lead.severity}
+                                  </span>
+                                  <span className="mono mt-1 block text-[0.6875rem] text-muted">
+                                    {formatTimestamp(lead.detected_at)}
+                                  </span>
+                                  <span className="mt-1.5 block text-[0.6875rem] font-semibold text-accent">
+                                    View reasoning trace ›
+                                  </span>
+                                </Link>
+                              )}
+                          </FloatingCard>
+                        );
+
+                        if (!isCluster) {
+                          return (
+                            <Link
+                              key={`${lead.id}-${i}`}
+                              href={`/reasoning/${encodeURIComponent(lead.id)}`}
+                              aria-label={`${lead.id}, ${attackLabel(lead.attack_type)}, ${lead.severity}, ${formatTimestamp(lead.detected_at)}`}
+                              className={markerClass}
+                              style={{ ...markerStyle, width: MARK_W }}
+                              {...handlers}
+                            >
+                              {glyph}
+                              {card}
+                            </Link>
+                          );
+                        }
+
+                        return (
+                          <span
+                            key={`${lead.id}-${i}`}
+                            data-cluster
+                            className={markerClass}
+                            style={{ ...markerStyle, width: MARK_W }}
+                            {...handlers}
+                          >
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              aria-label={`${cluster.points.length} ${attackLabel(type)} incidents between ${windowLabel}. Show the list.`}
+                              onClick={() => setOpenCluster(isOpen ? null : key)}
+                              className="flex h-6 min-w-6 items-center justify-center"
+                            >
+                              {glyph}
+                            </button>
+                            {card}
+                            {isOpen && (
+                              <FloatingCard anchor={anchor} focusOnMount className="p-2">
+                                <span className="panel-label mb-1 block px-1">
+                                  {cluster.points.length} incidents · {windowLabel}
+                                </span>
+                                <span className="block min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                                  {cluster.points.map((cp) => (
+                                    <Link
+                                      key={cp.id}
+                                      href={`/reasoning/${encodeURIComponent(cp.id)}`}
+                                      className="flex items-center gap-2 rounded-[2px] px-1 py-1 hover:bg-surface-2"
+                                    >
+                                      <span
+                                        aria-hidden
+                                        className={"h-2 w-2 shrink-0 rounded-full"}
+                                        style={{ background: cp.color }}
+                                      />
+                                      <span className="mono flex-1 truncate text-[0.6875rem] text-accent">
+                                        {cp.id}
+                                      </span>
+                                      <span className="mono text-[0.625rem] text-muted">
+                                        {formatTimestamp(cp.detected_at)}
+                                      </span>
+                                    </Link>
+                                  ))}
+                                </span>
+                              </FloatingCard>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+
+                {/* Per-column hour ticks: each column is its own 24h day. */}
+                {/* Each column is one whole day, 00:00 -> 24:00. Ticks were
+                    9px (the smallest text in the app); 10px matches the rest
+                    of the numeric chrome and stays legible. */}
+                <div className="relative h-6 border-t border-line/50">
+                  {/* No 24:00 tick: it would collide with the next column's
+                      00:00 (they are the same instant). */}
+                  {[0, 6, 12, 18].map((h) => (
+                    <span
+                      key={h}
+                      aria-hidden
+                      className="mono absolute top-1 text-[0.625rem] tabular-nums text-faint"
+                      style={{
+                        left: `${(h / 24) * 100}%`,
+                        transform: h === 0 ? "translateX(0)" : "translateX(-50%)",
+                      }}
+                    >
+                      {String(h).padStart(2, "0")}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
 }
 
+/** Timestamp of the most recent incident, so the live console can privilege it. */
+function points_newest(incidents: IncidentListItem[] | null): number {
+  let max = -Infinity;
+  for (const i of incidents ?? []) {
+    const t = new Date(i.detected_at).getTime();
+    if (!Number.isNaN(t) && t > max) max = t;
+  }
+  return max;
+}
 
-/** Greedy lane packing: walk markers left-to-right and drop each into the
- * first row whose previous marker is at least `minPx` away, so no two
- * targets overlap (WCAG 2.5.8 spacing). Falls back to a single lane before
- * the track has been measured. */
-function laneAssign<T extends { x: number }>(
-  points: T[],
+/** Group markers closer together than `minPx` so no two targets overlap
+ * (WCAG 2.5.8 spacing) — the same threshold Grafana clusters annotations at. */
+function clusterPoints(
+  points: TimelinePoint[],
   trackWidth: number,
   minPx: number,
-  maxLanes: number,
-): (T & { lane: number })[] {
-  const order = points
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => a.p.x - b.p.x);
-  const lastXByLane: number[] = [];
-  const lanes = new Array<number>(points.length).fill(0);
-  for (const { p, i } of order) {
-    if (!trackWidth) break;
-    const px = (p.x / 100) * trackWidth;
-    let lane = lastXByLane.findIndex((last) => px - last >= minPx);
-    if (lane === -1) lane = lastXByLane.length;
-    if (lane >= maxLanes) {
-      // Out of rows: reuse the emptiest (oldest) lane rather than growing.
-      lane = lastXByLane.indexOf(Math.min(...lastXByLane));
-    }
-    lastXByLane[lane] = px;
-    lanes[i] = lane;
+): Cluster[] {
+  if (points.length === 0) return [];
+  const sorted = [...points].sort((a, b) => a.x - b.x);
+  if (!trackWidth) return sorted.map((p) => ({ x: p.x, points: [p] }));
+  const out: Cluster[] = [];
+  for (const p of sorted) {
+    const last = out[out.length - 1];
+    const lastPx = last ? (last.x / 100) * trackWidth : -Infinity;
+    if (last && (p.x / 100) * trackWidth - lastPx < minPx) last.points.push(p);
+    else out.push({ x: p.x, points: [p] });
   }
-  return points.map((p, i) => ({ ...p, lane: lanes[i] }));
+  return out;
 }

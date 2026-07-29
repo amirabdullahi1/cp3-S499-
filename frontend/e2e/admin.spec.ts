@@ -23,9 +23,12 @@ test("REQ-6: the Bias Proxy List renders read-only with all five proxies", async
 });
 
 test("Item 1.1: an invalid seed is rejected client-side with a message", async ({ page }) => {
-  let chaosCalled = false;
-  await page.route("**/api/chaos-engine", (route) => {
-    chaosCalled = true;
+  // Record bodies rather than a bare "was it called": ApiHealthCard probes
+  // this endpoint on mount as a contract check, so the call alone no longer
+  // tells us whether the form submitted.
+  const chaosBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/chaos-engine", (route, req) => {
+    chaosBodies.push((req.postDataJSON() ?? {}) as Record<string, unknown>);
     return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
   await page.goto("/admin");
@@ -33,8 +36,13 @@ test("Item 1.1: an invalid seed is rejected client-side with a message", async (
   await page.getByLabel("Seed").fill("abc123");
   await page.getByRole("button", { name: "Generate Corpus" }).click();
 
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(/seed must be a whole number/i);
-  expect(chaosCalled).toBe(false); // validation blocked the request
+  // Scoped to the Chaos Engine panel, not all of main: ApiHealthCard also
+  // renders a role="alert", so a page-wide query is now ambiguous.
+  await expect(
+    page.getByRole("region", { name: "Chaos Engine" }).getByRole("alert"),
+  ).toContainText(/seed must be a whole number/i);
+  // The invalid seed never reached the API — validation blocked it.
+  expect(chaosBodies.some((b) => b.seed === "abc123")).toBe(false);
 });
 
 test("Item 1.1: a valid trigger echoes seed/count in a persistent result panel", async ({ page }) => {

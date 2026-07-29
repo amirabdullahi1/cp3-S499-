@@ -240,15 +240,45 @@ export function listIncidents(filters: IncidentFilters = {}): Promise<IncidentLi
   return request<IncidentListResponse>(`/api/incidents${qs({ ...filters })}`);
 }
 
-export function getIncidentTrace(
+/**
+ * The five elements verification Item 4.1 grades, plus the fields the trace
+ * page reads without a guard. Checked rather than assumed because a 200 whose
+ * body is missing them is worse than an error: the page either crashes on
+ * `undefined.length` — Next then replaces the whole document, losing the
+ * layout, the nav and the theme — or, worse for an explainability product,
+ * renders a confident-looking trace with silently empty evidence.
+ */
+const TRACE_REQUIRED = [
+  "incident_id",
+  "attack_type",
+  "triggering_iocs",
+  "playbook_citation",
+  "plain_language_summary",
+  "recommended_action",
+] as const;
+
+export async function getIncidentTrace(
   incidentId: string,
   includeContext = true,
 ): Promise<TracingCitingResponse> {
-  return request<TracingCitingResponse>(
+  const res = await request<TracingCitingResponse>(
     `/api/incidents/${encodeURIComponent(incidentId)}/trace${qs({
       include_context: includeContext,
     })}`,
   );
+  const body = res as unknown as Record<string, unknown> | null;
+  const missing = TRACE_REQUIRED.filter((k) => body?.[k] == null);
+  if (!res || typeof res !== "object" || missing.length > 0) {
+    throw new ApiError(
+      502,
+      `The trace for ${incidentId} is incomplete — the backend omitted ${missing.join(", ")}.`,
+      res,
+    );
+  }
+  if (!Array.isArray(res.triggering_iocs)) {
+    throw new ApiError(502, `The trace for ${incidentId} has a malformed IoC list.`, res);
+  }
+  return res;
 }
 
 export interface ChatMessage {

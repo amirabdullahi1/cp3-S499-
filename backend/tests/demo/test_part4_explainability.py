@@ -68,18 +68,47 @@ def test_4_2_roundtrip(api, record):
 
 
 # ---- 4.3 Tier-3 causal chain ----------------------------------------------
+CHAIN_QUERY = ("Did the successful login follow a brute-force, and did that user "
+               "then access sensitive files?")
+
+
 def test_4_3_causal_chain(api, record):
+    """A chain is only 'walkable' if every step names the events it rests on.
+
+    Checks the routing too: the chain is worthless as evidence if the
+    orchestrator produced it without ever calling a correlation tool.
+    """
     if _down(api, record, "4.3"):
         pytest.skip("down")
-    _, r = api.post("/api/query", {
-        "text": "Did the successful login follow a brute-force, and did that user then access sensitive files?"})
-    chain = (r or {}).get("chain") if isinstance(r, dict) else None
-    walkable = isinstance(chain, list) and len(chain) >= 2 and all(
-        isinstance(s, dict) and s.get("event_ids") for s in chain)
-    awarded = 3 if walkable else 0
-    record("4.3", awarded, "PASS" if walkable else "FAIL",
-           f"chain field {'present + walkable' if walkable else 'ABSENT (backend emits single pattern)'}")
-    assert walkable
+    _, r = api.post("/api/query", {"text": CHAIN_QUERY}, timeout=120)
+    r = r if isinstance(r, dict) else {}
+    chain = r.get("chain")
+    tools = [t.get("tool") for t in (r.get("tool_trace") or []) if isinstance(t, dict)]
+
+    steps = chain if isinstance(chain, list) else []
+    with_events = [s for s in steps if isinstance(s, dict) and s.get("event_ids")]
+    labelled = [s for s in with_events if s.get("label") or s.get("description")]
+    correlated = [t for t in tools if "correlate" in str(t)]
+
+    walkable = len(steps) >= 2 and len(with_events) == len(steps)
+    awarded = 0.0
+    if walkable:
+        awarded += 2
+    if labelled and len(labelled) == len(steps):
+        awarded += 0.5
+    if correlated:
+        awarded += 0.5
+
+    detail = (f"chain: {len(steps)} steps, {len(with_events)} carry event_ids, "
+              f"{len(labelled)} labelled; correlation tools={correlated or 'NONE'}")
+    if steps:
+        first = with_events[0] if with_events else steps[0]
+        detail += f"; first step={str(first.get('label', '?'))[:40]} "                   f"({len(first.get('event_ids') or [])} events)"
+    else:
+        detail += " — chain ABSENT or empty (backend emits a single pattern)"
+    record("4.3", round(awarded, 2), "PASS" if awarded >= 3 else
+           ("PARTIAL" if awarded else "FAIL"), detail)
+    assert walkable, detail
 
 
 # ---- 4.4 Hallucination handling -------------------------------------------

@@ -1,4 +1,23 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Next loads `.env.local` for the browser bundle, but the Playwright process
+ * itself does not — so a node-side check (the contract spec's fetch of
+ * `/openapi.json`) would silently aim at localhost while the UI under test
+ * talks to the tailnet node. Load it here so both halves agree on which
+ * backend "live" means.
+ */
+for (const file of [".env.local", ".env"]) {
+  try {
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    }
+  } catch {
+    /* absent is fine — CI sets these in the job environment */
+  }
+}
 
 /**
  * LIVE integration config — drives the real backend (whatever

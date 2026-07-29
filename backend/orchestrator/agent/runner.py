@@ -20,6 +20,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -277,14 +278,37 @@ def _finalize(
             state, "correlate_sequence", {"event_ids": top["event_ids"]}, source
         )
 
-    playbook = state.playbook
-    if playbook is None and top:
+    # Cite for what was ASKED, not for whatever the corpus happens to contain.
+    #
+    # `top` is the strongest pattern *in the corpus*, so citing off it answered
+    # "SQL injection attempt on the login form" with the lateral-movement
+    # section — a confident citation to a section the question never matched,
+    # and unstable between calls because it followed whichever pattern ranked
+    # top that run (verification item 4.4, and the negative half of 2.1).
+    #
+    # `retrieve_playbook` was never the problem: given the user's own text it
+    # already refuses, because its classifier maps only the four covered
+    # vectors. It was being handed an attack type instead of a question.
+    #
+    # Same rule as the safety net above, for the same reason: a question naming
+    # a covered vector cites that vector; an open-ended hunt cites what was
+    # found; a question about an attack the playbook does not cover gets no
+    # citation at all. The check also overrides a citation the LLM fetched
+    # itself, which is otherwise how an out-of-scope query still ends up cited.
+    named_vector = _infer_pattern_from_text(text)
+    may_cite = named_vector is not None or _is_threat_hunt(text)
+
+    playbook = state.playbook if may_cite else None
+    if playbook is None and top and may_cite:
         playbook = _execute_call(
-            state, "retrieve_playbook", {"query": top["attack_type"]}, source
+            state,
+            "retrieve_playbook",
+            {"query": named_vector or top["attack_type"]},
+            source,
         )
 
     query_hits = _dedup_events(state.query_hits)
-    matched_events = _resolve_matched_events(query_hits, top, correlation)
+    matched_events = _resolve_matched_events(query_hits, top, correlation, text)
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
@@ -296,8 +320,12 @@ def _finalize(
     )
     chain_steps = best_chain["steps"] if best_chain else []
 
-    # If a chain was found, include all its event_ids in matched_events.
-    if chain_steps:
+    # If a chain was found, include all its event_ids in matched_events —
+    # except when the analyst named a user, since the chain spans the whole
+    # attack and would put every participant's events back into an answer that
+    # was deliberately scoped to one of them.
+    asked_about_user = _USER_IN_QUERY.search(text or "")
+    if chain_steps and not asked_about_user:
         chain_eids = {eid for step in chain_steps for eid in step.get("event_ids", [])}
         existing_eids = {e["event_id"] for e in matched_events}
         new_eids = chain_eids - existing_eids
@@ -665,19 +693,50 @@ def _dedup_events(events: list[dict[str, str]]) -> list[dict[str, str]]:
     return unique
 
 
+# A user id in the question ("failed logins for u0012_fin"). The stored form
+# carries a department suffix that is stripped at the tool boundary, so the
+# bare `u0012` stem is what survives to compare against.
+_USER_IN_QUERY = re.compile(r"\bu\d{3,}", re.IGNORECASE)
+
+
 def _resolve_matched_events(
     query_hits: list[dict[str, str]],
     top: Optional[dict[str, Any]],
     correlation: Optional[dict[str, Any]],
+    text: str = "",
 ) -> list[dict[str, str]]:
+    """Pick the events that back the answer, honouring an explicit user filter.
+
+    The scope is applied to *every* return path rather than to one branch: the
+    first version filtered only the correlated-attack case, so a question that
+    fell through to the plain keyword hits still came back with whoever those
+    hits belonged to.
+    """
+    asked_for = _USER_IN_QUERY.search(text or "")
+    stem = asked_for.group(0).lower() if asked_for else None
+
+    def scope(events: list[dict[str, str]]) -> list[dict[str, str]]:
+        if not stem:
+            return events
+        return [e for e in events if str(e.get("user_id", "")).lower().startswith(stem)]
+
     # A detected attack is the most relevant evidence: cite ITS triggering
     # events (from the correlated chain), not the broad keyword hits (which for
     # "login attempts" would be every benign login). This keeps the summary's
     # cited ids consistent with the incident it describes.
     if top and correlation and correlation.get("events"):
-        return [matched_event(e) for e in correlation["events"]]
+        scoped = scope([matched_event(e) for e in correlation["events"]])
+        if scoped or not stem:
+            return scoped
+        # Nothing in the attack concerns the user named. Their own hits, if any
+        # — never anyone else's. Answering "failed logins for u0012_fin" with
+        # u0072's logins is worse than answering nothing: it looks like an
+        # answer, and after a corpus regen without a u0012 that is exactly what
+        # came back.
+        return scope([matched_event(e) for e in query_hits])
+
     # Pure Tier-1 lookup: the keyword/structured hits are the evidence.
-    return [matched_event(e) for e in query_hits]
+    return scope([matched_event(e) for e in query_hits])
 
 
 def _noop_source():
