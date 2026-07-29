@@ -170,3 +170,22 @@ def test_4_5_answer_stays_scoped_to_the_user_asked_about():
         }
     )
     assert not leaked, f"answer about u0012 included other users: {leaked}"
+
+
+def test_4_5_a_user_absent_from_the_corpus_gets_no_one_elses_events():
+    """The regression that survived the first fix.
+
+    Once the chaos engine regenerated the corpus without a u0012, the detected
+    attack contained no events for the user named, and the fallback returned
+    the analyst's unfiltered hits — i.e. another user's logins, presented as
+    the answer. Nothing is the correct answer here.
+    """
+    result = answer_query(
+        "Were there any failed logins for u9999_nobody last night?",
+        source=_brute_force_corpus(),
+    )
+    events = result.get("matched_events", [])
+    assert events == [], (
+        "a question about a user with no events was answered with "
+        f"{sorted({e.get('user_id') for e in events})}"
+    )
