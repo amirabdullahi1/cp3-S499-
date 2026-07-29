@@ -323,10 +323,9 @@ def _finalize(
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
 
     # Build chain output from the best (longest) causal chain found.
-    best_chain = (
-        max(state.causal_chains, key=lambda c: len(c.get("steps", [])))
-        if state.causal_chains else None
-    )
+    # Use the first chain — correlate_causal_chain already sorts by
+    # (relevance, length) descending, so index 0 is the best match.
+    best_chain = state.causal_chains[0] if state.causal_chains else None
     chain_steps = best_chain["steps"] if best_chain else []
 
     # Tier 3 causal queries: the chain IS the answer. Its events should be the

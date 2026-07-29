@@ -834,7 +834,12 @@ def correlate_causal_chain(
     # chains that involve it so the answer is relevant to the question asked.
     if query_hint and unique_chains:
         hint_lower = (query_hint or "").lower()
-        hint_pattern = canonical_pattern(query_hint) or _infer_pattern_from_text(query_hint)
+        hint_patterns = _infer_all_patterns_from_text(query_hint)
+        _cp = canonical_pattern(query_hint)
+        if _cp and _cp not in hint_patterns:
+            hint_patterns.insert(0, _cp)
+        # Back-compat: single pattern for user/IP matching below
+        hint_pattern = hint_patterns[0] if hint_patterns else None
         # Also check for user/IP mentions in the hint.
         import re as _re
         hint_user = _re.search(r"\bu\d{3,}", hint_lower)
@@ -844,8 +849,11 @@ def correlate_causal_chain(
             """Higher = more relevant to the query hint."""
             score = 0
             labels = {s.get("label") for s in chain.get("steps", [])}
-            if hint_pattern and hint_pattern in labels:
-                score += 10
+            matched_types = sum(1 for hp in hint_patterns if hp in labels)
+            score += matched_types * 10
+            # Bonus if chain covers ALL requested types
+            if hint_patterns and matched_types == len(hint_patterns):
+                score += 20
             if hint_user:
                 stem = hint_user.group(0).lower()
                 if any(
@@ -1077,6 +1085,20 @@ def _infer_pattern_from_text(text: str) -> Optional[str]:
         if synonym.replace("_", " ") in lowered or synonym in lowered:
             return canon
     return None
+
+
+def _infer_all_patterns_from_text(text: str) -> list[str]:
+    """Return ALL canonical attack patterns mentioned in *text*."""
+    lowered = str(text).lower()
+    found: list[str] = []
+    seen: set[str] = set()
+    for synonym, canon in _PATTERN_SYNONYMS.items():
+        if canon in seen:
+            continue
+        if synonym.replace("_", " ") in lowered or synonym in lowered:
+            found.append(canon)
+            seen.add(canon)
+    return found
 
 
 def _playbook_snippet(query: str) -> Optional[str]:
