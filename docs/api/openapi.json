@@ -431,7 +431,7 @@
     "/api/logs/load": {
       "post": {
         "summary": "Load Logs",
-        "description": "Ingest log events, enforcing the LOG-SPEC \u00a77 validation rules.\n\nTwo content types are accepted:\n\n- ``application/json``: the published OpenAPI contract\n  (LogLoadingRequest -> 201 LogLoadingResponse). Every event is validated\n  against the schema definition (event_id prefix, user_id/department\n  consistency, exact enum casing, ISO 8601 timestamp, IPv4 source_ip);\n  conforming events are appended to raw_logs, malformed ones are rejected\n  with per-event reasons. A request whose events are all malformed is\n  rejected outright with 422.\n- ``multipart/form-data``: the Admin Panel JSONL upload. The corpus is\n  replaced wholesale, keeping only events that pass the same validation.",
+        "description": "Ingest log events\n\nTwo content types are accepted:\n\n- ``application/json``: the published OpenAPI contract\n  (LogLoadingRequest -> 201 LogLoadingResponse). Every event is validated\n  against the schema definition;\n  A request whose events are all malformed is\n  rejected outright with 422.\n- ``multipart/form-data``: the Admin Panel JSONL upload. The corpus is\n  replaced wholesale, keeping only events that pass the same validation.",
         "operationId": "load_logs_api_logs_load_post",
         "requestBody": {
           "content": {
