@@ -55,6 +55,15 @@
      over near-white it composites to exactly the ground, so light goes
      opaque and drops the blur (there is nothing behind it to diffuse). */
   --panel-bg: color-mix(in oklab, var(--color-surface) 80%, transparent);
+  /* Strength of the colour wash behind a chip/badge, and of its edge. On the
+   * near-black ground a 12-14% wash barely moves the backdrop, so the label
+   * keeps its full ratio. On paper the same wash darkens a white surface
+   * enough to cost ~0.9:1 — measured: Revoke Access fell to 4.42:1. The tint
+   * is therefore a token, so both polarities can carry the strength that
+   * preserves the label rather than one value that suits only dark. */
+  --chip-tint: 12%;
+  --chip-tint-strong: 14%;
+  --chip-edge: 40%;
   --panel-blur: blur(12px) saturate(1.1);
   --panel-edge: #5b6c88;
   --panel-rim: rgba(255, 255, 255, 0.28);
@@ -128,6 +137,10 @@
   --color-high: #a2540a; /* 5.5:1  (dark #ff9340 was 2.2:1) */
   --color-medium: #7a5c00; /* 6.4:1  (dark #ffd23d was 1.5:1) */
   --color-low: #0a6e7d; /* 6.0:1, and visibly bluer than the accent teal */
+  /* Halved: on white, ink darker than the wash is what carries the ratio. */
+  --chip-tint: 6%;
+  --chip-tint-strong: 7%;
+  --chip-edge: 52%; /* the edge does the work the fill no longer does (1.4.11) */
 }
 
 @layer components {

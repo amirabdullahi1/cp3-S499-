@@ -53,8 +53,8 @@ function MethodBadge({ method }: { method: string }) {
       className="inline-flex w-14 justify-center rounded-[3px] px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
       style={{
         color,
-        background: `color-mix(in oklab, ${color} 12%, transparent)`,
-        border: `1px solid color-mix(in oklab, ${color} 38%, transparent)`,
+        background: `color-mix(in oklab, ${color} var(--chip-tint), transparent)`,
+        border: `1px solid color-mix(in oklab, ${color} var(--chip-edge), transparent)`,
       }}
     >
       {method}
@@ -69,8 +69,8 @@ function VerdictBadge({ verdict }: { verdict: Verdict }) {
       className="inline-flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em]"
       style={{
         color,
-        background: `color-mix(in oklab, ${color} 14%, transparent)`,
-        border: `1px solid color-mix(in oklab, ${color} 38%, transparent)`,
+        background: `color-mix(in oklab, ${color} var(--chip-tint-strong), transparent)`,
+        border: `1px solid color-mix(in oklab, ${color} var(--chip-edge), transparent)`,
       }}
     >
       <span

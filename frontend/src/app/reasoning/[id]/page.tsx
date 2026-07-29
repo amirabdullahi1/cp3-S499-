@@ -188,7 +188,10 @@ export default function ReasoningDetailPage() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="panel-label mb-1">Reasoning Trace</p>
-                  <h1 className="mono text-2xl font-extrabold tracking-tight text-text">
+                  {/* break-anywhere: an incident id has no spaces, so at 320px (WCAG
+                      1.4.10) its min-content width was 373px and widened the whole
+                      page, pushing the trace off-screen sideways. */}
+                  <h1 className="mono text-2xl font-extrabold tracking-tight wrap-anywhere text-text">
                     {trace.incident_id}
                   </h1>
                   <p className="mono mt-1 text-xs text-faint">
@@ -221,7 +224,13 @@ export default function ReasoningDetailPage() {
             </p>
           </Panel>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          {/* minmax(0,…) rather than a bare fraction: a grid item defaults to
+              min-width:auto, so the IoC table's min-content width (~411px) set
+              the column width and the whole page scrolled sideways at 320px
+              (WCAG 1.4.10). With a zero floor the column shrinks and the table
+              scrolls inside its own overflow-x-auto box, which is where the
+              scrolling belongs. */}
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             {/* Triggering IoCs */}
             <Panel
               label={`Triggering IoCs (${trace.triggering_iocs.length})`}

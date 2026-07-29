@@ -563,7 +563,10 @@ export function SortableTh<K extends string>({
         className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left transition-colors hover:text-text focus-visible:text-text"
       >
         {label}
-        <span aria-hidden className={active ? "text-accent" : "text-faint/50"}>
+        {/* Not /50: at half alpha this glyph measured 2.06:1 (light) and
+            2.44:1 (dark), and it is the only thing marking a column as
+            sortable, so 1.4.11 applies to it. */}
+        <span aria-hidden className={active ? "text-accent" : "text-faint"}>
           {active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}
         </span>
       </button>

@@ -118,7 +118,7 @@ export function AutoReadToggle() {
         style={{
           color: "var(--color-critical)",
           borderColor: "color-mix(in oklab, var(--color-critical) 55%, transparent)",
-          background: "color-mix(in oklab, var(--color-critical) 14%, transparent)",
+          background: "color-mix(in oklab, var(--color-critical) var(--chip-tint-strong), transparent)",
         }}
       >
         <svg viewBox="0 0 16 16" width={13} height={13} fill="currentColor" aria-hidden>
