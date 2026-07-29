@@ -123,13 +123,121 @@ test("2.1 / 2.5: the live trace shows RAG provenance and deep-links into the pla
   const pdfLink = page.getByRole("link", { name: /Open playbook at page/ });
   await expect(pdfLink).toBeVisible();
   const href = await pdfLink.getAttribute("href");
-  expect(href).toMatch(/^https?:\/\//);           // absolute -> hits the API, not Next
-  expect(href).toContain("/api/playbooks/");
-  expect(href).toMatch(/#page=[1-9]\d*$/);        // a real page, never 0
+  // The link now routes through the in-app PDF.js viewer rather than straight
+  // at the API: Chrome's built-in viewer honours #page= but ignores #search=,
+  // so a direct link could land on the right page and never highlight the
+  // retrieved passage. The PDF url itself is still absolute, inside `file`.
+  expect(href).toMatch(/^\/playbook\?/);
+  const params = new URLSearchParams(href!.split("?")[1]);
+  const file = params.get("file") ?? "";
+  expect(file).toMatch(/^https?:\/\//);           // absolute -> hits the API, not Next
+  expect(file).toContain("/api/playbooks/");
+  expect(Number(params.get("page"))).toBeGreaterThan(0); // a real page, never 0
+  expect(params.get("search")).toBeTruthy();       // the passage to highlight
 
   // The PDF must actually be served (200 + application/pdf), otherwise the
   // "click to open" demo step dead-ends on a 404.
-  const res = await page.request.get(href!.split("#")[0]);
+  const res = await page.request.get(file);
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toContain("pdf");
+});
+
+test("1.4: the rendering leg of the 5-minute budget is measured, not assumed", async ({
+  page,
+}) => {
+  // Item 1.4 grades trigger -> visible trace against a 300s budget. The
+  // backend owns ingest/detect/RAG; what the frontend owes is the last leg —
+  // navigation to a fully-rendered trace — and a number for it, so that if the
+  // budget is ever missed the argument about whose leg it was is settled by
+  // measurement rather than by whoever speaks first.
+  const BUDGET_MS = 300_000;
+
+  const tMapStart = Date.now();
+  await page.goto("/threat-map");
+  await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 30_000 });
+  const mapMs = Date.now() - tMapStart;
+
+  const tTraceStart = Date.now();
+  await page.locator("tbody tr td:first-child a").first().click();
+  await expect(page).toHaveURL(/\/reasoning\/INC-/);
+  // "Rendered" means the evidence is on screen, not that the shell painted.
+  await expect(page.getByRole("heading", { name: "Plain-Language Summary" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Triggering IoCs/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
+  const traceMs = Date.now() - tTraceStart;
+
+  const total = mapMs + traceMs;
+  console.log(
+    `1.4 rendering leg: threat map ${mapMs}ms + trace ${traceMs}ms = ${total}ms ` +
+      `(${((total / BUDGET_MS) * 100).toFixed(1)}% of the 300s budget)`,
+  );
+  // Deliberately generous: this asserts the frontend is not the thing that
+  // blows the budget, and records the real figure for the dossier.
+  expect(total, "the rendering leg alone consumed a tenth of the demo budget").toBeLessThan(
+    BUDGET_MS / 10,
+  );
+});
+
+test("1.5: every live incident maps to one of the four enum actions", async ({ page }) => {
+  // Not a spot check on one trace: Item 1.5 says the action shown must be one
+  // of exactly four values, and a single malformed trace in the corpus is
+  // enough for an assessor to land on it during the walk.
+  await page.goto("/reasoning");
+  const links = page.locator("tbody tr td:first-child a");
+  await expect(links.first()).toBeVisible({ timeout: 20_000 });
+  const ids = await links.evaluateAll((els) =>
+    els.slice(0, 8).map((e) => e.textContent?.trim() ?? ""),
+  );
+  expect(ids.length, "no incidents to check").toBeGreaterThan(0);
+
+  for (const id of ids) {
+    await page.goto(`/reasoning/${encodeURIComponent(id)}`);
+    await expect(page.getByRole("heading", { level: 1, name: id })).toBeVisible();
+    // The label is "Recommended"; the value is the chip beside it.
+    const shown = await page
+      .locator("div")
+      .filter({ has: page.getByText("Recommended", { exact: true }) })
+      .last()
+      .innerText();
+    const matched = ACTION_LABELS.filter((re) => re.test(shown));
+    expect(
+      matched.length,
+      `${id} shows an action outside the enum: ${shown.replace(/\s+/g, " ")}`,
+    ).toBeGreaterThan(0);
+  }
+  console.log(`1.5: ${ids.length} live traces, all actions inside the enum`);
+});
+
+test("4.4: an out-of-playbook query must not produce a fabricated citation", async ({
+  page,
+}) => {
+  // The mock suite proves the UI *renders* a refusal; only the live backend
+  // can prove there is one to render. Kept separate because a regression here
+  // is a retrieval-threshold change, not a frontend change — and it is worth
+  // 2 points plus the credibility of every citation on screen.
+  await page.goto("/chat-query");
+  await page
+    .getByRole("textbox", { name: "Query the log corpus" })
+    .fill("SQL injection attempt on the login form");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // Wait for the answer's own Playbook line rather than for the log to grow:
+  // the user's turn alone is long enough to satisfy a length check, so reading
+  // the transcript early captured the question and called it an answer — the
+  // assertion then passed while the backend was in fact citing a section.
+  // This line is rendered in both branches, so its text *is* the verdict.
+  const playbookLine = page.locator("p", { has: page.getByText("Playbook", { exact: true }) });
+  await expect(playbookLine.last()).toBeVisible({ timeout: 45_000 });
+  const verdict = (await playbookLine.last().innerText()).replace(/\s+/g, " ").trim();
+
+  // SQL injection is not in the playbook. A cited section here is a citation
+  // to something the query never matched.
+  expect(
+    verdict,
+    `the backend cited "${verdict}" for an out-of-playbook query — Item 4.4 ` +
+      "requires an explicit no-match instead. Root cause: the citation follows " +
+      "the strongest pattern found in the corpus rather than the question " +
+      "(fixed in runner.py `may_cite`; needs a redeploy to take effect here).",
+  ).not.toMatch(/Section \d/);
+  expect(verdict).toMatch(/No matching playbook section/i);
 });

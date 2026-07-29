@@ -148,3 +148,52 @@ test.describe("date filter", () => {
     await expect(page.getByText("120 matches")).toBeVisible();
   });
 });
+
+test("Item 3.6 SR spot check: every timeline marker announces attack type and severity", async ({
+  page,
+}) => {
+  // The graded screen-reader check is specific — an assessor tabs to a marker
+  // and listens for *both*. Position in a lane conveys attack type to a
+  // sighted user and nothing at all to a screen reader, so the accessible
+  // name has to carry it; severity is conveyed by colour, which 1.4.1 says
+  // cannot be the only channel either.
+  await page.goto("/threat-map");
+  await expect(page.getByRole("heading", { level: 1, name: "Threat Map" })).toBeVisible();
+
+  const ATTACKS = /Brute Force|Data Exfiltration|Lateral Movement|Privilege Escalation/;
+  const SEVERITIES = /critical|high|medium|low/i;
+
+  // Singles are links named for their incident; clusters are buttons named
+  // "N <Attack> incidents between …". Selected by accessible name rather than
+  // a test-only attribute, so the test breaks if the *name* regresses.
+  const markers = page.locator(
+    'a[aria-label^="INC-"], button[aria-label*="incidents between"]',
+  );
+  // The heading is server-rendered; the markers arrive with the client fetch.
+  await expect(markers.first()).toBeVisible();
+  const count = await markers.count();
+  expect(count, "no timeline markers rendered").toBeGreaterThan(0);
+
+  for (let i = 0; i < count; i++) {
+    const name = (await markers.nth(i).getAttribute("aria-label")) ?? "";
+    expect(name, `marker ${i} announces no attack type: "${name}"`).toMatch(ATTACKS);
+    // A cluster marker names its type and count rather than one severity; a
+    // single marker must name the severity it is coloured by.
+    if (!/incidents between/i.test(name)) {
+      expect(name, `marker ${i} announces no severity: "${name}"`).toMatch(SEVERITIES);
+    }
+  }
+  console.log(`checked ${count} marker announcements`);
+});
+
+test("Item 3.6 SR spot check: incident rows read type and severity as text", async ({ page }) => {
+  // The table is the keyboard/SR equivalent path for the clustered markers
+  // (the 2.5.8 "equivalent target" rationale), so it has to carry the same
+  // two facts.
+  await page.goto("/threat-map");
+  const row = page.locator("tbody tr").first();
+  await expect(row).toBeVisible();
+  const text = await row.innerText();
+  expect(text).toMatch(/Brute Force|Data Exfiltration|Lateral Movement|Privilege Escalation/);
+  expect(text).toMatch(/critical|high|medium|low/i);
+});

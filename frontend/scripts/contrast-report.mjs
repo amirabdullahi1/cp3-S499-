@@ -37,6 +37,22 @@ const INCIDENTS = Array.from({ length: 8 }, (_, i) => {
   };
 });
 
+const TRACE = {
+  incident_id: INCIDENTS[0].incident_id,
+  detected_at: "2026-07-14T01:22:15Z",
+  attack_type: "brute_force_authentication",
+  triggering_iocs: [
+    { event_id: "ATK-0031", field: "action", value: "login_failed", timestamp: "2026-07-14T01:20:00Z" },
+    { event_id: "ATK-0046", field: "action", value: "login_success", timestamp: "2026-07-14T01:22:15Z" },
+  ],
+  playbook_citation: { section: "Credential Access — Brute Force", title: "Federal IR Playbook", page: 12, url: "https://example.gov/pb#p12" },
+  recommended_action: "REVOKE_ACCESS",
+  confidence: 0.95,
+  plain_language_summary: "An external IP made many failed logins against one account, then a successful login — a brute-force credential attack.",
+  bias_check_passed: true,
+  contextual_metadata: { target_user_department: "Finance", target_user_seniority: "junior", note: "Contextual fields are excluded from detection logic to avoid bias." },
+};
+
 function fulfill(route, body, status = 200) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
@@ -45,6 +61,8 @@ async function installMock(page) {
   await page.route("**/api/**", (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p.endsWith("/api/incidents")) return fulfill(route, { incidents: INCIDENTS, total_count: INCIDENTS.length, limit: 50, offset: 0 });
+    if (/\/api\/incidents\/.+\/trace$/.test(p)) return fulfill(route, TRACE);
+    if (/\/api\/events\/.+$/.test(p)) return fulfill(route, { event_id: "ATK-0031", fields: { event_id: "ATK-0031", status: "success" }, context: { department: "Finance" }, context_note: "Context — excluded from detection." });
     if (p.endsWith("/api/bias-proxy-list")) return fulfill(route, { department: "d", seniority: "s", job_title: "j", location: "l", nationality: "n" });
     if (p.endsWith("/api/system-config")) return fulfill(route, { llmEndpoint: "x", refreshInterval: 30, enableNotifications: true });
     return fulfill(route, {}, 200);
@@ -127,25 +145,39 @@ const SCREENS = [
   { name: "admin", path: "/admin" },
 ];
 
+/** Both polarities. The light palette is a different set of colours entirely,
+ * not an inversion, so its ratios have to be measured rather than inferred. */
+const THEMES = ["dark", "light"];
+const THEME_KEY = "aciro-theme";
+
 const browser = await chromium.launch();
-const context = await browser.newContext();
-const page = await context.newPage();
-await installMock(page);
 mkdirSync(OUT, { recursive: true });
 
 const all = [];
-for (const s of SCREENS) {
-  await page.goto(`${BASE}${s.path}`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => document.querySelectorAll(".animate-spin").length === 0, undefined, { timeout: 10_000 }).catch(() => {});
-  const rows = await page.evaluate(scanContrast);
-  for (const r of rows) all.push({ screen: s.name, ...r });
+for (const theme of THEMES) {
+  const context = await browser.newContext();
+  await context.addInitScript(
+    ([k, v]) => window.localStorage.setItem(k, v),
+    [THEME_KEY, theme],
+  );
+  const page = await context.newPage();
+  await installMock(page);
+  for (const s of SCREENS) {
+    await page.goto(`${BASE}${s.path}`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => document.querySelectorAll(".animate-spin").length === 0, undefined, { timeout: 10_000 }).catch(() => {});
+    const applied = await page.evaluate(() => document.documentElement.dataset.theme);
+    if (applied !== theme) throw new Error(`${s.path}: expected data-theme=${theme}, got ${applied}`);
+    const rows = await page.evaluate(scanContrast);
+    for (const r of rows) all.push({ theme, screen: s.name, ...r });
+  }
+  await context.close();
 }
 await browser.close();
 
 // De-duplicate identical (label,text,ratio) rows across repeated components.
 const seen = new Set();
 const uniq = all.filter((r) => {
-  const k = `${r.label}|${r.text}|${r.ratio}`;
+  const k = `${r.theme}|${r.label}|${r.text}|${r.ratio}`;
   if (seen.has(k)) return false;
   seen.add(k);
   return true;
@@ -167,9 +199,9 @@ ratio — turning the triage's hand-measured values into reproducible numbers.
 
 ## Result: ${fails.length} failures; lowest ratio ${min}:1 (threshold 4.5:1 normal / 3:1 large)
 
-| Surface | Sample text | Font px | Ratio | Threshold | Result |
-|---|---|---|---|---|---|
-${uniq.map((r) => `| \`${r.label}\` | ${r.text} | ${r.fontPx} | **${r.ratio}:1** | ${r.threshold}:1 | ${r.pass ? "Pass" : "**FAIL**"} |`).join("\n")}
+| Theme | Surface | Sample text | Font px | Ratio | Threshold | Result |
+| --- |---|---|---|---|---|---|
+${uniq.map((r) => `| ${r.theme} | \`${r.label}\` | ${r.text} | ${r.fontPx} | **${r.ratio}:1** | ${r.threshold}:1 | ${r.pass ? "Pass" : "**FAIL**"} |`).join("\n")}
 
 ${fails.length === 0
   ? "Every translucent surface meets its WCAG AA contrast threshold — consistent with the 2026-07-08 triage (all ≥ 4.5:1, minimum 4.99:1)."
@@ -177,4 +209,4 @@ ${fails.length === 0
 `;
 writeFileSync(join(OUT, "contrast.md"), md);
 writeFileSync(join(OUT, "contrast.json"), JSON.stringify(uniq, null, 2));
-console.log(`Computed ${uniq.length} translucent surfaces; ${fails.length} fail; min ratio ${min}:1`);
+console.log(`Computed ${uniq.length} translucent surfaces across ${THEMES.length} themes; ${fails.length} fail; min ratio ${min}:1`);
