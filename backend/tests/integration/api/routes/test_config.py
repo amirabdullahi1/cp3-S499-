@@ -61,6 +61,46 @@ def test_chaos_engine_api_integration():
         teardown_db()
 
 
+def test_chaos_engine_live_trigger_api_integration():
+    """
+    True integration test for POST /api/chaos-engine/live-trigger (Sprint 3
+    Chaos Engine v2, Live Trigger Mechanism). Unlike /api/chaos-engine, this
+    endpoint takes no request body at all -- the seed is drawn server-side
+    on every call so a run can never be pre-staged. Calls it twice and
+    asserts: 10,000+ events each time, a different seed each time, and that
+    the second call REPLACES rather than appends to raw_logs (regression
+    guard for the chaos-reseed split-brain class of bug).
+    """
+    try:
+        response1 = client.post("/api/chaos-engine/live-trigger")
+        assert response1.status_code == 200, response1.text
+        body1 = response1.json()
+        assert body1["status"] == "success"
+        assert body1["event_count"] >= 10000
+        seed1 = body1["seed"]
+
+        with duckdb.connect(DB_FILE.as_posix()) as conn:
+            count1 = conn.execute("SELECT count(*) FROM raw_logs").fetchone()[0]
+        assert count1 >= 10000
+
+        response2 = client.post("/api/chaos-engine/live-trigger")
+        assert response2.status_code == 200, response2.text
+        body2 = response2.json()
+        seed2 = body2["seed"]
+
+        assert seed1 != seed2, "two live-trigger calls drew the same seed -- not truly live"
+
+        with duckdb.connect(DB_FILE.as_posix()) as conn:
+            count2 = conn.execute("SELECT count(*) FROM raw_logs").fetchone()[0]
+        # A true replace keeps the table at ~10k; an append bug would show ~20k.
+        assert count2 < 15000, (
+            f"raw_logs has {count2} rows after a second live-trigger call -- "
+            "looks like an append instead of a replace"
+        )
+    finally:
+        teardown_db()
+
+
 def test_configure_detectors_integration():
     """
     True integration test for the /detectors endpoint.

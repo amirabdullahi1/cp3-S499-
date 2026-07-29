@@ -477,10 +477,10 @@ function TurnBubble({
                     const open = openId === rowKey;
                     const window =
                       inc.window_start && inc.window_end
-                        ? `${formatTimestamp(inc.window_start)} \u2013 ${formatTimestamp(inc.window_end)}`
+                        ? `${formatTimestamp(inc.window_start)} - ${formatTimestamp(inc.window_end)}`
                         : inc.window_start
                           ? formatTimestamp(inc.window_start)
-                          : “\u2014”;
+                          : “-”;
                     return (
                       <Fragment key={rowKey}>
                         <tr
