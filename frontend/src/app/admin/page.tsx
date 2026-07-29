@@ -23,6 +23,7 @@ import {
   Panel,
   StateBlock,
 } from "@/components/ui";
+import ApiHealthCard from "@/components/ApiHealthCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AutoReadToggle } from "@/components/TextToSpeech";
 
@@ -95,6 +96,11 @@ export default function AdminPage() {
         <SystemConfigCard onResult={flash} />
         <BiasProxyCard />
       </div>
+
+      {/* Full width of its own: it runs contract checks and renders their
+          output, so it needs the room, and it is verification rather than one
+          of the routes for getting a corpus in — where the merge had put it. */}
+      <ApiHealthCard onResult={flash} />
 
       {toast && (
         <div

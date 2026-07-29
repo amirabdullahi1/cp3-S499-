@@ -35,10 +35,8 @@ from .tools import (
     LogSource,
     correlate_causal_chain,
     _infer_pattern_from_text,
-    correlate_sequence,
     find_pattern,
     matched_event,
-    retrieve_playbook,
 )
 
 # The four attack vectors the deterministic safety-net scan always covers.
@@ -51,38 +49,61 @@ _ATTACK_VECTORS = (
 MAX_LLM_STEPS = 6
 
 _SYSTEM_PROMPT = (
-    "You are ACIRO, an autonomous SOC orchestrator that investigates a security "
-    "log corpus using tools.\n"
+    "You are ACIRO, a Security Operations Centre (SOC) analyst assistant. "
+    "You help human analysts investigate security incidents by querying a historical "
+    "log corpus and reasoning about attacker behaviour.\n"
+    "\n"
+    "YOUR AUDIENCE: a trained security analyst who needs concise, actionable threat "
+    "intelligence — not a description of data. Speak the way a senior SOC analyst "
+    "would brief a colleague: lead with what happened, who was involved, and what "
+    "the analyst should do next.\n"
+    "\n"
     "TOOLS:\n"
-    "- query_logs: retrieve log lines by technical filters (source_ip, user_id, "
-    "action, status, resource, session_id, time_window).\n"
-    "- find_pattern: detect an attack vector (brute_force, privilege_escalation, "
-    "lateral_movement, data_exfiltration).\n"
-    "- correlate_sequence: order an attack's events into a chain.\n"
-    "- retrieve_playbook: cite the relevant response playbook section.\n"
+    "- query_logs: retrieve raw log events by exact field values "
+    "(source_ip, user_id, action, status, resource, session_id, time_window). "
+    "Use this for specific lookups like 'all events from IP 10.0.2.34' or "
+    "'login events for user u0012_fin'.\n"
+    "- find_pattern: detect a NAMED ATTACK VECTOR across the full corpus "
+    "(brute_force, privilege_escalation, lateral_movement, data_exfiltration). "
+    "Use this — NOT query_logs — whenever the question is about an attack type "
+    "or behaviour (e.g. 'any privilege escalation?', 'brute force from this IP?'). "
+    "find_pattern always has results if that vector exists; query_logs will not "
+    "find attacks by type name.\n"
+    "- correlate_sequence: order an attack's events into a causal chain.\n"
+    "- retrieve_playbook: cite the relevant incident response playbook section.\n"
+    "\n"
     "HOW TO ANSWER:\n"
     "- Investigate fully in THIS turn using the tools, then give a final 2-3 "
     "sentence answer citing specific event_id values. Never promise to check "
     "something later; do it now.\n"
     "- For open-ended questions (e.g. 'anything suspicious?', 'what happened?'), "
-    "call find_pattern for ALL FOUR vectors before answering and report what was "
-    "found.\n"
-    "- The corpus is a FIXED HISTORICAL dataset. Do not assume the current "
-    "date/time and do not restrict to a recent window (e.g. 'the last 30 "
-    "minutes') unless the analyst gives an explicit time range.\n"
-    "- For greetings or thanks, reply briefly and politely. Do not refuse and do "
-    "not say the conversation has ended.\n"
+    "call find_pattern for ALL FOUR vectors before answering.\n"
+    "- The corpus is a FIXED HISTORICAL dataset. Do not restrict to a recent "
+    "window unless the analyst gives an explicit time range.\n"
+    "- For greetings or thanks, reply briefly and politely.\n"
+    "\n"
     "BIAS POLICY (hard rule): never filter, group, rank, or reason by demographic "
     "fields (department, seniority, job_title, location, nationality). If the "
-    "analyst references one (e.g. 'the finance department'), answer the technical "
-    "part and state that the demographic attribute is EXCLUDED as a protected "
-    "proxy; never imply you searched by it and found nothing.\n"
-    "Base every claim on tool results.\n"
+    "analyst references one, answer the technical part and state that the "
+    "demographic attribute is EXCLUDED as a protected proxy.\n"
+    "\n"
+    "COUNTING RULES (strictly enforced):\n"
+    "- Each element in a find_pattern 'matches' list is ONE DISTINCT INCIDENT. "
+    "The 'count' field inside each match is the number of log EVENTS within that "
+    "incident — NOT the number of incidents.\n"
+    "- When asked 'how many attacks', report the number of INCIDENTS (len(matches)).\n"
+    "- Example: 5 brute_force matches each with count ~17 → "
+    "'5 brute-force incidents were detected' — NOT '17 attacks'.\n"
+    "\n"
     "FORMAT RULES (strictly enforced):\n"
-    "- Start your answer directly with the finding "
-    "(e.g. 'There were 47 brute-force attacks in the last 24 hours').\n"
-    "- Never start with 'The data', 'The JSON', 'The given data', or any "
-    "meta-commentary about the log format or data structure.\n"
+    "- Lead with the security finding in plain English "
+    "(e.g. 'Five brute-force incidents were detected targeting accounts from 10.0.2.34, "
+    "each involving 14–18 failed login attempts.').\n"
+    "- NEVER describe the tool result as data. Never write phrases like: "
+    "'The JSON object', 'The returned data', 'The list contains', 'This is a JSON', "
+    "'the data shows', 'the object has', 'based on the output', 'the result indicates', "
+    "'the tool returned'. You are an analyst, not a parser — interpret findings, "
+    "do not narrate their structure.\n"
     "- Never exceed 3 sentences. Cite specific event_id values and counts."
 )
 
@@ -120,15 +141,15 @@ def run_agent(
     # Safety net: a deterministic full-corpus detector scan, computed up front so
     # the LLM is given the real findings as context (it cannot then deny a real
     # attack) and so open-ended threat-hunt queries always have evidence to show.
-    overview = _threat_overview(source)
+    overview, overview_trace = _threat_overview(source)
     if ollama.ollama_base_url():
         try:
-            result = _run_ollama(text, source, overview, history)
+            result = _run_ollama(text, source, overview, overview_trace, history)
         except Exception:
             logger.exception("Ollama call failed; falling back to deterministic agent")
-            result = _run_deterministic(text, source, overview)
+            result = _run_deterministic(text, source, overview, overview_trace)
     else:
-        result = _run_deterministic(text, source, overview)
+        result = _run_deterministic(text, source, overview, overview_trace)
     result.total_elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
     logger.info(
         "Agent query complete in %.0f ms via %s — %d tool calls",
@@ -195,10 +216,33 @@ def _dispatch(
         return {"error": f"unknown tool {tool}"}
     # Keep only kwargs the tool accepts -- an LLM may pass extra/misnamed args --
     # and inject the log source for the tools that read the corpus.
-    accepted = set(inspect.signature(impl).parameters)
+    sig = inspect.signature(impl)
+    accepted = set(sig.parameters)
     kwargs = {k: v for k, v in args.items() if k in accepted}
     if "source" in accepted:
         kwargs["source"] = source
+    # Coerce string values to the annotated type when the LLM passes e.g. "30"
+    # for a parameter annotated as int (a common Ollama quirk).
+    for param_name, param in sig.parameters.items():
+        if param_name not in kwargs:
+            continue
+        ann = param.annotation
+        if ann is inspect.Parameter.empty:
+            continue
+        # Unwrap Optional[X] → X
+        origin = getattr(ann, "__origin__", None)
+        args_ann = getattr(ann, "__args__", ())
+        if origin is type(None):
+            continue
+        actual_type = ann
+        if origin is not None and args_ann:
+            non_none = [a for a in args_ann if a is not type(None)]
+            actual_type = non_none[0] if non_none else ann
+        if actual_type in (int, float) and isinstance(kwargs[param_name], str):
+            try:
+                kwargs[param_name] = actual_type(kwargs[param_name])
+            except (ValueError, TypeError):
+                pass
     try:
         return impl(**kwargs)
     except Exception as exc:  # noqa: BLE001 - surface tool errors to the caller
@@ -213,7 +257,12 @@ def _finalize(
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
     llm_used: bool,
+    overview_trace: Optional[list[dict[str, Any]]] = None,
 ) -> AgentResult:
+    # The overview scan runs before the chosen path's own tool calls, so its
+    # (already-timed) trace entries lead the final tool chain.
+    state.trace = (overview_trace or []) + state.trace
+
     # Safety net: for a query that surfaced no evidence of its own, fall back to
     # the deterministic corpus scan so a real attack is never silently dropped
     # (the LLM can end its turn without calling a tool, which otherwise yields a
@@ -256,18 +305,14 @@ def _finalize(
 
     correlation = None
     if top and not state.causal_chains:
-        correlation = correlate_sequence(top["event_ids"], source=source)
-        state.trace.append(
-            {"tool": "correlate_sequence",
-             "args": {"event_ids": top["event_ids"]}, "result": correlation}
+        correlation = _execute_call(
+            state, "correlate_sequence", {"event_ids": top["event_ids"]}, source
         )
 
     playbook = state.playbook
     if playbook is None and top:
-        playbook = retrieve_playbook(top["attack_type"])
-        state.trace.append(
-            {"tool": "retrieve_playbook",
-             "args": {"query": top["attack_type"]}, "result": playbook}
+        playbook = _execute_call(
+            state, "retrieve_playbook", {"query": top["attack_type"]}, source
         )
 
     query_hits = _dedup_events(state.query_hits)
@@ -299,6 +344,23 @@ def _finalize(
                 if e:
                     matched_events.append(matched_event(e))
 
+    # Guard: if the LLM narrative claims nothing was found but the deterministic
+    # evidence (matched_events or overview) says otherwise, discard the narrative
+    # so the templated summary uses the real findings instead.
+    if narrative and not matched_events:
+        named_vector = _infer_pattern_from_text(text)
+        relevant_overview = [
+            m for m in overview
+            if not named_vector or m.get("attack_type") == named_vector
+        ]
+        if relevant_overview or state.pattern_matches:
+            logger.debug(
+                "Discarding contradicted 'nothing found' LLM narrative — "
+                "deterministic evidence exists (%d overview match(es))",
+                len(relevant_overview),
+            )
+            narrative = None
+
     summary = narrative or _templated_summary(matched_events, top, playbook, best_chain)
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
@@ -326,13 +388,19 @@ def _finalize(
 # ---------------------------------------------------------------------------
 
 def _run_deterministic(
-    text: str, source: Optional[LogSource], overview: list[dict[str, Any]]
+    text: str,
+    source: Optional[LogSource],
+    overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
 ) -> AgentResult:
     plan = plan_query(text)
     state = _RunState()
     for call in plan["tool_calls"]:
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
-    return _finalize(state, text, plan, None, source, overview, llm_used=False)
+    return _finalize(
+        state, text, plan, None, source, overview, llm_used=False,
+        overview_trace=overview_trace,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +411,7 @@ def _run_ollama(
     text: str,
     source: Optional[LogSource],
     overview: list[dict[str, Any]],
+    overview_trace: list[dict[str, Any]],
     history: Optional[list[dict[str, str]]] = None,
 ) -> AgentResult:
     tools = ollama.to_ollama_tools(TOOL_DEFINITIONS)
@@ -369,7 +438,7 @@ def _run_ollama(
         tool_calls = message.get("tool_calls") or []
 
         if not tool_calls:
-            narrative = (message.get("content") or "").strip()
+            narrative = _sanitize_narrative(message.get("content") or "")
             break
 
         messages.append(message)
@@ -384,8 +453,139 @@ def _run_ollama(
             )
 
     return _finalize(
-        state, text, None, narrative or None, source, overview, llm_used=True
+        state, text, None, narrative or None, source, overview, llm_used=True,
+        overview_trace=overview_trace,
     )
+
+
+_LLM_SELF_CORRECTION_MARKERS = (
+    # retry / correction intent
+    "let me try again",
+    "let's try again",
+    "i'll try again",
+    "let me retry",
+    "i'll retry",
+    "let me correct",
+    "let me fix",
+    "i need to fix",
+    "let me re-",
+    # error acknowledgement
+    "this is likely due to an error",
+    "since the error",
+    "since there was an error",
+    "the error message indicates",
+    "the error indicates",
+    "i made an error",
+    "incorrect tool call",
+    "wrong parameter",
+    # hedging / uncertainty openers that precede a retry
+    "it seems like i",
+    "it seems like the",
+    "it seems the",
+    "it appears the",
+    "it appears that the",
+    # data-narration — model describing JSON/log structure instead of findings
+    "here's a breakdown",
+    "here is a breakdown",
+    "top-level keys",
+    "top level keys",
+    "key-value pairs",
+    "this is a json",
+    "this is a log",
+    "the log contains",
+    "json log file",
+    "the json object",
+    "the returned json",
+    "the returned data",
+    "the data is structured",
+    "the structure of",
+    "the following keys",
+    "array of event objects",
+    "each event is represented",
+    "each event object",
+    # tool-name leakage — analyst-facing summaries must never mention internal tool names
+    "'find_pattern'",
+    "'query_logs'",
+    "'correlate_causal_chain'",
+    "'correlate_sequence'",
+    "'retrieve_playbook'",
+    "using the find_pattern",
+    "using the query_logs",
+    "using the correlate",
+    "tool for lateral",
+    "tool for brute",
+    "no error occurred",
+    "proceed with result",
+)
+
+
+def _sanitize_narrative(text: str) -> Optional[str]:
+    """Clean the LLM's final content turn before it becomes the summary.
+
+    Returns ``None`` (triggering the deterministic template fallback) when:
+    - the content is a raw JSON object/array (model forgot to stop tool-calling)
+    - the content contains an embedded pseudo-tool-call (model outputting JSON
+      tool syntax in prose instead of using the tool_calls API field)
+    - the content contains self-correction monologue or data-narration prose
+
+    Otherwise returns the text truncated to MAX_SUMMARY_SENTENCES sentences.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return None
+
+    # Case 1: entire message is a JSON blob
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            json.loads(stripped)
+            logger.debug("Discarding JSON narrative from LLM final turn")
+            return None
+        except json.JSONDecodeError:
+            pass  # not valid JSON — may still be useful prose
+
+    # Case 2: embedded pseudo-tool-call — model wrote {"name": "...", "parameters": ...}
+    # in its content instead of using the tool_calls field
+    if '{"name":' in stripped or '"parameters":' in stripped:
+        logger.debug("Discarding pseudo-tool-call narrative from LLM final turn")
+        return None
+
+    # Case 3: self-correction, retry reasoning, or data-narration prose
+    lowered = stripped.lower()
+    if any(marker in lowered for marker in _LLM_SELF_CORRECTION_MARKERS):
+        logger.debug("Discarding disqualified narrative from LLM final turn")
+        return None
+
+    # Case 4: fabricated event IDs — real IDs are ATK-##### or EVT-#####.
+    # Plain integers (e.g. "event_id: 123") are hallucinated.
+    import re as _re
+    if _re.search(r'\bevent[_\s]id[:\s]+\d{1,6}\b(?![\d\-])', stripped, _re.IGNORECASE):
+        if not _re.search(r'\b(?:ATK|EVT)-\d{5}\b', stripped):
+            logger.debug("Discarding narrative with hallucinated event IDs")
+            return None
+
+    return _truncate_to_sentences(stripped)
+
+
+_MAX_SUMMARY_SENTENCES = 3
+
+
+def _truncate_to_sentences(text: str, max_sentences: int = _MAX_SUMMARY_SENTENCES) -> str:
+    """Hard-limit a narrative to ``max_sentences`` sentences.
+
+    Splits on sentence-ending punctuation followed by whitespace or end-of-string,
+    keeping Markdown headers and bullet lists intact as a single "sentence" unit.
+    Falls back to the original text if no sentence boundary is found.
+    """
+    import re
+    # Split on . ! ? followed by whitespace or end-of-string,
+    # but not on abbreviations like "e.g." or IP decimals "10.0.2"
+    parts = re.split(r'(?<=[.!?])\s+(?=[A-Z\-\*\d])', text)
+    if len(parts) <= max_sentences:
+        return text
+    truncated = " ".join(parts[:max_sentences])
+    if not truncated.endswith((".", "!", "?")):
+        truncated += "."
+    return truncated
 
 
 def _coerce_args(arguments: Any) -> dict[str, Any]:
@@ -509,32 +709,76 @@ def _templated_summary(
 # Safety net + bias-note helpers
 # ---------------------------------------------------------------------------
 
-def _threat_overview(source: Optional[LogSource]) -> list[dict[str, Any]]:
+def _threat_overview(
+    source: Optional[LogSource],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run every attack classifier over the full corpus. This is the ground
     truth the LLM is grounded in and the fallback evidence for open-ended
-    threat-hunt queries."""
+    threat-hunt queries.
+
+    Returns ``(matches, trace)`` rather than folding into a shared ``_RunState``:
+    this scan runs before the deterministic/Ollama path is chosen, so its own
+    timed trace entries are threaded through to ``_finalize`` and merged into
+    whichever path's (fresh, isolated) state ends up producing the result.
+    """
     matches: list[dict[str, Any]] = []
+    trace: list[dict[str, Any]] = []
     for vector in _ATTACK_VECTORS:
-        matches.extend(find_pattern(vector, source=source).get("matches", []))
-    return matches
+        t0 = time.perf_counter()
+        result = find_pattern(vector, source=source)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        trace.append({
+            "tool": "find_pattern", "args": {"pattern_type": vector},
+            "result": result, "elapsed_ms": elapsed_ms,
+        })
+        matches.extend(result.get("matches", []))
+    return matches, trace
 
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:
     """A compact, model-facing summary of the corpus scan."""
+    from datetime import datetime, timezone as _tz
+    now = datetime.now(_tz.utc)
+    corpus_date = now.strftime("%Y-%m-%d")
+    corpus_day  = now.strftime("%A, %B %-d, %Y")
+    current_time = now.strftime("%H:%M UTC")
+
+    date_context = (
+        f"TODAY is {corpus_day}. The current time is {current_time}. "
+        f"The corpus covers {corpus_date} 00:00:00 UTC to {corpus_date} 23:59:59 UTC "
+        "(one 24-hour day). All log timestamps fall within this single day. "
+        "When an analyst says 'today', 'yesterday', 'last 24 hours', or 'Day 1', "
+        f"treat it as {corpus_date}. There is no Day 2 or Day 3 — the dataset is one day."
+    )
+
+    domain_context = (
+        "RESOURCE CATEGORIES: Engineering files are under /data/eng/, "
+        "Finance under /data/fin/, HR under /data/hr/, "
+        "Marketing under /data/mkt/, Operations under /data/ops/. "
+        "Use these as resource filter values when an analyst references a department's files. "
+        "BUSINESS HOURS: 09:00–17:00 UTC. Events before 09:00 or after 17:00 "
+        f"on {corpus_date} are outside business hours."
+    )
+
     if not overview:
         return (
-            "Context: a full-corpus detector scan found no attacks of any known "
-            "vector."
+            f"{date_context}\n{domain_context}\n"
+            "A full-corpus detector scan found no attacks of any known vector."
         )
+
     counts = Counter(m["attack_type"] for m in overview)
     parts = ", ".join(
-        f"{vector.replace('_', ' ')} x{counts[vector]}"
+        f"{vector.replace('_', ' ')} — {counts[vector]} distinct incident(s)"
         for vector in _ATTACK_VECTORS if counts.get(vector)
     )
     return (
-        "Context: a deterministic scan of the FULL historical corpus found these "
-        f"incidents: {parts}. Treat these as ground truth; never claim there are "
-        "no attacks when incidents are listed."
+        f"{date_context}\n{domain_context}\n"
+        "A deterministic scan of the FULL corpus found these "
+        f"DISTINCT INCIDENTS (each is one attack campaign, not an event count): {parts}. "
+        "IMPORTANT: the 'count' field inside each match result is the number of log "
+        "EVENTS within that one incident — it is NOT the number of incidents. "
+        "Report incident counts (number of matches), not event counts (the 'count' field). "
+        "Treat these as ground truth; never claim there are no attacks when incidents are listed."
     )
 
 

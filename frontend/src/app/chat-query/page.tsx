@@ -602,13 +602,13 @@ function TurnBubble({
               >
                 ▶
               </span>
-              Responded in {data.total_elapsed_ms} ms
+              Responded in ~{Math.round(data.total_elapsed_ms)} ms
             </button>
 
             {traceOpen &&
               data.tool_trace?.map((t, i) => (
                 <p key={i} className="mt-2 text-xs text-muted">
-                  {toolLabel(t.tool)} {t.elapsed_ms ?? 0} ms
+                  {toolLabel(t.tool)} ~{Math.round(t.elapsed_ms ?? 0)} ms
                 </p>
               ))}
           </div>

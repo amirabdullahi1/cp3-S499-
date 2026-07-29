@@ -7,14 +7,14 @@ from backend.orchestrator.agent import (
     query_logs,
     retrieve_playbook,
 )
-from backend.orchestrator.agent.tools import matched_event, sanitize_user_id
+from backend.orchestrator.agent.tools import aggregate_logs, matched_event, sanitize_user_id
 
 # --- tool schemas ---------------------------------------------------------
 
 def test_tool_definitions_cover_the_four_spec_tools():
     names = {t["name"] for t in TOOL_DEFINITIONS}
     assert names == {
-        "query_logs", "find_pattern", "correlate_sequence",
+        "query_logs", "aggregate_logs", "find_pattern", "correlate_sequence",
         "correlate_causal_chain", "retrieve_playbook"
     }
     for tool in TOOL_DEFINITIONS:
@@ -60,6 +60,82 @@ def test_query_logs_matched_events_never_expose_demographics(source):
     for e in query_logs({"action": "login"}, source=source)["events"]:
         assert "department" not in e
         assert "seniority" not in e
+
+
+# --- aggregate_logs (Tier 1b) ---------------------------------------------
+
+def test_aggregate_logs_result_shape(source):
+    result = aggregate_logs("action", source=source)
+    assert result["group_by"] == "action"
+    assert result["metric"] == "count"
+    assert isinstance(result["groups"], list)
+    assert all("value" in g and "count" in g for g in result["groups"])
+    # groups are sorted descending by count
+    counts = [g["count"] for g in result["groups"]]
+    assert counts == sorted(counts, reverse=True)
+
+
+def test_aggregate_logs_groups_by_action(source):
+    result = aggregate_logs("action", source=source)
+    top = result["groups"][0]
+    # login: BN-1 + 10 brute-force failures + BF-OK = 12 events
+    assert top["value"] == "login"
+    assert top["count"] == 12
+    assert result["total_events_scanned"] == 30
+
+
+def test_aggregate_logs_filters_before_grouping(source):
+    # Only the 10 brute-force failed logins pass the filter; all share one IP.
+    result = aggregate_logs(
+        "source_ip", filters={"status": "failure", "action": "login"}, source=source
+    )
+    assert result["total_events_scanned"] == 10
+    assert len(result["groups"]) == 1
+    assert result["groups"][0] == {"value": "203.0.113.9", "count": 10}
+    assert result["filters_applied"] == {"status": "failure", "action": "login"}
+
+
+def test_aggregate_logs_metric_distinct_users(source):
+    # 10.0.1.10 is used by BN-1 (u0044), BN-2 (u0032), PE-1/PE-2 (upe) → 3 distinct
+    result = aggregate_logs("source_ip", metric="distinct_users", source=source)
+    assert result["metric"] == "distinct_users"
+    top = result["groups"][0]
+    assert top["value"] == "10.0.1.10"
+    assert top["count"] == 3
+
+
+def test_aggregate_logs_metric_distinct_ips(source):
+    # login events come from 10.0.1.10 (BN-1) and 203.0.113.9 (BF-*) → 2 distinct IPs
+    result = aggregate_logs("action", metric="distinct_ips", source=source)
+    assert result["metric"] == "distinct_ips"
+    login_group = next(g for g in result["groups"] if g["value"] == "login")
+    assert login_group["count"] == 2
+
+
+def test_aggregate_logs_limit_caps_results(source):
+    result = aggregate_logs("action", limit=2, source=source)
+    assert len(result["groups"]) == 2
+    assert result["total_groups"] > 2  # more groups exist than were returned
+
+
+def test_aggregate_logs_rejects_demographic_group_by(source):
+    # department and seniority are not in FILTERABLE_FIELDS
+    result = aggregate_logs("department", source=source)
+    assert "error" in result
+    assert result["groups"] == []
+
+
+def test_aggregate_logs_rejects_unknown_group_by(source):
+    result = aggregate_logs("banana", source=source)
+    assert "error" in result
+    assert result["groups"] == []
+
+
+def test_aggregate_logs_strips_department_from_filters(source):
+    # demographic keys in filters are silently dropped, not rejected
+    result = aggregate_logs("action", filters={"department": "Engineering"}, source=source)
+    assert "error" not in result
+    assert result["filters_applied"] == {}  # demographic key was stripped
 
 
 # --- find_pattern (Tier 2) ------------------------------------------------

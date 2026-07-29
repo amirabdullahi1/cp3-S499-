@@ -100,7 +100,7 @@ NO_SESSION = "-"
 USER_POOL_SIZE = 120
 SUDO_HISTORY_PROBABILITY = 0.25  # Fraction of users who have prior sudo history
 
-BASE_TIME = datetime(2026, 7, 14, 0, 0, 0, tzinfo=timezone.utc)
+BASE_TIME = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 # ---------------------------------------------------------------------------

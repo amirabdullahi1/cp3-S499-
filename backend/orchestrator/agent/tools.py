@@ -241,6 +241,74 @@ def _in_window(event: dict[str, Any], time_window: Optional[dict[str, str]]) -> 
 
 
 # ---------------------------------------------------------------------------
+# Tool 1b: aggregate_logs  (Tier 1 -- grouped counts / analytics)
+# ---------------------------------------------------------------------------
+
+def aggregate_logs(
+    group_by: str,
+    filters: Optional[dict[str, Any]] = None,
+    metric: str = "count",
+    *,
+    source: Optional[LogSource] = None,
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Group log events by a field and compute a metric.
+
+    Args:
+        group_by:  field to group by — must be in FILTERABLE_FIELDS.
+        filters:   optional pre-filter (same keys as query_logs).
+        metric:    "count"          — number of events per group (default)
+                   "distinct_users" — number of unique user_ids per group
+                   "distinct_ips"   — number of unique source_ips per group
+        limit:     max groups returned, sorted descending by metric value.
+    """
+    if group_by not in FILTERABLE_FIELDS:
+        return {
+            "error": f"Cannot group by protected or unknown field: {group_by!r}",
+            "groups": [],
+        }
+
+    src = source or default_log_source()
+    safe = {k: v for k, v in (filters or {}).items() if k in FILTERABLE_FIELDS and v}
+
+    events = src.all_events()
+    if safe:
+        events = [e for e in events if _matches_filters(e, safe)]
+
+    buckets_count: dict[str, int] = defaultdict(int)
+    buckets_set: dict[str, set[str]] = defaultdict(set)
+
+    for e in events:
+        key = str(e.get(group_by, ""))
+        if group_by == "user_id":
+            key = sanitize_user_id(key)
+        if not key or key == "-":
+            continue
+
+        buckets_count[key] += 1
+        if metric == "distinct_users":
+            buckets_set[key].add(sanitize_user_id(str(e.get("user_id", ""))))
+        elif metric == "distinct_ips":
+            buckets_set[key].add(str(e.get("source_ip", "")))
+
+    if metric in ("distinct_users", "distinct_ips"):
+        groups = [{"value": k, "count": len(v)} for k, v in buckets_set.items()]
+    else:
+        groups = [{"value": k, "count": v} for k, v in buckets_count.items()]
+
+    groups.sort(key=lambda g: g["count"], reverse=True)
+
+    return {
+        "group_by": group_by,
+        "metric": metric,
+        "filters_applied": safe,
+        "total_events_scanned": len(events),
+        "total_groups": len(groups),
+        "groups": groups[:limit],
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tool 2: find_pattern  (Tier 2 -- attack classifiers)
 # ---------------------------------------------------------------------------
 
@@ -932,6 +1000,47 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "aggregate_logs",
+        "description": (
+            "Group log events by a field and count occurrences. Use this for "
+            "questions like 'which IP had the most failed logins?', 'how many "
+            "distinct users logged in?', 'what are the top source IPs?'. "
+            "Never group by demographic fields."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "group_by": {
+                    "type": "string",
+                    "enum": ["source_ip", "user_id", "action", "status", "resource", "session_id"],
+                    "description": "Field to group events by.",
+                },
+                "filters": {
+                    "type": "object",
+                    "description": "Optional pre-filter (same keys as query_logs filters).",
+                    "properties": {
+                        "source_ip": {"type": "string"},
+                        "user_id": {"type": "string"},
+                        "action": {"type": "string"},
+                        "status": {"type": "string", "enum": ["success", "failure"]},
+                        "resource": {"type": "string"},
+                        "session_id": {"type": "string"},
+                    },
+                },
+                "metric": {
+                    "type": "string",
+                    "enum": ["count", "distinct_users", "distinct_ips"],
+                    "description": "What to count per group. Default: 'count' (number of events).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Max groups to return, sorted descending. Default 20.",
+                },
+            },
+            "required": ["group_by"],
+        },
+    },
+    {
         "name": "find_pattern",
         "description": (
             "Run a deterministic attack classifier over the corpus to detect a "
@@ -1008,6 +1117,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 # Dispatch table the runner uses to execute a planned tool call by name.
 TOOL_IMPLEMENTATIONS = {
     "query_logs": query_logs,
+    "aggregate_logs": aggregate_logs,
     "find_pattern": find_pattern,
     "correlate_sequence": correlate_sequence,
     "correlate_causal_chain": correlate_causal_chain,
