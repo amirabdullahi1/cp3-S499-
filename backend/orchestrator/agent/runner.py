@@ -186,7 +186,7 @@ class _RunState:
     pattern_matches: list[dict[str, Any]] = field(default_factory=list)
     playbook: Optional[dict[str, Any]] = None
     trace: list[dict[str, Any]] = field(default_factory=list)
-    causal_chains: list[dict[str, Any]] = field(default_factory=list)
+    causal_chains: list[dict[str, Any]] = field(default_factory=list) 
 
 
 def _execute_call(
