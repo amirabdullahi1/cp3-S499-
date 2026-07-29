@@ -650,7 +650,7 @@ def correlate_causal_chain(
         incidents.extend(result.get("matches", []))
 
     if not incidents:
-        return {"causal_chains": []}
+        return {"causal_chains": [], "matches": []}
 
     # Step 2: Load full event list for post-compromise lookup and BF step splitting.
     all_events = src.all_events()
