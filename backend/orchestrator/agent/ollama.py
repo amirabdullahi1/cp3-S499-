@@ -87,3 +87,38 @@ def chat(
     resp = requests.post(f"{base}/api/chat", json=payload, timeout=timeout)
     resp.raise_for_status()
     return resp.json()
+
+
+def generate(
+    prompt: str,
+    *,
+    system: str | None = None,
+    timeout: float = 90.0,
+) -> str:
+    """Single-shot text generation via ``/api/generate``.
+
+    Used by the detection pipeline to produce LLM-enhanced incident summaries.
+    Unlike ``chat()`` (which drives the query agent's tool-calling loop), this
+    is a simple prompt-in / text-out call with no tool definitions.
+
+    Returns the generated text.  Raises ``OllamaUnavailable`` when no endpoint
+    is configured, and ``requests`` exceptions on transport errors — callers
+    should catch both and fall back to the deterministic template.
+    """
+    import requests
+
+    base = ollama_base_url()
+    if not base:
+        raise OllamaUnavailable("no Ollama endpoint configured")
+
+    payload: dict[str, Any] = {
+        "model": ollama_model(),
+        "prompt": prompt,
+        "stream": False,
+    }
+    if system:
+        payload["system"] = system
+
+    resp = requests.post(f"{base}/api/generate", json=payload, timeout=timeout)
+    resp.raise_for_status()
+    return resp.json().get("response", "").strip()

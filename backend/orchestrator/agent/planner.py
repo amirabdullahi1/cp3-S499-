@@ -246,7 +246,7 @@ def plan_query(text: str) -> dict[str, Any]:
     elif filters:
         # Filtered queries may exceed the default 100-event cap. Raise it so
         # the analyst sees the full picture for a specific user/IP/session.
-        ql_args["limit"] = 500
+        ql_args["limit"] = 10000
     tool_calls.append({"tool": "query_logs", "args": ql_args})
 
     if aggregate_call:
@@ -273,9 +273,13 @@ def plan_query(text: str) -> dict[str, Any]:
         }
 
     # Tier 2: for every attack vector implicated, run its classifier and cite the
-    # matching playbook section.
+    # matching playbook section.  Pass extracted filters so results are scoped
+    # to the analyst's actual question (e.g. a specific IP or user).
     for pattern in patterns:
-        tool_calls.append({"tool": "find_pattern", "args": {"pattern_type": pattern}})
+        fp_args: dict[str, Any] = {"pattern_type": pattern}
+        if filters:
+            fp_args["filters"] = filters
+        tool_calls.append({"tool": "find_pattern", "args": fp_args})
     if patterns:
         tool_calls.append(
             {"tool": "retrieve_playbook", "args": {"query": _playbook_query(patterns)}}

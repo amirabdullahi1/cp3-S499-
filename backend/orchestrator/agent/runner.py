@@ -197,7 +197,7 @@ def _execute_call(
     t0 = time.perf_counter()
     result = _dispatch(tool, args, source)
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-    state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
+    state.trace.append({"tool": tool, "args": args, "result": _slim_trace_result(tool, result), "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
         state.query_total_count = max(
@@ -438,72 +438,88 @@ _SUMMARISE_PROMPT = (
 
 
 def _format_tool_results(plan: dict[str, Any], state: _RunState) -> str:
-    """Build a compact text block showing what tools ran and what they found,
-    so the LLM can summarise without needing to call tools itself."""
-    parts: list[str] = []
+    """Build a compact fact sheet from tool results for the LLM to summarise.
+
+    Designed for small-context models: every line is a standalone fact the LLM
+    can parrot or paraphrase. No JSON, no raw event dumps, no redundancy.
+    """
+    facts: list[str] = []
     for entry in state.trace:
         tool = entry.get("tool", "?")
         result = entry.get("result", {})
-        # Compact summary per tool result
+
         if tool == "query_logs":
+            count = result.get("count", 0)
             events = result.get("events", [])
-            parts.append(f"query_logs returned {len(events)} event(s).")
-            if events:
-                eids = [e.get("event_id", "?") for e in events[:10]]
-                parts.append(f"  Event IDs: {', '.join(str(e) for e in eids)}")
-                # Show first few events compactly
-                for e in events[:5]:
-                    parts.append(
-                        f"  - {e.get('event_id')}: {e.get('action')} by "
-                        f"{e.get('user_id', '?')} from {e.get('source_ip', '?')} "
-                        f"[{e.get('status', '?')}]"
-                    )
-                if len(events) > 5:
-                    parts.append(f"  ... and {len(events) - 5} more")
+            if not events:
+                facts.append("query_logs: 0 matching events.")
+                continue
+            # Derive key facts from the events themselves
+            users = sorted({e.get("user_id", "?") for e in events})
+            ips = sorted({e.get("source_ip", "?") for e in events})
+            actions = sorted({e.get("action", "?") for e in events})
+            statuses = sorted({e.get("status", "?") for e in events})
+            sample_ids = [e.get("event_id", "?") for e in events[:3]]
+            facts.append(
+                f"query_logs: {count} event(s) matched. "
+                f"Users: {', '.join(users[:5])}. "
+                f"IPs: {', '.join(ips[:5])}. "
+                f"Actions: {', '.join(actions)}. "
+                f"Statuses: {', '.join(statuses)}. "
+                f"Sample IDs: {', '.join(str(e) for e in sample_ids)}."
+            )
+
         elif tool == "aggregate_logs":
             groups = result.get("groups", [])
             metric = result.get("metric", "count")
-            parts.append(
-                f"aggregate_logs ({metric}): {result.get('total_groups', 0)} groups, "
-                f"{result.get('total_events_scanned', 0)} events scanned."
+            total = result.get("total_groups", 0)
+            scanned = result.get("total_events_scanned", 0)
+            top = ", ".join(f"{g['value']}={g['count']}" for g in groups[:5])
+            facts.append(
+                f"aggregate_logs ({metric}): {total} groups, "
+                f"{scanned} events scanned. Top: {top}."
             )
-            for g in groups[:10]:
-                parts.append(f"  - {g.get('value')}: {g.get('count')}")
-            if len(groups) > 10:
-                parts.append(f"  ... and {len(groups) - 10} more groups")
+
         elif tool == "find_pattern":
             matches = result.get("matches", [])
             ptype = entry.get("args", {}).get("pattern_type", "?")
-            parts.append(f"find_pattern({ptype}): {len(matches)} incident(s).")
-            for m in matches[:5]:
+            if not matches:
+                facts.append(f"find_pattern({ptype}): no incidents detected.")
+                continue
+            for m in matches[:3]:
                 action = m.get("recommended_action", "ESCALATE_TO_HUMAN")
-                parts.append(
-                    f"  - {m.get('attack_type')}: {m.get('count', 0)} events, "
-                    f"recommended_action={action}, "
-                    f"IDs: {', '.join(str(e) for e in m.get('event_ids', [])[:5])}"
+                facts.append(
+                    f"find_pattern({ptype}): {m.get('attack_type')} — "
+                    f"{m.get('count', 0)} events, action={action}."
                 )
+
         elif tool == "correlate_causal_chain":
             chains = result.get("causal_chains", [])
-            parts.append(f"correlate_causal_chain: {len(chains)} chain(s) found.")
-            for c in chains:
+            if not chains:
+                facts.append("correlate_causal_chain: no chains found.")
+                continue
+            facts.append(f"correlate_causal_chain: {len(chains)} chain(s).")
+            for c in chains[:3]:
                 steps = c.get("steps", [])
                 labels = " → ".join(s.get("label", "?") for s in steps)
-                parts.append(f"  - {labels} ({len(steps)} phases)")
-        elif tool == "correlate_sequence":
-            parts.append(f"correlate_sequence: {json.dumps(result, default=str)[:200]}")
-        elif tool == "retrieve_playbook":
-            section = result.get("playbook_section", "none")
-            snippet = result.get("snippet") or ""
-            reference = result.get("reference") or ""
-            parts.append(f"retrieve_playbook: {section}")
-            if reference:
-                parts.append(f"  Reference: {reference[:200]}")
-            if snippet:
-                parts.append(f"  Guidance: {snippet[:300]}")
-        else:
-            parts.append(f"{tool}: {json.dumps(result, default=str)[:200]}")
+                facts.append(f"  Chain: {labels} ({len(steps)} phases)")
 
-    return "\n".join(parts) if parts else "No tool results."
+        elif tool == "retrieve_playbook":
+            section = result.get("playbook_section")
+            snippet = result.get("snippet") or ""
+            if section:
+                line = f"Playbook: {section}."
+                if snippet:
+                    line += f" Guidance: {snippet[:200]}"
+                facts.append(line)
+
+        elif tool == "correlate_sequence":
+            # Minimal — this is supplementary context
+            steps = result.get("steps", [])
+            if steps:
+                facts.append(f"correlate_sequence: {len(steps)} step(s) in timeline.")
+
+    return "\n".join(facts) if facts else "No tool results."
 
 
 def _run_ollama(
@@ -519,18 +535,10 @@ def _run_ollama(
     for call in plan["tool_calls"]:
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
 
-    # Step 2: Give the LLM the tool results to summarise — no tools offered.
-    # Include overview trace so the LLM sees the pre-computed attack findings.
-    full_state = _RunState(
-        query_hits=state.query_hits,
-        query_total_count=state.query_total_count,
-        aggregate_result=state.aggregate_result,
-        pattern_matches=state.pattern_matches,
-        playbook=state.playbook,
-        trace=overview_trace + state.trace,
-        causal_chains=state.causal_chains,
-    )
-    tool_summary = _format_tool_results(plan, full_state)
+    # Step 2: Give the LLM only the planner's own tool results to summarise.
+    # The overview is already provided as a system message via _overview_context(),
+    # so including its trace here would double-feed and drown the actual answer.
+    tool_summary = _format_tool_results(plan, state)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _SUMMARISE_PROMPT},
         {"role": "system", "content": _overview_context(overview)},
