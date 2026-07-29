@@ -163,7 +163,12 @@ def _parse_ts(value: str) -> Optional[datetime]:
 
 
 def _is_internal(ip: str) -> bool:
-    return str(ip).startswith("10.")
+    """True for internal hosts (10.0.x.x per attack_signatures.md §2).
+
+    The playbook defines internal hosts as 10.0.x.x; attacker IPs use RFC 5737
+    documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x).
+    """
+    return bool(ip) and str(ip).startswith("10.0.")
 
 
 # ---------------------------------------------------------------------------

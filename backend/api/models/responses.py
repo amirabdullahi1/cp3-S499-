@@ -116,6 +116,7 @@ class IncidentListResponse(BaseModel):
     total_count: int
     limit: int
     offset: int
+    detection_in_progress: bool = False
 
 
 # --- GET /incidents/{incident_id}/trace -----------------------------------
