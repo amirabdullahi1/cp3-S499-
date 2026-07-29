@@ -16,10 +16,11 @@ THRESHOLD = 10
 
 
 def is_external_ip(ip: str) -> bool:
-    """True for external addresses. Exfiltration requires an *external*
-    destination; high-volume downloads within the internal 10.0.x.x network are
+    """True for external (non-RFC 1918) addresses. Exfiltration requires an
+    *external* destination; high-volume downloads within private ranges are
     normal activity, not exfiltration (attack_signatures.md §4)."""
-    return bool(ip) and not ip.startswith("10.0.")
+    from backend.orchestrator.agent.tools import _is_internal
+    return bool(ip) and not _is_internal(ip)
 
 
 def detect_data_exfiltration(logs: list[dict]) -> list[Detection]:

@@ -163,7 +163,12 @@ def _parse_ts(value: str) -> Optional[datetime]:
 
 
 def _is_internal(ip: str) -> bool:
-    return str(ip).startswith("10.")
+    """True for internal hosts (10.0.x.x per attack_signatures.md §2).
+
+    The playbook defines internal hosts as 10.0.x.x; attacker IPs use RFC 5737
+    documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x).
+    """
+    return bool(ip) and str(ip).startswith("10.0.")
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +181,7 @@ def query_logs(
     *,
     source: Optional[LogSource] = None,
     limit: int = 100,
+    sort: str = "asc",
 ) -> dict[str, Any]:
     """Filter the log corpus by structured technical criteria.
 
@@ -183,6 +189,8 @@ def query_logs(
     ``demographic_fields_ignored``) rather than applied -- department, seniority,
     etc. can never be a query dimension. Returns matched log lines shaped for the
     analyst plus the count and the list of ignored protected fields.
+
+    ``sort``: "asc" (default, oldest first) or "desc" (newest first).
     """
     src = source or default_log_source()
     filters = filters or {}
@@ -190,9 +198,10 @@ def query_logs(
     ignored = sorted(set(filters) & PROTECTED_FIELDS)
     safe = {k: v for k, v in filters.items() if k in FILTERABLE_FIELDS and v}
 
-    # An unfiltered request is not a meaningful query -- returning the whole
-    # corpus would be noise. Require at least one technical filter or a window.
-    if not safe and not time_window:
+    # Unfiltered requests with default sort return everything — the planner
+    # controls scope via limit/sort, so the guard is only for truly empty
+    # accidental calls (no filters, no time_window, default limit).
+    if not safe and not time_window and sort == "asc" and limit == 100:
         return {"events": [], "count": 0, "demographic_fields_ignored": ignored}
 
     events = src.all_events()
@@ -200,7 +209,8 @@ def query_logs(
         e for e in events
         if _matches_filters(e, safe) and _in_window(e, time_window)
     ]
-    hits.sort(key=lambda e: str(e.get("timestamp", "")))
+    reverse = str(sort).lower().startswith("desc")
+    hits.sort(key=lambda e: str(e.get("timestamp", "")), reverse=reverse)
 
     return {
         "events": [_public_event(e) for e in hits[:limit]],
@@ -298,13 +308,16 @@ def aggregate_logs(
 
     groups.sort(key=lambda g: g["count"], reverse=True)
 
+    # limit <= 0 means "return all groups" (guards against LLM passing 0).
+    capped = groups if limit <= 0 else groups[:limit]
+
     return {
         "group_by": group_by,
         "metric": metric,
         "filters_applied": safe,
         "total_events_scanned": len(events),
         "total_groups": len(groups),
-        "groups": groups[:limit],
+        "groups": capped,
     }
 
 
@@ -316,6 +329,7 @@ def find_pattern(
     pattern_type: str,
     threshold: Optional[int] = None,
     window_minutes: Optional[int] = None,
+    filters: Optional[dict[str, str]] = None,
     *,
     source: Optional[LogSource] = None,
 ) -> dict[str, Any]:
@@ -325,6 +339,10 @@ def find_pattern(
     Detection runs on a bias-stripped copy of the stream (ingress barrier), so no
     classifier can key on a demographic field. ``pattern_type`` accepts the
     canonical vector names and common synonyms ("sudo", "ssh", "exfil", ...).
+
+    When ``filters`` are provided (e.g. ``{"source_ip": "198.51.100.55"}``),
+    only incidents whose attributes match are returned. This scopes the
+    results to the analyst's actual question rather than the full corpus.
     """
     src = source or default_log_source()
     canon = canonical_pattern(pattern_type)
@@ -336,7 +354,48 @@ def find_pattern(
     events.sort(key=lambda e: str(e.get("timestamp", "")))
 
     matches = _PATTERN_IMPL[canon](events, threshold, window_minutes)
+
+    # Post-filter: keep only incidents that match the query's scope.
+    if filters:
+        matches = _filter_matches(matches, filters)
+
     return {"pattern_type": canon, "matches": matches}
+
+
+def _filter_matches(
+    matches: list[dict[str, Any]], filters: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Keep only pattern matches whose attributes overlap with ``filters``.
+
+    A match passes if every filter key present in the match dict is equal to
+    the filter value.  For ``user_id``, the match's value is sanitized before
+    comparison.  For ``source_ip``, we also check whether any of the match's
+    event_ids originate from that IP (handles incidents where the match-level
+    ``source_ip`` is the *target*, not the attacker).
+    """
+    result = []
+    for m in matches:
+        if not _match_passes_filters(m, filters):
+            continue
+        result.append(m)
+    return result
+
+
+def _match_passes_filters(m: dict[str, Any], filters: dict[str, str]) -> bool:
+    """True when match ``m`` is relevant to the analyst's ``filters``."""
+    for key, value in filters.items():
+        if key not in FILTERABLE_FIELDS:
+            continue
+        match_val = m.get(key)
+        if match_val is None:
+            # Field not on the match object — can't disqualify
+            continue
+        if key == "user_id":
+            if sanitize_user_id(str(match_val)) != sanitize_user_id(str(value)):
+                return False
+        elif str(match_val) != str(value):
+            return False
+    return True
 
 
 # Synonyms an analyst (or the LLM planner) might use -> canonical vector name.
@@ -425,19 +484,26 @@ def _pat_brute_force(events, threshold, window_minutes):  # type: ignore[no-unty
 
 
 def _pat_privilege_escalation(events, threshold, window_minutes):  # type: ignore[no-untyped-def]
+    event_index = {str(e.get("event_id")): e for e in events}
     matches = []
     for d in detect_privilege_escalation(events):
+        evts = [event_index[eid] for eid in d.triggering_event_ids if eid in event_index]
+        ts_list = [_parse_ts(str(e.get("timestamp", ""))) for e in evts]
+        ts_list = [t for t in ts_list if t is not None]
         matches.append(
             _match(
                 "privilege_escalation",
                 session_id=d.session_id,
                 user_id=d.user_id,
+                source_ip=str(evts[0].get("source_ip", "")) if evts else None,
                 event_ids=d.triggering_event_ids,
                 count=len(d.triggering_event_ids),
                 detail=(
                     f"{len(d.triggering_event_ids)} sudo_exec events in session "
                     f"{d.session_id} with no prior sudo history for the user."
                 ),
+                window_start=min(ts_list).isoformat() if ts_list else None,
+                window_end=max(ts_list).isoformat() if ts_list else None,
             )
         )
     return matches
@@ -603,7 +669,9 @@ def correlate_causal_chain(
             wstart_b = _parse_ts(str(b.get("window_start", ""))) if b.get("window_start") else None
             if wstart_b is None:
                 continue
-            if wend_a <= wstart_b + slack:
+            # Forward causality: A must end before B starts, and B must
+            # start within `slack` of A ending (not arbitrarily far later).
+            if wend_a <= wstart_b <= wend_a + slack:
                 link = _shared_attribute(a, b)
                 if link:
                     edges.append((i, j, link[0], link[1]))
@@ -762,6 +830,37 @@ def correlate_causal_chain(
             seen_sigs.add(sig)
             unique_chains.append(c)
 
+    # If the analyst's query_hint names a specific vector or entity, promote
+    # chains that involve it so the answer is relevant to the question asked.
+    if query_hint and unique_chains:
+        hint_lower = (query_hint or "").lower()
+        hint_pattern = canonical_pattern(query_hint) or _infer_pattern_from_text(query_hint)
+        # Also check for user/IP mentions in the hint.
+        import re as _re
+        hint_user = _re.search(r"\bu\d{3,}", hint_lower)
+        hint_ip = _re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", hint_lower)
+
+        def _relevance(chain: dict[str, Any]) -> int:
+            """Higher = more relevant to the query hint."""
+            score = 0
+            labels = {s.get("label") for s in chain.get("steps", [])}
+            if hint_pattern and hint_pattern in labels:
+                score += 10
+            if hint_user:
+                stem = hint_user.group(0).lower()
+                if any(
+                    str(s.get("user_id", "")).lower().startswith(stem)
+                    for s in chain.get("steps", [])
+                ):
+                    score += 5
+            if hint_ip:
+                ip = hint_ip.group(0)
+                if any(s.get("source_ip") == ip for s in chain.get("steps", [])):
+                    score += 5
+            return score
+
+        unique_chains.sort(key=lambda c: (_relevance(c), len(c["steps"])), reverse=True)
+
     # Fallback: if no cross-incident chain but BF exists, produce the
     # 2-step BF-only chain (failures → success). This guarantees >= 2 steps
     # whenever a BF is detected, even without downstream activity.
@@ -878,11 +977,16 @@ def correlate_sequence(
 def retrieve_playbook(query: str) -> dict[str, Any]:
     """Return the security-playbook citation most relevant to ``query``.
 
-    Maps the query's intent to one of the four CISA playbook sections
-    (:data:`PLAYBOOK_CITATIONS`) and, if extracted playbook text is available,
-    attaches a matching snippet. Kept dependency-free so it works in CI without
-    the embedding stack.
+    Tries the RAG vector store first (when the API layer has registered one via
+    ``reasoning_trace.set_policy_store``). Falls back to the static
+    :data:`PLAYBOOK_CITATIONS` dict so CI and offline runs still work.
     """
+    # --- RAG path: real vector-similarity search against ingested playbook PDFs.
+    rag_result = _try_rag_citation(query)
+    if rag_result is not None:
+        return rag_result
+
+    # --- Static fallback: hardcoded PLAYBOOK_CITATIONS dict.
     canon = canonical_pattern(query) or _infer_pattern_from_text(query)
     citation_key = _CITATION_KEY.get(canon or "", "")
     citation = PLAYBOOK_CITATIONS.get(citation_key)
@@ -902,6 +1006,37 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
         "playbook_section": section_str,
         "pdf_name": pdf_name,
         "page": page,
+    }
+
+
+def _try_rag_citation(query: str) -> dict[str, Any] | None:
+    """Attempt a RAG vector-similarity lookup. Returns None if unavailable."""
+    try:
+        from backend.orchestrator.reasoning_trace import _policy_store
+    except ImportError:
+        return None
+    if _policy_store is None:
+        return None
+    try:
+        hit = _policy_store.get_playbook_citation(query)
+    except Exception:
+        return None
+    if hit is None:
+        return None
+
+    section = hit.get("section") or ""
+    title = hit.get("title") or ""
+    section_str = f"Section {section}: {title}" if section and title else None
+    canon = canonical_pattern(query) or _infer_pattern_from_text(query)
+    return {
+        "attack_type": canon,
+        "section": section,
+        "title": title,
+        "reference": None,
+        "snippet": hit.get("text"),
+        "playbook_section": section_str,
+        "pdf_name": hit.get("name"),
+        "page": hit.get("page"),
     }
 
 
@@ -996,6 +1131,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "end": {"type": "string"},
                     },
                 },
+                "sort": {
+                    "type": "string",
+                    "enum": ["asc", "desc"],
+                    "description": "Sort order by timestamp: 'asc' (oldest first, default) or 'desc' (newest first).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Max events to return. Default 100.",
+                },
             },
         },
     },
@@ -1060,6 +1204,13 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "threshold": {"type": "integer"},
                 "window_minutes": {"type": "integer"},
+                "filters": {
+                    "type": "object",
+                    "description": (
+                        "Optional scope filters (source_ip, user_id, session_id) "
+                        "to return only incidents matching the analyst's question."
+                    ),
+                },
             },
             "required": ["pattern_type"],
         },

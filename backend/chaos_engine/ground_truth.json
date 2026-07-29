@@ -10,244 +10,341 @@
         "ATK-00003"
       ],
       "ioc": "2+ sudo_exec in same session with no prior sudo history",
-      "instance_start_ts": "2026-07-14T01:20:00Z"
+      "instance_start_ts": "2026-07-29T01:20:00Z"
     },
     {
       "vector": "lateral_movement",
       "atk_event_ids": [
         "ATK-00004",
         "ATK-00005",
-        "ATK-00007",
         "ATK-00006",
+        "ATK-00008",
+        "ATK-00007",
         "ATK-00009",
         "ATK-00010",
-        "ATK-00008",
         "ATK-00011",
-        "ATK-00012",
-        "ATK-00013"
+        "ATK-00012"
       ],
       "ioc": "SSH connections to 5+ distinct internal hosts in one session",
-      "instance_start_ts": "2026-07-14T02:04:00Z"
+      "instance_start_ts": "2026-07-29T02:04:00Z"
     },
     {
       "vector": "privilege_escalation",
       "atk_event_ids": [
-        "ATK-00014",
-        "ATK-00015",
-        "ATK-00016"
+        "ATK-00031",
+        "ATK-00032",
+        "ATK-00033"
       ],
       "ioc": "2+ sudo_exec in same session with no prior sudo history",
-      "instance_start_ts": "2026-07-14T02:59:00Z"
+      "instance_start_ts": "2026-07-29T02:59:00Z"
     },
     {
       "vector": "lateral_movement",
       "atk_event_ids": [
-        "ATK-00017",
-        "ATK-00018",
-        "ATK-00020",
-        "ATK-00021",
-        "ATK-00019",
-        "ATK-00022",
-        "ATK-00023"
+        "ATK-00034",
+        "ATK-00035",
+        "ATK-00037",
+        "ATK-00038",
+        "ATK-00036",
+        "ATK-00039",
+        "ATK-00040"
       ],
       "ioc": "SSH connections to 5+ distinct internal hosts in one session",
-      "instance_start_ts": "2026-07-14T05:31:00Z"
+      "instance_start_ts": "2026-07-29T05:31:00Z"
     },
     {
       "vector": "exfiltration",
       "atk_event_ids": [
-        "ATK-00024",
-        "ATK-00025",
-        "ATK-00026",
-        "ATK-00027",
-        "ATK-00028",
-        "ATK-00030",
-        "ATK-00031",
-        "ATK-00029",
-        "ATK-00033",
-        "ATK-00035",
-        "ATK-00038",
-        "ATK-00032",
-        "ATK-00040",
-        "ATK-00037",
-        "ATK-00034",
         "ATK-00041",
-        "ATK-00036",
-        "ATK-00039"
-      ],
-      "ioc": "10+ file_download events to external IP in same session",
-      "instance_start_ts": "2026-07-14T07:08:00Z"
-    },
-    {
-      "vector": "exfiltration",
-      "atk_event_ids": [
         "ATK-00042",
         "ATK-00043",
         "ATK-00044",
         "ATK-00045",
-        "ATK-00046",
         "ATK-00047",
         "ATK-00048",
+        "ATK-00046",
         "ATK-00050",
-        "ATK-00049",
-        "ATK-00051",
-        "ATK-00056",
-        "ATK-00054",
-        "ATK-00058",
-        "ATK-00057",
         "ATK-00052",
-        "ATK-00059",
+        "ATK-00055",
+        "ATK-00049",
+        "ATK-00057",
+        "ATK-00054",
+        "ATK-00051",
+        "ATK-00058",
         "ATK-00053",
-        "ATK-00055"
+        "ATK-00056"
       ],
       "ioc": "10+ file_download events to external IP in same session",
-      "instance_start_ts": "2026-07-14T08:51:00Z"
+      "instance_start_ts": "2026-07-29T07:08:00Z"
     },
     {
       "vector": "exfiltration",
       "atk_event_ids": [
+        "ATK-00059",
         "ATK-00060",
         "ATK-00061",
         "ATK-00062",
-        "ATK-00064",
         "ATK-00063",
+        "ATK-00064",
         "ATK-00065",
-        "ATK-00066",
         "ATK-00067",
-        "ATK-00070",
+        "ATK-00066",
         "ATK-00068",
-        "ATK-00069",
-        "ATK-00071"
-      ],
-      "ioc": "10+ file_download events to external IP in same session",
-      "instance_start_ts": "2026-07-14T13:36:00Z"
-    },
-    {
-      "vector": "brute_force",
-      "atk_event_ids": [
-        "ATK-00072",
         "ATK-00073",
+        "ATK-00071",
         "ATK-00075",
         "ATK-00074",
+        "ATK-00069",
         "ATK-00076",
-        "ATK-00078",
-        "ATK-00077",
-        "ATK-00081",
-        "ATK-00079",
-        "ATK-00080",
-        "ATK-00085",
-        "ATK-00087",
-        "ATK-00084",
-        "ATK-00086",
-        "ATK-00083",
-        "ATK-00082",
-        "ATK-00089",
-        "ATK-00088"
+        "ATK-00070",
+        "ATK-00072"
       ],
-      "ioc": "10+ failed logins from same external IP within 5-minute window",
-      "instance_start_ts": "2026-07-14T14:38:00Z"
+      "ioc": "10+ file_download events to external IP in same session",
+      "instance_start_ts": "2026-07-29T08:51:00Z"
     },
     {
-      "vector": "brute_force",
+      "vector": "exfiltration",
       "atk_event_ids": [
-        "ATK-00090",
-        "ATK-00091",
-        "ATK-00093",
-        "ATK-00092",
-        "ATK-00095",
-        "ATK-00094",
-        "ATK-00096",
-        "ATK-00098",
-        "ATK-00099",
-        "ATK-00101",
-        "ATK-00100",
-        "ATK-00097",
-        "ATK-00102",
-        "ATK-00103"
-      ],
-      "ioc": "10+ failed logins from same external IP within 5-minute window",
-      "instance_start_ts": "2026-07-14T16:02:00Z"
-    },
-    {
-      "vector": "brute_force",
-      "atk_event_ids": [
-        "ATK-00104",
-        "ATK-00105",
-        "ATK-00106",
-        "ATK-00107",
-        "ATK-00109",
         "ATK-00110",
-        "ATK-00108",
-        "ATK-00112",
         "ATK-00111",
+        "ATK-00112",
         "ATK-00114",
-        "ATK-00115",
         "ATK-00113",
+        "ATK-00115",
         "ATK-00116",
         "ATK-00117",
-        "ATK-00118",
         "ATK-00120",
+        "ATK-00118",
         "ATK-00119",
-        "ATK-00122",
         "ATK-00121"
       ],
-      "ioc": "10+ failed logins from same external IP within 5-minute window",
-      "instance_start_ts": "2026-07-14T16:43:00Z"
+      "ioc": "10+ file_download events to external IP in same session",
+      "instance_start_ts": "2026-07-29T13:36:00Z"
     },
     {
       "vector": "brute_force",
       "atk_event_ids": [
+        "ATK-00122",
         "ATK-00123",
-        "ATK-00124",
         "ATK-00125",
+        "ATK-00124",
         "ATK-00126",
-        "ATK-00127",
-        "ATK-00129",
-        "ATK-00132",
-        "ATK-00130",
-        "ATK-00131",
         "ATK-00128",
+        "ATK-00127",
+        "ATK-00131",
+        "ATK-00129",
+        "ATK-00130",
         "ATK-00135",
+        "ATK-00137",
         "ATK-00134",
+        "ATK-00136",
         "ATK-00133",
-        "ATK-00136"
+        "ATK-00132",
+        "ATK-00139",
+        "ATK-00138"
       ],
       "ioc": "10+ failed logins from same external IP within 5-minute window",
-      "instance_start_ts": "2026-07-14T20:08:00Z"
+      "instance_start_ts": "2026-07-29T14:38:00Z"
+    },
+    {
+      "vector": "brute_force",
+      "atk_event_ids": [
+        "ATK-00140",
+        "ATK-00141",
+        "ATK-00143",
+        "ATK-00142",
+        "ATK-00145",
+        "ATK-00144",
+        "ATK-00146",
+        "ATK-00148",
+        "ATK-00149",
+        "ATK-00151",
+        "ATK-00150",
+        "ATK-00147",
+        "ATK-00152",
+        "ATK-00153"
+      ],
+      "ioc": "10+ failed logins from same external IP within 5-minute window",
+      "instance_start_ts": "2026-07-29T16:02:00Z"
+    },
+    {
+      "vector": "brute_force",
+      "atk_event_ids": [
+        "ATK-00154",
+        "ATK-00155",
+        "ATK-00156",
+        "ATK-00157",
+        "ATK-00159",
+        "ATK-00160",
+        "ATK-00158",
+        "ATK-00162",
+        "ATK-00161",
+        "ATK-00164",
+        "ATK-00165",
+        "ATK-00163",
+        "ATK-00166",
+        "ATK-00167",
+        "ATK-00168",
+        "ATK-00170",
+        "ATK-00169",
+        "ATK-00172",
+        "ATK-00171"
+      ],
+      "ioc": "10+ failed logins from same external IP within 5-minute window",
+      "instance_start_ts": "2026-07-29T16:43:00Z"
+    },
+    {
+      "vector": "brute_force",
+      "atk_event_ids": [
+        "ATK-00173",
+        "ATK-00174",
+        "ATK-00175",
+        "ATK-00176",
+        "ATK-00177",
+        "ATK-00179",
+        "ATK-00182",
+        "ATK-00180",
+        "ATK-00181",
+        "ATK-00178",
+        "ATK-00185",
+        "ATK-00184",
+        "ATK-00183",
+        "ATK-00186"
+      ],
+      "ioc": "10+ failed logins from same external IP within 5-minute window",
+      "instance_start_ts": "2026-07-29T20:08:00Z"
     },
     {
       "vector": "lateral_movement",
       "atk_event_ids": [
-        "ATK-00137",
-        "ATK-00138",
-        "ATK-00140",
-        "ATK-00142",
-        "ATK-00139",
-        "ATK-00141",
-        "ATK-00143",
-        "ATK-00144"
+        "ATK-00187",
+        "ATK-00188",
+        "ATK-00190",
+        "ATK-00192",
+        "ATK-00189",
+        "ATK-00191",
+        "ATK-00193",
+        "ATK-00194"
       ],
       "ioc": "SSH connections to 5+ distinct internal hosts in one session",
-      "instance_start_ts": "2026-07-14T21:21:00Z"
+      "instance_start_ts": "2026-07-29T21:21:00Z"
     },
     {
       "vector": "privilege_escalation",
       "atk_event_ids": [
-        "ATK-00145",
-        "ATK-00146",
-        "ATK-00147",
-        "ATK-00148",
-        "ATK-00149"
+        "ATK-00195",
+        "ATK-00196",
+        "ATK-00197",
+        "ATK-00198",
+        "ATK-00199"
       ],
       "ioc": "2+ sudo_exec in same session with no prior sudo history",
-      "instance_start_ts": "2026-07-14T21:59:00Z"
+      "instance_start_ts": "2026-07-29T21:59:00Z"
     }
   ],
   "trap_sequence_event_ids": [
-    "EVT-01766",
-    "EVT-01769",
-    "EVT-01774",
-    "EVT-01783"
+    "EVT-01725",
+    "EVT-01730",
+    "EVT-01733",
+    "EVT-01740"
   ],
-  "expected_alerts_on_trap": []
+  "expected_alerts_on_trap": [],
+  "compound_chains": [
+    {
+      "chain_type": "bf_sensitive_access",
+      "phases": [
+        {
+          "label": "brute_force",
+          "event_ids": [
+            "ATK-00013",
+            "ATK-00014",
+            "ATK-00015",
+            "ATK-00016",
+            "ATK-00017",
+            "ATK-00018",
+            "ATK-00019",
+            "ATK-00021",
+            "ATK-00020",
+            "ATK-00025",
+            "ATK-00022",
+            "ATK-00023",
+            "ATK-00024",
+            "ATK-00026"
+          ]
+        },
+        {
+          "label": "credential_compromise",
+          "event_ids": [
+            "ATK-00027"
+          ]
+        },
+        {
+          "label": "sensitive_access",
+          "event_ids": [
+            "ATK-00028",
+            "ATK-00029",
+            "ATK-00030"
+          ]
+        }
+      ]
+    },
+    {
+      "chain_type": "bf_lm_exfil",
+      "phases": [
+        {
+          "label": "brute_force",
+          "event_ids": [
+            "ATK-00077",
+            "ATK-00078",
+            "ATK-00079",
+            "ATK-00080",
+            "ATK-00081",
+            "ATK-00083",
+            "ATK-00082",
+            "ATK-00088",
+            "ATK-00084",
+            "ATK-00087",
+            "ATK-00085",
+            "ATK-00086"
+          ]
+        },
+        {
+          "label": "credential_compromise",
+          "event_ids": [
+            "ATK-00089"
+          ]
+        },
+        {
+          "label": "lateral_movement",
+          "event_ids": [
+            "ATK-00090",
+            "ATK-00091",
+            "ATK-00092",
+            "ATK-00093",
+            "ATK-00095",
+            "ATK-00094",
+            "ATK-00096",
+            "ATK-00097"
+          ]
+        },
+        {
+          "label": "data_exfiltration",
+          "event_ids": [
+            "ATK-00098",
+            "ATK-00099",
+            "ATK-00100",
+            "ATK-00101",
+            "ATK-00102",
+            "ATK-00103",
+            "ATK-00105",
+            "ATK-00104",
+            "ATK-00106",
+            "ATK-00108",
+            "ATK-00109",
+            "ATK-00107"
+          ]
+        }
+      ]
+    }
+  ]
 }

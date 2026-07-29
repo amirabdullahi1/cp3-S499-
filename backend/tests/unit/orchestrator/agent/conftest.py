@@ -81,6 +81,30 @@ def build_corpus():
             resource=f"/data/hr/file{i}.csv",
         ))
 
+    # -- Compound chain: BF → LM (linked by session_id + source_ip) ---------
+    # The BF success login establishes session "sess_compound" from external IP.
+    # The same session is then used for lateral movement SSH hops.  This gives
+    # the causal chain linker shared attributes to connect the two incidents.
+    compound_ip = "203.0.113.50"
+    for i in range(10):
+        events.append(_ev(
+            f"CBF-{i:02d}", 42 + (i // 3), "login", second=(i % 3) * 15,
+            status="failure", source_ip=compound_ip, user_id="ucompound_eng",
+            session_id="-", resource="/auth/login",
+        ))
+    events.append(_ev(
+        "CBF-OK", 46, "login", status="success",
+        source_ip=compound_ip, user_id="ucompound_eng",
+        session_id="sess_compound",
+    ))
+    # Lateral movement in the compromised session (same external IP).
+    for i in range(5):
+        events.append(_ev(
+            f"CLM-{i}", 48 + i, "ssh_connect", source_ip=compound_ip,
+            user_id="ucompound_eng", session_id="sess_compound",
+            resource=f"10.0.3.{i + 1}",
+        ))
+
     return events
 
 

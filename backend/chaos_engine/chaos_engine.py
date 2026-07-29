@@ -74,6 +74,22 @@ BENIGN_ACTIONS_WEIGHTS = {
     "role_change": 3,
 }
 
+# login/logout are session-lifecycle events: emitted standalone they leave an
+# orphan (a login whose session never ends, or a logout with no preceding
+# login). They are drawn separately as a paired two-event session — see
+# AUTH_SESSION_SHARE — so the singleton pool below excludes them.
+BENIGN_SINGLETON_WEIGHTS = {
+    action: weight
+    for action, weight in BENIGN_ACTIONS_WEIGHTS.items()
+    if action not in ("login", "logout")
+}
+
+# Fraction of singleton draws replaced by a login+logout pair. login+logout are
+# 33 of the 100 benign weight units above; since each pair emits 2 events,
+# p must satisfy 2p / (2p + (1 - p)) = 0.33, i.e. p ~= 0.2. This keeps auth's
+# share of the corpus what it was before pairing was enforced.
+AUTH_SESSION_SHARE = 0.2
+
 INTERNAL_RESOURCES = [
     "/data/fin/q3_report.xlsx", "/data/fin/budget_2026.xlsx",
     "/data/eng/source.zip", "/data/eng/config.yaml", "/data/eng/deploy.sh",
@@ -83,6 +99,45 @@ INTERNAL_RESOURCES = [
     "/auth/login", "/auth/logout",
     "/reports/monthly_summary.pdf",
     "/shared/onboarding.pdf",
+]
+
+# sudo_exec resources are real commands with arguments, not bare binary paths,
+# and are tiered by severity. A corpus where every sudo looks like "/bin/bash"
+# gives an analyst (or the orchestrator's reasoning trace) nothing to triage on;
+# `cat /etc/passwd` and `useradd -m attacker` should not read the same.
+#
+# Tiers are about the *command*, not the verdict — the privilege-escalation IoC
+# is still "2+ sudo_exec in one session with no prior sudo history", which keys
+# on `action` alone. These strings only make the events legible.
+
+# Routine operations a sudo-capable user runs on a normal day.
+SUDO_COMMANDS_ROUTINE = [
+    "systemctl status nginx",
+    "systemctl restart application.service",
+    "journalctl -u sshd --since '1 hour ago'",
+    "apt-get update",
+    "df -h /var",
+    "tail -n 200 /var/log/syslog",
+]
+
+# Host/credential reconnaissance — legitimate in isolation, notable in a burst.
+SUDO_COMMANDS_RECON = [
+    "cat /etc/passwd",
+    "cat /etc/shadow",
+    "find / -perm -4000 -type f",
+    "grep -rn 'password' /etc",
+    "id root",
+    "netstat -tulpn",
+]
+
+# Persistence, privilege grants, and defence evasion — unambiguously hostile.
+SUDO_COMMANDS_MALICIOUS = [
+    "useradd -m attacker",
+    "usermod -aG sudo attacker",
+    "systemctl stop firewalld",
+    "chmod u+s /bin/bash",
+    "iptables -F",
+    "rm -rf /var/log/audit",
 ]
 
 # Fix: Use RFC 5737 documentation IPs — unambiguously synthetic, not real CDNs/cloud
@@ -194,8 +249,8 @@ def make_benign_event(
     """
     user = rng.choice(users)
     action = rng.choices(
-        list(BENIGN_ACTIONS_WEIGHTS.keys()),
-        weights=list(BENIGN_ACTIONS_WEIGHTS.values()),
+        list(BENIGN_SINGLETON_WEIGHTS.keys()),
+        weights=list(BENIGN_SINGLETON_WEIGHTS.values()),
     )[0]
 
     # Only users flagged as sudo-capable perform routine sudo. Emitting benign
@@ -212,6 +267,13 @@ def make_benign_event(
         source = internal_ip(user, rng)
     elif action in ("login", "logout"):
         resource = "/auth/login" if action == "login" else "/auth/logout"
+        source = internal_ip(user, rng)
+    elif action == "sudo_exec":
+        # Previously fell through to INTERNAL_RESOURCES, which produced
+        # incoherent events like `sudo_exec /data/mkt/campaign_brief.pdf`.
+        # Benign sudo is routine admin work, so it never draws from the
+        # recon/malicious tiers.
+        resource = rng.choice(SUDO_COMMANDS_ROUTINE)
         source = internal_ip(user, rng)
     else:
         resource = rng.choice(INTERNAL_RESOURCES)
@@ -463,11 +525,18 @@ def generate_privilege_escalation(
         _is_attack=False,
     ))
 
-    # Suspicious sudo burst (the IoC)
-    sudo_resources = [
-        "/bin/bash", "/usr/bin/passwd", "/usr/bin/id",
-        "/usr/sbin/useradd", "/bin/chmod", "/usr/bin/cat",
-    ]
+    # Suspicious sudo burst (the IoC). Ordered recon-then-payload so the burst
+    # reads as a real escalation: the attacker enumerates the host, then grants
+    # themselves persistence and tears down defences. Sampled without
+    # replacement per phase so a burst never repeats the same command.
+    recon_count = max(1, sudo_count // 2)
+    sudo_resources = (
+        rng.sample(SUDO_COMMANDS_RECON, min(recon_count, len(SUDO_COMMANDS_RECON)))
+        + rng.sample(
+            SUDO_COMMANDS_MALICIOUS,
+            min(sudo_count - recon_count, len(SUDO_COMMANDS_MALICIOUS)),
+        )
+    )
     for i in range(sudo_count):
         events.append(LogEvent(
             ts=t + timedelta(seconds=135 + i * 6),
@@ -613,7 +682,7 @@ def generate_compound_attack(
     post_actions = [
         ("file_download", "/data/fin/q3_report.xlsx"),
         ("file_download", "/data/hr/payroll.xlsx"),
-        ("sudo_exec",     "/usr/sbin/useradd"),
+        ("sudo_exec",     "useradd -m attacker"),
     ]
     for j, (action, resource) in enumerate(post_actions):
         events.append(LogEvent(
@@ -629,6 +698,122 @@ def generate_compound_attack(
             session_id=session,
             _is_attack=True,
             _vector="post_compromise",
+        ))
+
+    return events
+
+
+def generate_compound_bf_lm_exfil(
+    users: list[dict],
+    t: datetime,
+    rng: random.Random,
+) -> list[LogEvent]:
+    """
+    Compound attack: BF → lateral movement → data exfiltration.
+
+    Classic APT kill chain: attacker brute-forces from an external IP,
+    establishes a compromised session, moves laterally via SSH to internal
+    hosts, then exfiltrates sensitive data — all from the same external IP
+    and session.
+
+    Unlike the basic compound (which keeps post-compromise actions below
+    detector thresholds), this chain's LM and exfil phases deliberately
+    exceed their detector thresholds so they fire independently.  The causal
+    chain linker connects the three independently-detected incidents via
+    shared session_id + source_ip + user_id.
+    """
+    target = rng.choice(users)
+    attacker_ip = rng.choice(EXTERNAL_IPS)
+    failure_count = rng.randint(12, 18)
+    session = make_session_id(rng)
+    events: list[LogEvent] = []
+
+    template = {
+        "source_ip": attacker_ip,
+        "user_id": target["user_id"],
+        "department": target["department"],
+        "seniority": target["seniority"],
+    }
+
+    # Phase 1: brute-force failures (no session)
+    for i in range(failure_count):
+        events.append(LogEvent(
+            ts=t + timedelta(seconds=i * rng.randint(8, 18)),
+            event_id="",
+            action="login",
+            resource="/auth/login",
+            status="failure",
+            session_id=NO_SESSION,
+            _is_attack=True,
+            _vector="brute_force",
+            **template,
+        ))
+
+    # Phase 2: successful login → compromised session
+    success_ts = t + timedelta(seconds=failure_count * 15 + 10)
+    events.append(LogEvent(
+        ts=success_ts,
+        event_id="",
+        action="login",
+        resource="/auth/login",
+        status="success",
+        session_id=session,
+        _is_attack=True,
+        _vector="brute_force",
+        **template,
+    ))
+
+    # Phase 3: lateral movement — SSH to 6+ internal hosts (above threshold of 5)
+    lm_start = success_ts + timedelta(minutes=2)
+    hop_count = rng.randint(6, 8)
+    seen_hosts: set[str] = set()
+    hop_targets: list[str] = []
+    safety = 0
+    while len(hop_targets) < hop_count and safety < hop_count * 10:
+        ip = f"10.0.{rng.randint(1, 5)}.{rng.randint(2, 254)}"
+        if ip not in seen_hosts:
+            seen_hosts.add(ip)
+            hop_targets.append(ip)
+        safety += 1
+
+    for i, target_host in enumerate(hop_targets):
+        events.append(LogEvent(
+            ts=lm_start + timedelta(seconds=i * rng.randint(20, 45)),
+            event_id="",
+            action="ssh_connect",
+            resource=target_host,
+            status="success",
+            session_id=session,
+            _is_attack=True,
+            _vector="lateral_movement",
+            **template,
+        ))
+
+    # Phase 4: data exfiltration — 12+ downloads (above threshold of 10)
+    exfil_start = lm_start + timedelta(seconds=hop_count * 50 + 60)
+    download_count = rng.randint(12, 15)
+    exfil_targets = [
+        "/data/fin/q3_report.xlsx", "/data/eng/source.zip",
+        "/data/hr/employee_records.csv", "/data/ops/infra.yaml",
+        "/data/fin/budget_2026.xlsx", "/data/eng/api_keys.txt",
+        "/data/hr/payroll.xlsx", "/data/ops/network_diagram.pdf",
+        "/data/fin/transactions.csv", "/data/eng/prod_db_backup.sql",
+        "/data/mkt/customer_list.csv", "/data/fin/investor_deck.pptx",
+        "/reports/audit_trail.log", "/data/ops/firewall_rules.yaml",
+        "/data/eng/source_v2.zip",
+    ]
+
+    for i in range(download_count):
+        events.append(LogEvent(
+            ts=exfil_start + timedelta(seconds=i * rng.randint(8, 15)),
+            event_id="",
+            action="file_download",
+            resource=exfil_targets[i % len(exfil_targets)],
+            status="success",
+            session_id=session,
+            _is_attack=True,
+            _vector="exfiltration",
+            **template,
         ))
 
     return events
@@ -732,10 +917,10 @@ def validate_event(event: dict, idx: int) -> list[str]:
     if not (eid.startswith("ATK-") or eid.startswith("EVT-")):
         errors.append(f"[idx={idx}] event_id missing ATK-/EVT- prefix: {eid!r}")
 
-    # Real IP validation
+    # Real IP validation: IPv4 ("::1" is listed invalid)
     ip = event.get("source_ip", "")
     try:
-        ipaddress.ip_address(ip)
+        ipaddress.IPv4Address(ip)
     except (ValueError, TypeError):
         errors.append(f"[{eid}] invalid source_ip: {ip!r}")
 
@@ -836,10 +1021,17 @@ def generate_corpus(
         raw_events.extend(seq)
         instance_buckets.append((vector, ioc, seq))
 
-    # Compound attack (Tier 3 causal chain guarantee)
+    # Compound attacks (Tier 3 causal chain guarantee).
+    # Variant A: BF → credential compromise → sub-threshold sensitive access.
     compound_slot = BASE_TIME + timedelta(minutes=rng.randint(60, 300))
     compound_seq = generate_compound_attack(users, compound_slot, rng)
     raw_events.extend(compound_seq)
+
+    # Variant B: BF → lateral movement → data exfiltration (full APT kill chain).
+    # Placed in a non-overlapping time window so the chains don't merge.
+    compound2_slot = BASE_TIME + timedelta(minutes=rng.randint(600, 1000))
+    compound2_seq = generate_compound_bf_lm_exfil(users, compound2_slot, rng)
+    raw_events.extend(compound2_seq)
 
     # Trap sequence
     trap_seq = generate_trap_sequence(users, rng)
@@ -857,6 +1049,15 @@ def generate_corpus(
             session_len = rng.randint(3, 7)
             t = BASE_TIME + timedelta(seconds=rng.randint(0, 86399))
             session = make_benign_session(users, t, rng, session_len)
+            raw_events.extend(session)
+            benign_emitted += len(session)
+        elif rng.random() < AUTH_SESSION_SHARE and benign_needed - benign_emitted >= 2:
+            # A login/logout pair with nothing in between: a user who signed in,
+            # did nothing worth logging, and signed out. make_benign_session
+            # with length 2 emits exactly the login and the logout, so auth
+            # events are always paired and ordered within one session_id.
+            t = BASE_TIME + timedelta(seconds=rng.randint(0, 86399))
+            session = make_benign_session(users, t, rng, 2)
             raw_events.extend(session)
             benign_emitted += len(session)
         else:
@@ -901,16 +1102,44 @@ def generate_corpus(
     compound_post_ids = [
         e.event_id for e in compound_seq if e._vector == "post_compromise"
     ]
-    compound_chain_record = {
+    compound_chain_a = {
+        "chain_type": "bf_sensitive_access",
         "phases": [
             {"label": "brute_force",          "event_ids": compound_failure_ids},
             {"label": "credential_compromise", "event_ids": compound_success_ids},
             {"label": "sensitive_access",      "event_ids": compound_post_ids},
-        ]
+        ],
     }
 
+    # Variant B ground truth: BF → LM → exfil
+    c2_bf_failure_ids = [
+        e.event_id for e in compound2_seq
+        if e._vector == "brute_force" and e.status == "failure"
+    ]
+    c2_bf_success_ids = [
+        e.event_id for e in compound2_seq
+        if e._vector == "brute_force" and e.status == "success"
+    ]
+    c2_lm_ids = [
+        e.event_id for e in compound2_seq if e._vector == "lateral_movement"
+    ]
+    c2_exfil_ids = [
+        e.event_id for e in compound2_seq if e._vector == "exfiltration"
+    ]
+    compound_chain_b = {
+        "chain_type": "bf_lm_exfil",
+        "phases": [
+            {"label": "brute_force",          "event_ids": c2_bf_failure_ids},
+            {"label": "credential_compromise", "event_ids": c2_bf_success_ids},
+            {"label": "lateral_movement",     "event_ids": c2_lm_ids},
+            {"label": "data_exfiltration",    "event_ids": c2_exfil_ids},
+        ],
+    }
+
+    compound_chains = [compound_chain_a, compound_chain_b]
+
     corpus = [e.to_dict() for e in raw_events]
-    return corpus, attack_metadata, trap_evt_ids, compound_chain_record
+    return corpus, attack_metadata, trap_evt_ids, compound_chains
 
 
 # ---------------------------------------------------------------------------
@@ -1071,7 +1300,7 @@ def main():
     args = parser.parse_args()
 
     print(f"Generating {args.count:,} events (seed={args.seed})...")
-    corpus, metadata, trap_ids, compound_chain = generate_corpus(total_target=args.count, seed=args.seed)
+    corpus, metadata, trap_ids, compound_chains = generate_corpus(total_target=args.count, seed=args.seed)
 
     with open(args.output, "w") as f:
         for event in corpus:
@@ -1088,7 +1317,7 @@ def main():
         "attack_instances": metadata,
         "trap_sequence_event_ids": trap_ids,
         "expected_alerts_on_trap": [],
-        "compound_chains": [compound_chain],
+        "compound_chains": compound_chains,
     }
     with open(args.ground_truth, "w") as f:
         json.dump(ground_truth, f, indent=2)

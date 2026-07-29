@@ -5,7 +5,7 @@ from backend.api.main import app
 from backend.api.routes.data import BIAS_PROXY_LIST
 
 # We patch initialize_log_store globally for unit tests so the app doesn't try to build the DB
-with patch("backend.api.main.generate_corpus", return_value=([], [], [], {})):
+with patch("backend.api.main.generate_corpus", return_value=([], [], [], [])):
     client = TestClient(app)
 
 

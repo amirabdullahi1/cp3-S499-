@@ -431,13 +431,123 @@
     "/api/logs/load": {
       "post": {
         "summary": "Load Logs",
-        "description": "Upload a JSONL log corpus and re-ingest it into the log store.",
+        "description": "Ingest log events\n\nTwo content types are accepted:\n\n- ``application/json``: the published OpenAPI contract\n  (LogLoadingRequest -> 201 LogLoadingResponse). Every event is validated\n  against the schema definition;\n  A request whose events are all malformed is\n  rejected outright with 422.\n- ``multipart/form-data``: the Admin Panel JSONL upload. The corpus is\n  replaced wholesale, keeping only events that pass the same validation.",
         "operationId": "load_logs_api_logs_load_post",
         "requestBody": {
           "content": {
+            "application/json": {
+              "schema": {
+                "$defs": {
+                  "LogActionEnum": {
+                    "type": "string",
+                    "enum": [
+                      "login",
+                      "logout",
+                      "file_access",
+                      "file_download",
+                      "file_upload",
+                      "ssh_connect",
+                      "sudo_exec",
+                      "role_change"
+                    ],
+                    "title": "LogActionEnum"
+                  },
+                  "LogEvent": {
+                    "properties": {
+                      "timestamp": {
+                        "type": "string",
+                        "title": "Timestamp"
+                      },
+                      "event_id": {
+                        "type": "string",
+                        "title": "Event Id"
+                      },
+                      "source_ip": {
+                        "type": "string",
+                        "title": "Source Ip"
+                      },
+                      "user_id": {
+                        "type": "string",
+                        "title": "User Id"
+                      },
+                      "department": {
+                        "type": "string",
+                        "title": "Department"
+                      },
+                      "seniority": {
+                        "type": "string",
+                        "title": "Seniority"
+                      },
+                      "action": {
+                        "$ref": "#/$defs/LogActionEnum"
+                      },
+                      "resource": {
+                        "type": "string",
+                        "title": "Resource"
+                      },
+                      "status": {
+                        "$ref": "#/$defs/LogStatusEnum"
+                      },
+                      "session_id": {
+                        "type": "string",
+                        "title": "Session Id"
+                      }
+                    },
+                    "type": "object",
+                    "required": [
+                      "timestamp",
+                      "event_id",
+                      "source_ip",
+                      "user_id",
+                      "department",
+                      "seniority",
+                      "action",
+                      "resource",
+                      "status",
+                      "session_id"
+                    ],
+                    "title": "LogEvent",
+                    "description": "Log event structure for processing"
+                  },
+                  "LogStatusEnum": {
+                    "type": "string",
+                    "enum": [
+                      "success",
+                      "failure"
+                    ],
+                    "title": "LogStatusEnum"
+                  }
+                },
+                "properties": {
+                  "events": {
+                    "items": {
+                      "$ref": "#/$defs/LogEvent"
+                    },
+                    "type": "array",
+                    "title": "Events"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "events"
+                ],
+                "title": "LogLoadingRequest",
+                "description": "Request structure for loading log events from a corpus file"
+              }
+            },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_load_logs_api_logs_load_post"
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JSONL log corpus (.jsonl)"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "file"
+                ]
               }
             }
           },
@@ -445,7 +555,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Multipart JSONL upload result (Admin Panel)",
             "content": {
               "application/json": {
                 "schema": {
@@ -454,15 +564,21 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "201": {
+            "description": "JSON events validated; conforming events stored",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/LogLoadingResponse"
                 }
               }
             }
+          },
+          "400": {
+            "description": "Malformed request body or unsupported content type"
+          },
+          "422": {
+            "description": "Events rejected per LOG-SPEC validation rules"
           }
         }
       }
@@ -592,20 +708,6 @@
           "nationality"
         ],
         "title": "BiasProxyListResponse"
-      },
-      "Body_load_logs_api_logs_load_post": {
-        "properties": {
-          "file": {
-            "type": "string",
-            "contentMediaType": "application/octet-stream",
-            "title": "File"
-          }
-        },
-        "type": "object",
-        "required": [
-          "file"
-        ],
-        "title": "Body_load_logs_api_logs_load_post"
       },
       "Body_upload_playbook_api_playbooks_post": {
         "properties": {
@@ -976,6 +1078,53 @@
         ],
         "title": "IocItem"
       },
+      "LogLoadingResponse": {
+        "properties": {
+          "load_id": {
+            "type": "string",
+            "title": "Load Id"
+          },
+          "events_received": {
+            "type": "integer",
+            "title": "Events Received"
+          },
+          "events_stored": {
+            "type": "integer",
+            "title": "Events Stored"
+          },
+          "events_rejected": {
+            "type": "integer",
+            "title": "Events Rejected"
+          },
+          "corpus_size": {
+            "type": "integer",
+            "title": "Corpus Size"
+          },
+          "rejection_reasons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RejectionReason"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "load_id",
+          "events_received",
+          "events_stored",
+          "events_rejected",
+          "corpus_size"
+        ],
+        "title": "LogLoadingResponse"
+      },
       "LogUploadResponse": {
         "properties": {
           "message": {
@@ -1192,6 +1341,24 @@
         ],
         "title": "QueryResponse",
         "description": "Response from Chat route - plain language query over log corpus"
+      },
+      "RejectionReason": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "reason"
+        ],
+        "title": "RejectionReason"
       },
       "SystemConfig": {
         "properties": {
