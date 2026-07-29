@@ -33,21 +33,68 @@ Base fix: Param Singh's `fff241d` (cherry-picked), completed and polished by the
 
 **Documented deviations from the triage's proposed resolutions:** (a) finding 6 uses the SC 2.5.8 equivalent-target exception for clustered markers instead of de-overlapping, since de-clustering would distort the time axis; (b) finding 7 keeps `role="progressbar"` (the triage's own proposal) — `role="meter"` was considered and rejected to match the shipped fix.
 
-## 2 · axe-core sweep (Item 3.6 report artifact)
+## 2 · axe-core sweep (Item 3.6 report artifact) — both themes
 
-axe-core 4.12.1, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium, 2026-07-23. Final sweep run **after** the full remediation set (Phases A+B commits), covering all five routes — including Chat Query, which the graded three-screen scope omits but SRS REQ-7 requires:
+axe-core 4.12.1, tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, Chromium.
+Re-run **2026-07-28** after light mode shipped. Light mode is an accessibility
+feature — light-on-dark is unreadable for many users with low vision,
+astigmatism or light sensitivity — so an unscanned light theme would be an
+unevidenced one. Every route is now scanned in **both** polarities: **10 scans,
+0 violations**.
 
-| Route | Violations | Rule groups passed | Incomplete |
+| Route | Dark | Light | Incomplete |
 |---|---|---|---|
-| /threat-map (incl. pagination, pause control, live region) | **0** | 26 | color-contrast (manual) |
-| /reasoning | **0** | 21 | color-contrast (manual) |
-| /reasoning/[id] | **0** | 26 | color-contrast (manual) |
-| /chat-query (incl. conversation log, validation alert) | **0** | 26 | color-contrast (manual) |
-| /admin (incl. result panel, toast dismiss) | **0** | 25 | color-contrast (manual) |
+| /threat-map | **0** (25 passed) | **0** (25 passed) | color-contrast (computed below) |
+| /reasoning | **0** (25) | **0** (25) | color-contrast |
+| /reasoning/[id] | **0** (26) | **0** (26) | color-contrast |
+| /chat-query | **0** (23) | **0** (23) | color-contrast |
+| /admin | **0** (25) | **0** (25) | color-contrast |
 
-"Incomplete color-contrast" = axe declines to auto-compute over `color-mix()`/translucent surfaces; covered by the triage's manual contrast table (all pairs ≥ 4.5:1, minimum 4.99:1 hand-measured, corroborated by the computed 4.97:1 in axe-report/contrast.md — no token changed since).
+Artifacts: `axe-report/<route>-<theme>.json` ×10 + `axe-report/summary.md`
+(`node scripts/axe-report.mjs`). The PDF.js viewer route `/playbook` is scanned
+in both themes by `e2e/a11y.spec.ts`.
 
-Additional live results: first Tab reaches the skip link on every route; 320 px reflow passes on all five routes (post `c580dea`); text-spacing injection (1.4.12) produces no clipping; incident activation announces id, **attack type**, severity, and time (Item 3.6 screen-reader spot check).
+### Computed contrast — both themes
+
+"Incomplete: color-contrast" means axe declined to compute over the
+`color-mix()`/translucent surfaces. Those are resolved to real sRGB pixels and
+composited in `axe-report/contrast.md` (`node scripts/contrast-report.mjs`):
+**409 surfaces measured across both themes, 0 failures, minimum 4.8:1.**
+
+That sweep found three genuine failures, all now fixed:
+
+| Surface | Measured | Cause | Fix |
+|---|---|---|---|
+| Sortable-column glyph `↕` | **2.06:1** light, **2.44:1** dark | `text-faint/50` — half alpha on an already-faint token, and it is the *only* marker of sortability, so SC 1.4.11 applies | dropped to full-opacity `text-faint` |
+| `ActionChip` ("Revoke Access") | **4.42:1** light | a 12% colour wash over white darkens the backdrop ~0.9:1; invisible on a near-black ground, decisive on paper | `--chip-tint` token: 12% dark → **6%** light |
+| `MethodBadge` ("POST") | **4.42:1** light | same mechanism | same token; `--chip-edge` 40% → **52%** so the edge carries the definition the fill no longer does (1.4.11) |
+
+The tint is a token rather than six literals, so the fix is at the mechanism:
+dark renders byte-identical and light passes.
+
+### The criteria axe cannot judge — 1.4.4, 1.4.10, 1.4.12
+
+All three are about what happens when the *user* changes the presentation, so
+no static scan reaches them. `e2e/wcag-adaptive.spec.ts` covers all five routes
+in both themes: reflow at 320 CSS px, resize to 200%, and the SC's own
+text-spacing metrics (line-height 1.5, letter-spacing 0.12em, word-spacing
+0.16em, paragraph spacing 2em) injected as a user stylesheet, asserting nothing
+is clipped or line-clamped.
+
+**Explicit long-subtitle check.** The longest string in the product is the
+Reasoning Dashboard subtitle — *"Select an incident to inspect its full
+reasoning trace — triggering IoCs, the cited playbook section, the recommended
+action, and the bias check that confirms the detection used technical evidence
+only."* It is asserted whole (not truncated, closing clause present, identical
+innerText) at 320px, at 200% zoom, and under the 1.4.12 override, in both
+themes. It passes on every axis: it is a plain wrapping `<p>` with no clamp and
+no fixed height.
+
+That sweep found one genuine reflow failure on `/reasoning/[id]`, fixed:
+
+| Symptom | Measured | Cause | Fix |
+|---|---|---|---|
+| Page scrolls sideways at 320px | `scrollWidth` 438 vs 320 | (a) the incident id in the `h1` has no spaces, so its min-content width was 373px; (b) the panel header (title + "View raw logs (3 events)") could not wrap; (c) the grid item defaulted to `min-width:auto`, so the IoC table's min-content set the column width | `wrap-anywhere` on both `h1`s; `flex-wrap` on the shared `Panel` header; `grid-cols-[minmax(0,1fr)]` so the table scrolls in its own `overflow-x-auto` box |
 
 ## 3 · Full-site audit — new findings register (#11–#86)
 
@@ -129,8 +176,17 @@ Additional live results: first Tab reaches the skip link on every route; 320 px 
 | 82 | advisory | UC-4 alt-flow 3 robustness (not a WCAG failure) | `frontend/src/app/reasoning/[id]/page.tsx:24` | Malformed incident id in URL throws URIError instead of reaching the 404 state | Wrap the decode in try/catch and fall back to the raw segment: `let id; try { id = decodeURIComponent(params.id); } catch { id = params.id; }`. | S | open — backlog |
 | 83 | advisory | WCAG 2.2.2 Pause, Stop, Hide (global chrome, mitigated) | `frontend/src/components/layout/Navbar.tsx:110-114` | Navbar API-status dot pulses indefinitely with no in-page pause mechanism | None required if the reduced-motion mechanism is accepted; otherwise cap the animation (`animation-iteration-count`) or drop the pulse for a static dot since the adjacent text already states the status. | S | open — backlog |
 | 84 | advisory | 4.3 | `frontend/src/lib/api.ts:84` | Tier-3 causal chain has no rendering slot in Chat Query | Add an optional chain field (e.g. chain?: { step: number; description: string; event_ids: string[] }[]) to QueryResponse and render an ordered-steps block in TurnBubble that hides cleanly when absent; coordinate field na | M | fixed 0700f6a (tolerant chain block) |
-| 85 | advisory | 4.1 | `frontend/src/app/reasoning/[id]/page.tsx:208` | No error boundary; malformed trace (missing playbook_citation) blanks the reasoning route; empty summary renders an empty panel | Optional-chain playbook_citation with a '—' fallback block, fall back to 'No summary provided.' for empty summaries, and add an app/error.tsx boundary. | S | open — backlog |
+| 85 | advisory | 4.1 | `frontend/src/app/reasoning/[id]/page.tsx:208` | No error boundary; malformed trace (missing playbook_citation) blanks the reasoning route; empty summary renders an empty panel | Optional-chain playbook_citation with a '—' fallback block, fall back to 'No summary provided.' for empty summaries, and add an app/error.tsx boundary. | S | **fixed 2026-07-28** — see #87 |
 | 86 | advisory | 1.4 | `frontend/src/app/threat-map/page.tsx:368` | Timeline renders one tab-stop marker per incident (up to 500) and polling interval is unclamped | Cluster co-located markers above a density threshold and clamp the poll interval to a sane floor (e.g. >= 5s). | M | open — backlog |
+### New findings this pass (#87–#90)
+
+| # | Severity | SC / requirement | Location | Finding | Resolution |
+|---|---|---|---|---|---|
+| 87 | **serious** | Robustness; 1.4.3/1.4.8 by consequence | `src/lib/api.ts`, `src/app/` | A partial or malformed trace payload threw `undefined.length`, and Next replaced the whole document with `<html id="__next_error__">` — discarding the root layout, so the crash screen had no nav, no skip link and **no `data-theme`**. A user who chose light mode because they cannot read light-on-dark got the dark screen at the exact moment something went wrong. | **fixed** — shape validation in `getIncidentTrace` (an incomplete trace becomes a stated error, never a confident-looking trace with empty evidence); `app/error.tsx` keeps the layout and theme; `app/global-error.tsx` re-inlines the theme boot script for root-layout failures. Closes #85. |
+| 88 | **serious** | 1.4.11 Non-text Contrast | `src/components/incident-filters.tsx` | Sort affordance `↕` at 2.06:1 (light) / 2.44:1 (dark); it is the only indicator that a column is sortable. | **fixed** — full-opacity `text-faint`. |
+| 89 | **serious** | 1.4.3 Contrast (Minimum) | `src/components/ui.tsx`, `src/components/ApiHealthCard.tsx` | `ActionChip` and `MethodBadge` at 4.42:1 in light mode: the 12% colour wash darkens a white surface enough to cost ~0.9:1. | **fixed** — `--chip-tint` / `--chip-edge` tokens, per-polarity. |
+| 90 | **serious** | 1.4.10 Reflow | `src/app/reasoning/[id]/page.tsx`, `src/components/ui.tsx` | `/reasoning/[id]` scrolled horizontally at 320px (scrollWidth 438). | **fixed** — `wrap-anywhere`, `flex-wrap` on the Panel header, `minmax(0,…)` grid columns. |
+
 ## 4 · Demo-readiness evidence (Final System Verification, frontend legs)
 
 | Item | Frontend demand | Status on this branch | Evidence |
