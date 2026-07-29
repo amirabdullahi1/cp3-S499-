@@ -20,6 +20,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -309,14 +310,37 @@ def _finalize(
             state, "correlate_sequence", {"event_ids": top["event_ids"]}, source
         )
 
-    playbook = state.playbook
-    if playbook is None and top:
+    # Cite for what was ASKED, not for whatever the corpus happens to contain.
+    #
+    # `top` is the strongest pattern *in the corpus*, so citing off it answered
+    # "SQL injection attempt on the login form" with the lateral-movement
+    # section — a confident citation to a section the question never matched,
+    # and unstable between calls because it followed whichever pattern ranked
+    # top that run (verification item 4.4, and the negative half of 2.1).
+    #
+    # `retrieve_playbook` was never the problem: given the user's own text it
+    # already refuses, because its classifier maps only the four covered
+    # vectors. It was being handed an attack type instead of a question.
+    #
+    # Same rule as the safety net above, for the same reason: a question naming
+    # a covered vector cites that vector; an open-ended hunt cites what was
+    # found; a question about an attack the playbook does not cover gets no
+    # citation at all. The check also overrides a citation the LLM fetched
+    # itself, which is otherwise how an out-of-scope query still ends up cited.
+    named_vector = _infer_pattern_from_text(text)
+    may_cite = named_vector is not None or _is_threat_hunt(text)
+
+    playbook = state.playbook if may_cite else None
+    if playbook is None and top and may_cite:
         playbook = _execute_call(
-            state, "retrieve_playbook", {"query": top["attack_type"]}, source
+            state,
+            "retrieve_playbook",
+            {"query": named_vector or top["attack_type"]},
+            source,
         )
 
     query_hits = _dedup_events(state.query_hits)
-    matched_events = _resolve_matched_events(query_hits, top, correlation)
+    matched_events = _resolve_matched_events(query_hits, top, correlation, text)
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
@@ -624,17 +648,41 @@ def _dedup_events(events: list[dict[str, str]]) -> list[dict[str, str]]:
     return unique
 
 
+# A user id in the question ("failed logins for u0012_fin"). The stored form
+# carries a department suffix that is stripped at the tool boundary, so the
+# bare `u0012` stem is what survives to compare against.
+_USER_IN_QUERY = re.compile(r"u\d{3,}", re.IGNORECASE)
+
+
 def _resolve_matched_events(
     query_hits: list[dict[str, str]],
     top: Optional[dict[str, Any]],
     correlation: Optional[dict[str, Any]],
+    text: str = "",
 ) -> list[dict[str, str]]:
     # A detected attack is the most relevant evidence: cite ITS triggering
     # events (from the correlated chain), not the broad keyword hits (which for
     # "login attempts" would be every benign login). This keeps the summary's
     # cited ids consistent with the incident it describes.
     if top and correlation and correlation.get("events"):
-        return [matched_event(e) for e in correlation["events"]]
+        events = [matched_event(e) for e in correlation["events"]]
+        # ...unless the analyst scoped the question to one user. Swapping their
+        # filter for the attack's full event set answered "failed logins for
+        # u0012_fin" with other users' events (verification item 4.5,
+        # `user-scoped=False`). Keep the attack's events where they concern
+        # that user, and fall back to the analyst's own hits when none do —
+        # answering about the wrong user is worse than answering narrowly.
+        asked_for = _USER_IN_QUERY.search(text or "")
+        if asked_for:
+            stem = asked_for.group(0).lower()
+            scoped = [
+                e for e in events
+                if str(e.get("user_id", "")).lower().startswith(stem)
+            ]
+            if scoped:
+                return scoped
+            return [matched_event(e) for e in query_hits] or events
+        return events
     # Pure Tier-1 lookup: the keyword/structured hits are the evidence.
     return [matched_event(e) for e in query_hits]
 
@@ -740,7 +788,11 @@ def _overview_context(overview: list[dict[str, Any]]) -> str:
     from datetime import datetime, timezone as _tz
     now = datetime.now(_tz.utc)
     corpus_date = now.strftime("%Y-%m-%d")
-    corpus_day  = now.strftime("%A, %B %-d, %Y")
+    # %-d (no zero padding) is a glibc extension: it raises ValueError on
+    # Windows, and the throw is swallowed by run_agent's fallback, so the
+    # whole Ollama path silently degraded to the deterministic planner for
+    # anyone developing off Linux. Build the day number explicitly instead.
+    corpus_day = f"{now.strftime('%A, %B')} {now.day}, {now.year}"
     current_time = now.strftime("%H:%M UTC")
 
     date_context = (

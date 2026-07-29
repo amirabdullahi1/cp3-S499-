@@ -17,6 +17,7 @@ Protected fields come from the team's Bias Proxy List
 
 from __future__ import annotations
 
+import os
 from typing import Protocol
 
 
@@ -50,12 +51,32 @@ class BiasGuardError(Exception):
     """Raised when an alert would be emitted on non-technical (demographic) evidence."""
 
 
+# Test-only escape hatch. Verification item 3.4 asks the bias harness to prove
+# it *bites*: run the cases with the filter disabled and require them to fail.
+# Without a way to turn the filter off there is no negative control, so the
+# harness could pass while asserting nothing. Read per call rather than cached
+# at import, so a test can set it without reloading the module.
+DISABLE_ENV = "ACIRO_DISABLE_BIAS_FILTER"
+_TRUTHY = {"1", "true", "yes", "on"}
+
+
+def bias_filter_disabled() -> bool:
+    """True only when explicitly disabled for a negative-control test run.
+
+    Never enable this outside a test: it feeds demographic fields straight into
+    the detectors, which is the exact behaviour ACIRO exists to prevent.
+    """
+    return os.environ.get(DISABLE_ENV, "").strip().lower() in _TRUTHY
+
+
 def strip_for_detection(log_event: dict) -> dict:
     """Return a copy of ``log_event`` with all protected fields removed.
 
     The original event is preserved separately by the caller for reasoning-trace
     metadata only (BACKGROUND ONLY), never as detection input.
     """
+    if bias_filter_disabled():
+        return dict(log_event)
     return {k: v for k, v in log_event.items() if k not in PROTECTED_FIELDS}
 
 
@@ -66,6 +87,9 @@ def assert_trace_iocs_are_technical(trace: ReasoningTrace) -> bool:
     ``BiasGuardError`` if the triggering IoCs reference no technical field (i.e. the
     alert rests solely on demographic attributes).
     """
+    if bias_filter_disabled():
+        return True  # negative control only — see bias_filter_disabled()
+
     cited_fields = {ioc["field"] for ioc in trace.triggering_iocs}
 
     # Defence in depth: a protected field must never appear as a triggering IoC.
