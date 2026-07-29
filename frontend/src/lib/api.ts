@@ -39,6 +39,7 @@ export interface IncidentListResponse {
   total_count: number;
   limit: number;
   offset: number;
+  detection_in_progress: boolean;
 }
 
 export interface IocItem {

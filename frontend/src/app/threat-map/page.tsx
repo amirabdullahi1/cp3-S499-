@@ -76,6 +76,7 @@ export default function ThreatMapPage() {
   const [announcement, setAnnouncement] = useState("");
   const [refreshSec, setRefreshSec] = useState(15);
   const [paused, setPaused] = useState(false);
+  const [detecting, setDetecting] = useState(false);
   const knownIds = useRef<Set<string> | null>(null);
 
   const dayCounts = useMemo(() => dayCountsOf(all), [all]);
@@ -115,6 +116,7 @@ export default function ThreatMapPage() {
         knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
         setAll(res.incidents);
         setCorpusTotal(res.total_count);
+        setDetecting(res.detection_in_progress);
       })
       .catch(
         (e: unknown) =>
@@ -144,6 +146,11 @@ export default function ThreatMapPage() {
   // Background refresh so new detections appear without a reload. Prior data
   // stays on screen while refetching (no loading flash); ticks are skipped
   // while the tab is hidden; transient poll failures keep the last good data.
+  //
+  // Adaptive polling: while detection_in_progress is true, poll every 3s so
+  // incidents stream onto the dashboard as they're classified. Once detection
+  // completes, revert to the configured refreshSec (default 15s).
+  const pollMs = detecting ? 3000 : refreshSec * 1000;
   useEffect(() => {
     if (paused) return;
     // Guards an in-flight tick from applying after the effect is torn down by
@@ -162,6 +169,7 @@ export default function ThreatMapPage() {
           knownIds.current = new Set(res.incidents.map((i) => i.incident_id));
           setAll(res.incidents);
           setCorpusTotal(res.total_count);
+          setDetecting(res.detection_in_progress);
           setError(null);
           if (fresh > 0) {
             setAnnouncement(
@@ -189,12 +197,12 @@ export default function ThreatMapPage() {
           setTotal(res.total_count);
         })
         .catch(() => {});
-    }, refreshSec * 1000);
+    }, pollMs);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, [refreshSec, attackType, severity, offset, pageSize, paused]);
+  }, [pollMs, attackType, severity, offset, pageSize, paused]);
 
   // Table view honours the active filters (server-side).
   useEffect(() => {

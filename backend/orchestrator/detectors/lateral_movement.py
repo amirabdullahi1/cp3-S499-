@@ -19,7 +19,8 @@ def is_internal_host(resource: str) -> bool:
     """True for internal hosts (10.0.x.x). Lateral movement is defined as
     hopping across *internal* hosts, so only 10.0.x.x targets count toward the
     threshold (attack_signatures.md §2)."""
-    return bool(resource) and resource.startswith("10.0.")
+    from backend.orchestrator.agent.tools import _is_internal
+    return _is_internal(resource)
 
 
 def detect_lateral_movement(logs: list[dict]) -> list[Detection]:
@@ -48,7 +49,7 @@ def detect_lateral_movement(logs: list[dict]) -> list[Detection]:
 
     detections: list[Detection] = []
     for session_id, events in by_session.items():
-        # Only internal (10.0.x.x) hosts count toward the distinct-host count.
+        # Only internal hosts count toward the distinct-host count.
         internal_events = [
             e for e in events if is_internal_host(e.get("resource", ""))
         ]

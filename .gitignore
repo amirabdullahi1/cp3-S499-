@@ -81,3 +81,6 @@ tmp/
 docs/sprint-3/demo_grade.md
 .worktreeinclude
 frontend/public/pdfjs/
+
+# Claude Code local settings (per-user, never commit)
+.claude/

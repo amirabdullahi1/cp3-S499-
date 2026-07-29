@@ -181,10 +181,12 @@ def answer_query(
 @dataclass
 class _RunState:
     query_hits: list[dict[str, str]] = field(default_factory=list)
+    query_total_count: int = 0          # true count before limit cap
+    aggregate_result: Optional[dict[str, Any]] = None
     pattern_matches: list[dict[str, Any]] = field(default_factory=list)
     playbook: Optional[dict[str, Any]] = None
     trace: list[dict[str, Any]] = field(default_factory=list)
-    causal_chains: list[dict[str, Any]] = field(default_factory=list)
+    causal_chains: list[dict[str, Any]] = field(default_factory=list) 
 
 
 def _execute_call(
@@ -198,6 +200,11 @@ def _execute_call(
     state.trace.append({"tool": tool, "args": args, "result": result, "elapsed_ms": elapsed_ms})
     if tool == "query_logs":
         state.query_hits.extend(result.get("events", []))
+        state.query_total_count = max(
+            state.query_total_count, result.get("count", 0)
+        )
+    elif tool == "aggregate_logs":
+        state.aggregate_result = result
     elif tool == "find_pattern":
         state.pattern_matches.extend(result.get("matches", []))
     elif tool == "correlate_causal_chain":
@@ -270,6 +277,9 @@ def _finalize(
                     m for m in overview if m.get("attack_type") == named_vector
                 ]
 
+    # Pick the strongest pattern from the planner's own filtered results.
+    # The overview matches are only used as a fallback (above) for open-ended
+    # threat hunts — they must not override scoped results from the planner.
     top = _strongest(state.pattern_matches)
 
     correlation = None
@@ -308,7 +318,6 @@ def _finalize(
         )
 
     query_hits = _dedup_events(state.query_hits)
-    matched_events = _resolve_matched_events(query_hits, top, correlation, text)
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
@@ -320,25 +329,47 @@ def _finalize(
     )
     chain_steps = best_chain["steps"] if best_chain else []
 
-    # If a chain was found, include all its event_ids in matched_events —
-    # except when the analyst named a user, since the chain spans the whole
-    # attack and would put every participant's events back into an answer that
-    # was deliberately scoped to one of them.
-    asked_about_user = _USER_IN_QUERY.search(text or "")
-    if chain_steps and not asked_about_user:
-        chain_eids = {eid for step in chain_steps for eid in step.get("event_ids", [])}
-        existing_eids = {e["event_id"] for e in matched_events}
-        new_eids = chain_eids - existing_eids
-        if new_eids:
-            chain_event_index = {
-                str(e.get("event_id")): e
-                for e in (source or _noop_source()).all_events()
-                if str(e.get("event_id")) in new_eids
-            }
-            for eid in sorted(new_eids):
-                e = chain_event_index.get(eid)
-                if e:
-                    matched_events.append(matched_event(e))
+    # Tier 3 causal queries: the chain IS the answer. Its events should be the
+    # primary matched_events, not the broad query_logs or overview hits.
+    # For Tier 1/2, fall back to _resolve_matched_events as before.
+    if chain_steps:
+        chain_eids = [
+            eid
+            for step in chain_steps
+            for eid in step.get("event_ids", [])
+        ]
+        # Resolve full event objects from the source
+        all_events = {
+            str(e.get("event_id")): e
+            for e in (source or _noop_source()).all_events()
+        }
+        matched_events = []
+        seen: set[str] = set()
+        for eid in chain_eids:
+            if eid in seen:
+                continue
+            seen.add(eid)
+            e = all_events.get(eid)
+            if e:
+                matched_events.append(matched_event(e))
+        # If the analyst named a specific user, scope to just their events.
+        asked_about_user = _USER_IN_QUERY.search(text or "")
+        if asked_about_user:
+            stem = asked_about_user.group(0).lower()
+            matched_events = [
+                e for e in matched_events
+                if str(e.get("user_id", "")).lower().startswith(stem)
+            ]
+        # Also include query_hits that aren't already in the chain (e.g.
+        # the query_logs call may have found relevant events the chain missed).
+        existing = {e["event_id"] for e in matched_events}
+        for e in query_hits:
+            me = matched_event(e)
+            if me["event_id"] not in existing:
+                matched_events.append(me)
+                existing.add(me["event_id"])
+    else:
+        matched_events = _resolve_matched_events(query_hits, top, correlation, text)
 
     # Guard: if the LLM narrative claims nothing was found but the deterministic
     # evidence (matched_events or overview) says otherwise, discard the narrative
@@ -357,7 +388,11 @@ def _finalize(
             )
             narrative = None
 
-    summary = narrative or _templated_summary(matched_events, top, playbook, best_chain)
+    summary = narrative or _templated_summary(
+        matched_events, top, playbook, best_chain,
+        query_total_count=state.query_total_count,
+        aggregate_result=state.aggregate_result,
+    )
 
     # Guaranteed bias note: if the query named a protected attribute, ensure the
     # exclusion is stated regardless of how the LLM (or template) phrased things.
@@ -411,6 +446,12 @@ _SUMMARISE_PROMPT = (
     "RULES:\n"
     "- Lead with the security finding (what happened, who, what to do next).\n"
     "- Cite specific event_id values where available.\n"
+    "- When a recommended_action is present (e.g. BLOCK_IP, REVOKE_ACCESS, "
+    "ESCALATE_TO_HUMAN), always state it as the suggested next step.\n"
+    "- When a playbook section is cited, reference it (e.g. 'See Section 3.3: "
+    "Brute-Force Authentication Response').\n"
+    "- If the tool results are insufficient to fully answer the question, "
+    "briefly state what additional data would be needed.\n"
     "- NEVER describe JSON structure or tool mechanics. You are an analyst, "
     "not a parser.\n"
     "- If results are empty or show zero matches, say so honestly.\n"
@@ -421,64 +462,88 @@ _SUMMARISE_PROMPT = (
 
 
 def _format_tool_results(plan: dict[str, Any], state: _RunState) -> str:
-    """Build a compact text block showing what tools ran and what they found,
-    so the LLM can summarise without needing to call tools itself."""
-    parts: list[str] = []
+    """Build a compact fact sheet from tool results for the LLM to summarise.
+
+    Designed for small-context models: every line is a standalone fact the LLM
+    can parrot or paraphrase. No JSON, no raw event dumps, no redundancy.
+    """
+    facts: list[str] = []
     for entry in state.trace:
         tool = entry.get("tool", "?")
         result = entry.get("result", {})
-        # Compact summary per tool result
+
         if tool == "query_logs":
+            count = result.get("count", 0)
             events = result.get("events", [])
-            parts.append(f"query_logs returned {len(events)} event(s).")
-            if events:
-                eids = [e.get("event_id", "?") for e in events[:10]]
-                parts.append(f"  Event IDs: {', '.join(str(e) for e in eids)}")
-                # Show first few events compactly
-                for e in events[:5]:
-                    parts.append(
-                        f"  - {e.get('event_id')}: {e.get('action')} by "
-                        f"{e.get('user_id', '?')} from {e.get('source_ip', '?')} "
-                        f"[{e.get('status', '?')}]"
-                    )
-                if len(events) > 5:
-                    parts.append(f"  ... and {len(events) - 5} more")
+            if not events:
+                facts.append("query_logs: 0 matching events.")
+                continue
+            # Derive key facts from the events themselves
+            users = sorted({e.get("user_id", "?") for e in events})
+            ips = sorted({e.get("source_ip", "?") for e in events})
+            actions = sorted({e.get("action", "?") for e in events})
+            statuses = sorted({e.get("status", "?") for e in events})
+            sample_ids = [e.get("event_id", "?") for e in events[:3]]
+            facts.append(
+                f"query_logs: {count} event(s) matched. "
+                f"Users: {', '.join(users[:5])}. "
+                f"IPs: {', '.join(ips[:5])}. "
+                f"Actions: {', '.join(actions)}. "
+                f"Statuses: {', '.join(statuses)}. "
+                f"Sample IDs: {', '.join(str(e) for e in sample_ids)}."
+            )
+
         elif tool == "aggregate_logs":
             groups = result.get("groups", [])
             metric = result.get("metric", "count")
-            parts.append(
-                f"aggregate_logs ({metric}): {result.get('total_groups', 0)} groups, "
-                f"{result.get('total_events_scanned', 0)} events scanned."
+            total = result.get("total_groups", 0)
+            scanned = result.get("total_events_scanned", 0)
+            top = ", ".join(f"{g['value']}={g['count']}" for g in groups[:5])
+            facts.append(
+                f"aggregate_logs ({metric}): {total} groups, "
+                f"{scanned} events scanned. Top: {top}."
             )
-            for g in groups[:10]:
-                parts.append(f"  - {g.get('value')}: {g.get('count')}")
-            if len(groups) > 10:
-                parts.append(f"  ... and {len(groups) - 10} more groups")
+
         elif tool == "find_pattern":
             matches = result.get("matches", [])
             ptype = entry.get("args", {}).get("pattern_type", "?")
-            parts.append(f"find_pattern({ptype}): {len(matches)} incident(s).")
-            for m in matches[:5]:
-                parts.append(
-                    f"  - {m.get('attack_type')}: {m.get('count', 0)} events, "
-                    f"IDs: {', '.join(str(e) for e in m.get('event_ids', [])[:5])}"
+            if not matches:
+                facts.append(f"find_pattern({ptype}): no incidents detected.")
+                continue
+            for m in matches[:3]:
+                action = m.get("recommended_action", "ESCALATE_TO_HUMAN")
+                facts.append(
+                    f"find_pattern({ptype}): {m.get('attack_type')} — "
+                    f"{m.get('count', 0)} events, action={action}."
                 )
+
         elif tool == "correlate_causal_chain":
             chains = result.get("causal_chains", [])
-            parts.append(f"correlate_causal_chain: {len(chains)} chain(s) found.")
-            for c in chains:
+            if not chains:
+                facts.append("correlate_causal_chain: no chains found.")
+                continue
+            facts.append(f"correlate_causal_chain: {len(chains)} chain(s).")
+            for c in chains[:3]:
                 steps = c.get("steps", [])
                 labels = " → ".join(s.get("label", "?") for s in steps)
-                parts.append(f"  - {labels} ({len(steps)} phases)")
-        elif tool == "correlate_sequence":
-            parts.append(f"correlate_sequence: {json.dumps(result, default=str)[:200]}")
-        elif tool == "retrieve_playbook":
-            section = result.get("playbook_section", "none")
-            parts.append(f"retrieve_playbook: {section[:150]}")
-        else:
-            parts.append(f"{tool}: {json.dumps(result, default=str)[:200]}")
+                facts.append(f"  Chain: {labels} ({len(steps)} phases)")
 
-    return "\n".join(parts) if parts else "No tool results."
+        elif tool == "retrieve_playbook":
+            section = result.get("playbook_section")
+            snippet = result.get("snippet") or ""
+            if section:
+                line = f"Playbook: {section}."
+                if snippet:
+                    line += f" Guidance: {snippet[:200]}"
+                facts.append(line)
+
+        elif tool == "correlate_sequence":
+            # Minimal — this is supplementary context
+            steps = result.get("steps", [])
+            if steps:
+                facts.append(f"correlate_sequence: {len(steps)} step(s) in timeline.")
+
+    return "\n".join(facts) if facts else "No tool results."
 
 
 def _run_ollama(
@@ -494,7 +559,9 @@ def _run_ollama(
     for call in plan["tool_calls"]:
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
 
-    # Step 2: Give the LLM the tool results to summarise — no tools offered.
+    # Step 2: Give the LLM only the planner's own tool results to summarise.
+    # The overview is already provided as a system message via _overview_context(),
+    # so including its trace here would double-feed and drown the actual answer.
     tool_summary = _format_tool_results(plan, state)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _SUMMARISE_PROMPT},
@@ -514,10 +581,13 @@ def _run_ollama(
         ),
     })
 
+    t0 = time.perf_counter()
     response = ollama.chat(messages, tools=[])
     narrative = _sanitize_narrative(
         response.get("message", {}).get("content") or ""
     )
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    state.trace.append({"tool": "ollama_chat", "args": messages, "result": narrative, "elapsed_ms": elapsed_ms})
 
     return _finalize(
         state, text, plan, narrative or None, source, overview, llm_used=True,
@@ -751,8 +821,13 @@ def _templated_summary(
     top: Optional[dict[str, Any]],
     playbook: Optional[dict[str, Any]],
     best_chain: Optional[dict[str, Any]] = None,
+    query_total_count: int = 0,
+    aggregate_result: Optional[dict[str, Any]] = None,
 ) -> str:
     sentences: list[str] = []
+
+    # Use the true count from query_logs (pre-limit-cap), not len(matched_events).
+    effective_count = query_total_count or len(matched_events)
 
     if best_chain and best_chain.get("steps"):
         steps = best_chain["steps"]
@@ -772,7 +847,37 @@ def _templated_summary(
             )
         return " ".join(sentences)
 
-    if top:
+    # Aggregate result takes priority for counting queries.
+    if aggregate_result and not top:
+        total_groups = aggregate_result.get("total_groups", 0)
+        total_scanned = aggregate_result.get("total_events_scanned", 0)
+        metric = aggregate_result.get("metric", "count")
+        group_by = aggregate_result.get("group_by", "")
+        groups = aggregate_result.get("groups", [])
+        if metric == "count" and total_groups == 1 and groups:
+            # Single-group count: "how many X from IP Y"
+            sentences.append(
+                f"Found {groups[0]['count']} matching events."
+            )
+        elif metric in ("distinct_users", "distinct_ips"):
+            label = "users" if "user" in metric else "IPs"
+            sentences.append(
+                f"Found {total_groups} distinct {label} "
+                f"({total_scanned} events scanned)."
+            )
+        else:
+            top_entries = ", ".join(
+                f"{g['value']} ({g['count']})" for g in groups[:5]
+            )
+            sentences.append(
+                f"Found {total_groups} distinct {group_by.replace('_', ' ')} "
+                f"values ({total_scanned} events scanned). "
+                f"Top: {top_entries}."
+            )
+        sample = ", ".join(e["event_id"] for e in matched_events[:3])
+        if sample:
+            sentences.append(f"Representative events: {sample}.")
+    elif top:
         vector = top["attack_type"].replace("_", " ")
         where = top.get("source_ip") or top.get("session_id") or "the corpus"
         sentences.append(
@@ -787,7 +892,7 @@ def _templated_summary(
             )
     elif matched_events:
         sentences.append(
-            f"Found {len(matched_events)} log line(s) matching your query."
+            f"Found {effective_count} log line(s) matching your query."
         )
         sample = ", ".join(e["event_id"] for e in matched_events[:3])
         sentences.append(f"Representative events: {sample}.")
@@ -827,12 +932,40 @@ def _threat_overview(
         t0 = time.perf_counter()
         result = find_pattern(vector, source=source)
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        # The overview trace goes into the API response but isn't the answer
+        # to any specific query — keep only the metadata the frontend needs
+        # for the threat summary, not full event_id lists per incident.
+        slim_result = _slim_overview_result(result)
         trace.append({
             "tool": "find_pattern", "args": {"pattern_type": vector},
-            "result": result, "elapsed_ms": elapsed_ms,
+            "result": slim_result, "elapsed_ms": elapsed_ms,
         })
+        # Full matches (with all event_ids) for internal use by _finalize.
         matches.extend(result.get("matches", []))
     return matches, trace
+
+
+def _slim_overview_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Compact an overview find_pattern result for the API trace.
+
+    Keeps attack_type, count, recommended_action, source_ip, user_id, and
+    timing windows — strips the full event_id lists which can be 20-30 items
+    per incident and are not the answer to the analyst's question.
+    """
+    slim_matches = []
+    for m in result.get("matches", []):
+        slim_matches.append({
+            "attack_type": m.get("attack_type"),
+            "count": m.get("count"),
+            "recommended_action": m.get("recommended_action"),
+            "source_ip": m.get("source_ip"),
+            "user_id": m.get("user_id"),
+            "session_id": m.get("session_id"),
+            "window_start": m.get("window_start"),
+            "window_end": m.get("window_end"),
+            "detail": m.get("detail"),
+        })
+    return {"pattern_type": result.get("pattern_type"), "matches": slim_matches}
 
 
 def _overview_context(overview: list[dict[str, Any]]) -> str:

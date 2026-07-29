@@ -123,7 +123,7 @@ def init_audit_store(db_path: Optional[Path] = None) -> None:
         conn.close()
 
 
-def _summarize(value: Any, limit: int = 500) -> str:
+def _summarize(value: Any, limit: int = 10000) -> str:
     """Render a tool result compactly enough to store without bloating the row."""
     if value is None:
         return ""

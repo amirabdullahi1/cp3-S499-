@@ -113,16 +113,24 @@ IOC_FIELD_BY_TYPE: dict[str, str] = {
 # suppressed from API responses. Updated via POST /detectors.
 _confidence_threshold: float = 0.0
 
-# Incident cache for the current corpus. None means "not yet computed for the
-# current corpus". _all_incidents() populates this after each detection pass.
-# invalidate_detection_cache() resets it to None when raw_logs changes.
+# Incident cache — incrementally populated so the dashboard can show partial
+# results while detection is still running (progressive streaming).
 #
-# _detection_lock serialises writes and protects the double-checked locking
-# pattern used in _all_incidents(). Reads from the API (list_incidents,
-# get_incident_trace) do NOT acquire the lock — they hit the fast path
-# (cache is not None) and read without contention. Only a background
-# detection task, which runs once per corpus, ever acquires the lock.
-_incidents_cache: list["Incident"] | None = None
+# _incidents_cache: always a valid list (never None). Starts empty, grows as
+#   each _build_incident() call completes during a detection pass.
+# _detection_running: True while a background pass is in progress. Exposed to
+#   the frontend via list_incidents() so it can poll faster.
+# _detection_generation: monotonic counter incremented on each invalidation.
+#   A running pass checks this before each append and aborts if the generation
+#   has advanced (user re-seeded mid-pass).
+#
+# _detection_lock guards writes (generation check + append as an atomic pair).
+# API reads do NOT acquire the lock — they iterate the list directly, which is
+# safe under CPython's GIL (list.append is atomic, and the for-loop in
+# as_completed is the sole appender).
+_incidents_cache: list["Incident"] = []
+_detection_running: bool = False
+_detection_generation: int = 0
 _detection_lock = threading.Lock()
 
 
@@ -150,15 +158,23 @@ def invalidate_detection_cache() -> None:
     - POST /chaos-engine              (chaos engine regeneration)
     - POST /logs/load                 (manual JSONL upload)
 
-    After calling this, the config route schedules _all_incidents() as a
-    FastAPI BackgroundTask so detection starts immediately — before the first
+    After calling this, the config route schedules ``_run_detection_pass()`` as
+    a FastAPI BackgroundTask so detection starts immediately — before the first
     dashboard request arrives — maximising the time available to meet the
     spec §6 latency gate (first trace within 5 minutes of chaos trigger).
     """
-    global _incidents_cache
+    global _incidents_cache, _detection_running, _detection_generation
     with _detection_lock:
-        _incidents_cache = None
-    logger.info("Detection cache invalidated — background detection pass starting")
+        _detection_generation += 1
+        _incidents_cache = []
+        _detection_running = False
+    logger.info("Detection cache invalidated (gen %d) — background detection pass starting",
+                _detection_generation)
+
+
+def is_detection_running() -> bool:
+    """Whether a background detection pass is currently in progress."""
+    return _detection_running
 
 
 # ---------------------------------------------------------------------------
@@ -362,149 +378,146 @@ def _build_incident(
         return None
 
 
-def _all_incidents() -> list[Incident]:
-    """Run every detector over the DuckDB corpus and return all incidents.
+def _run_detection_pass() -> None:
+    """Run every detector over the DuckDB corpus, streaming results into
+    ``_incidents_cache`` incrementally so the dashboard shows partial results
+    while detection is still in progress.
 
-    Results are stored in ``_incidents_cache`` guarded by ``_detection_lock``
-    (double-checked locking). Reads from the API hit the fast path (cache is
-    not None, no lock acquired). Only this function, which runs once per
-    corpus, ever acquires the lock.
+    Called as a FastAPI BackgroundTask after corpus ingestion. Each completed
+    incident is appended to the shared cache immediately, so API reads (which
+    never acquire the lock) see it on their next poll.
 
-    Call ``invalidate_detection_cache()`` to force a re-run after the corpus
-    in aciro.db changes. Config routes do this immediately after ingestion and
-    then schedule this function as a BackgroundTask so detection starts before
-    the dashboard is opened, not when it is.
-
-    Pipeline steps executed here:
+    Pipeline steps:
 
     1. Read raw_logs from aciro.db via ``load_corpus_from_db()``.
     2. Build a raw event index (event_id -> full event) for contextual lookups.
-       Demographic fields are present in this index but never passed to detectors.
     3. Strip demographic fields from every event (bias ingress guard, FR-BF-01).
     4. Run all four detectors in parallel (ThreadPoolExecutor).
-    5. Build a ReasoningTrace (RAG citation + future LLM reasoning) for each
-       detection in parallel. This is where adding LLM calls will be expensive;
-       parallel execution keeps total time at max(traces) not sum(traces).
-    6. Validate each trace via the bias egress guard (NFR-EQ-03). Quarantined
-       traces are counted but never surfaced or persisted.
-    7. Write surviving incidents to detected_incidents in aciro.db so the
-       Threat Dashboard has a durable snapshot that survives restarts.
+    5. Build traces in parallel; each completed incident is appended to the
+       shared cache under a brief lock (generation check + append).
+    6. Final sort + DuckDB persistence after all futures complete.
     """
-    global _incidents_cache
+    global _incidents_cache, _detection_running, _detection_generation
 
-    # --- Fast path: cache already populated (no lock) -------------------------
-    if _incidents_cache is not None:
-        return _incidents_cache
-
+    # Capture the generation we're working for — if it advances mid-pass
+    # (user re-seeded), we abort rather than clobber the new pass's results.
     with _detection_lock:
-        # Double-check after acquiring lock: another thread (e.g. a concurrent
-        # API request that also found cache=None) may have populated it first.
-        if _incidents_cache is not None:
-            return _incidents_cache
+        gen = _detection_generation
+        _detection_running = True
 
-        # --- Step 1: load corpus from DuckDB ----------------------------------
-        raw_corpus = load_corpus_from_db()
-        if not raw_corpus:
-            logger.warning(
-                "raw_logs table is empty or aciro.db does not exist — "
-                "returning no incidents. Run the chaos engine from the Admin Panel."
-            )
-            _incidents_cache = []
-            return _incidents_cache
+    try:
+        _run_detection_pass_inner(gen)
+    finally:
+        with _detection_lock:
+            # Only clear running flag if we're still the active generation
+            if _detection_generation == gen:
+                _detection_running = False
 
-        # --- Step 2: build raw index for contextual lookups ------------------
-        # event_id -> full event (department/seniority intact). Each Incident
-        # stores this index so _triggering_events() can surface demographic
-        # context to analysts without letting it reach detectors.
-        raw_index: dict[str, dict[str, Any]] = {
-            event["event_id"]: event for event in raw_corpus
+
+def _run_detection_pass_inner(gen: int) -> None:
+    """Inner implementation of the detection pass, separated for clean
+    try/finally in the outer wrapper."""
+    global _incidents_cache, _detection_running
+
+    # --- Step 1: load corpus from DuckDB ----------------------------------
+    raw_corpus = load_corpus_from_db()
+    if not raw_corpus:
+        logger.warning(
+            "raw_logs table is empty or aciro.db does not exist — "
+            "returning no incidents. Run the chaos engine from the Admin Panel."
+        )
+        return
+
+    # --- Step 2: build raw index for contextual lookups ------------------
+    raw_index: dict[str, dict[str, Any]] = {
+        event["event_id"]: event for event in raw_corpus
+    }
+
+    # --- Step 3: bias ingress guard ---------------------------------------
+    detection_corpus = [strip_for_detection(e) for e in raw_corpus]
+
+    logger.info(
+        "Detection pass starting (gen %d): %d events from DuckDB, "
+        "%d detectors running in parallel",
+        gen, len(detection_corpus), len(DETECTORS),
+    )
+
+    # --- Step 4: run all detectors in parallel ----------------------------
+    all_detections: list[tuple[str, Detection]] = []
+    with ThreadPoolExecutor(max_workers=len(DETECTORS)) as pool:
+        detector_futures = {
+            pool.submit(_run_detector, attack_type, detector, detection_corpus): attack_type
+            for attack_type, detector in DETECTORS.items()
         }
+        for future in as_completed(detector_futures):
+            attack_type, detections = future.result()
+            for detection in detections:
+                all_detections.append((attack_type, detection))
 
-        # --- Step 3: bias ingress guard ---------------------------------------
-        detection_corpus = [strip_for_detection(e) for e in raw_corpus]
+    logger.info(
+        "Detectors produced %d raw detections; building traces in parallel",
+        len(all_detections),
+    )
 
-        logger.info(
-            "Detection pass starting: %d events from DuckDB, %d detectors running in parallel",
-            len(detection_corpus),
-            len(DETECTORS),
-        )
+    # --- Step 5: build traces, appending each to cache incrementally ------
+    quarantined: int = 0
 
-        # --- Step 4: run all detectors in parallel ----------------------------
-        # Detectors are pure functions over read-only data — safe to parallelise.
-        all_detections: list[tuple[str, Detection]] = []
-        with ThreadPoolExecutor(max_workers=len(DETECTORS)) as pool:
-            detector_futures = {
-                pool.submit(_run_detector, attack_type, detector, detection_corpus): attack_type
-                for attack_type, detector in DETECTORS.items()
-            }
-            for future in as_completed(detector_futures):
-                attack_type, detections = future.result()
-                for detection in detections:
-                    all_detections.append((attack_type, detection))
-
-        logger.info(
-            "Detectors produced %d raw detections; building traces in parallel",
-            len(all_detections),
-        )
-
-        # --- Steps 5–6: build traces and run egress guard in parallel ---------
-        # Each _build_incident call is independent (reads shared data, writes
-        # nothing). Running them concurrently is the primary latency win once
-        # LLM reasoning (seconds per trace) is added to build_reasoning_trace.
-        incidents: list[Incident] = []
-        quarantined: int = 0
-
-        if all_detections:
-            max_workers = min(len(all_detections), 8)
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                trace_futures = [
-                    pool.submit(
-                        _build_incident,
-                        attack_type,
-                        detection,
-                        detection_corpus,
-                        raw_index,
-                    )
-                    for attack_type, detection in all_detections
-                ]
-                for future in as_completed(trace_futures):
-                    result = future.result()
+    if all_detections:
+        max_workers = min(len(all_detections), 8)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            trace_futures = [
+                pool.submit(
+                    _build_incident,
+                    attack_type,
+                    detection,
+                    detection_corpus,
+                    raw_index,
+                )
+                for attack_type, detection in all_detections
+            ]
+            for future in as_completed(trace_futures):
+                result = future.result()
+                with _detection_lock:
+                    # Abort if generation advanced (user re-seeded)
+                    if _detection_generation != gen:
+                        logger.info(
+                            "Detection pass gen %d aborted — generation advanced to %d",
+                            gen, _detection_generation,
+                        )
+                        return
                     if result is None:
                         quarantined += 1
                     else:
-                        incidents.append(result)
+                        _incidents_cache.append(result)
 
-        incidents.sort(key=lambda inc: inc.detected_at)
+    # --- Step 6: final sort -----------------------------------------------
+    # During streaming, incidents appeared in completion order. Now snap to
+    # chronological. Readers may briefly see the unsorted→sorted transition,
+    # which is fine — the frontend re-renders the full list on each poll.
+    with _detection_lock:
+        if _detection_generation != gen:
+            return
+        _incidents_cache.sort(key=lambda inc: inc.detected_at)
 
-        logger.info(
-            "Detection pass complete: %d incidents surfaced, %d quarantined",
-            len(incidents),
-            quarantined,
+    logger.info(
+        "Detection pass complete (gen %d): %d incidents surfaced, %d quarantined",
+        gen, len(_incidents_cache), quarantined,
+    )
+
+    # --- Step 7: audit trail (append-only) --------------------------------
+    record_detection_run(
+        [_persistence_row(inc) for inc in _incidents_cache],
+        quarantined_count=quarantined,
+    )
+
+    # --- Step 8: persist to aciro.db --------------------------------------
+    try:
+        upsert_detected_incidents([_persistence_row(inc) for inc in _incidents_cache])
+    except Exception:
+        logger.exception(
+            "Failed to write detected_incidents to aciro.db — "
+            "incidents served from memory only until next restart"
         )
-
-        # --- Step 7: audit trail (append-only) --------------------------------
-        # record_detection_run runs once per corpus: once at startup, and again
-        # each time invalidate_detection_cache() is called after a re-seed.
-        # Auditing never breaks detection: record_detection_run swallows its
-        # own failures internally.
-        record_detection_run(
-            [_persistence_row(inc) for inc in incidents],
-            quarantined_count=quarantined,
-        )
-
-        # --- Step 8: persist to aciro.db --------------------------------------
-        # detected_incidents is the authoritative output store for the Threat
-        # Dashboard. Rebuilt from scratch on every pass so it mirrors the corpus.
-        try:
-            upsert_detected_incidents([_persistence_row(inc) for inc in incidents])
-        except Exception:
-            logger.exception(
-                "Failed to write detected_incidents to aciro.db — "
-                "incidents served from memory only until next restart"
-            )
-
-        _incidents_cache = incidents
-        return _incidents_cache
 
 
 # ---------------------------------------------------------------------------
@@ -536,9 +549,14 @@ def _visible_incidents(
     attack_type: str | None,
     severity: str | None,
 ) -> list[Incident]:
-    """Return incidents that pass the confidence threshold and optional filters."""
+    """Return incidents that pass the confidence threshold and optional filters.
+
+    Reads ``_incidents_cache`` directly (no lock, no blocking). During a
+    detection pass the cache grows incrementally, so each poll sees whatever
+    incidents have been classified so far.
+    """
     incidents = [
-        inc for inc in _all_incidents() if inc.confidence >= _confidence_threshold
+        inc for inc in _incidents_cache if inc.confidence >= _confidence_threshold
     ]
     if attack_type:
         incidents = [inc for inc in incidents if inc.attack_type == attack_type]
@@ -557,7 +575,11 @@ def list_incidents(
     attack_type: str | None = None,
     severity: str | None = None,
 ) -> dict[str, Any]:
-    """Return a paginated incident listing (IncidentListResponse shape)."""
+    """Return a paginated incident listing (IncidentListResponse shape).
+
+    Includes ``detection_in_progress`` so the frontend can poll faster while
+    incidents are still being classified.
+    """
     incidents = _visible_incidents(attack_type, severity)
     page = incidents[offset : offset + limit]
     return {
@@ -565,6 +587,7 @@ def list_incidents(
         "total_count": len(incidents),
         "limit": limit,
         "offset": offset,
+        "detection_in_progress": _detection_running,
     }
 
 
@@ -573,7 +596,7 @@ def get_incident_trace(
     include_context: bool = True,
 ) -> dict[str, Any] | None:
     """Return the full reasoning trace for one incident, or None if not found."""
-    for inc in _all_incidents():
+    for inc in _incidents_cache:
         if inc.incident_id == incident_id and inc.confidence >= _confidence_threshold:
             return inc.trace_response(include_context=include_context)
     return None

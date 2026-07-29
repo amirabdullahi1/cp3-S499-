@@ -91,16 +91,21 @@ def assert_trace_iocs_are_technical(trace: ReasoningTrace) -> bool:
         return True  # negative control only — see bias_filter_disabled()
 
     cited_fields = {ioc["field"] for ioc in trace.triggering_iocs}
+    has_technical = bool(cited_fields & TECHNICAL_FIELDS)
 
     # Defence in depth: a protected field must never appear as a triggering IoC.
     leaked = cited_fields & PROTECTED_FIELDS
     if leaked:
-        raise BiasGuardError(
-            f"Alert {trace.incident_id} cites protected field(s): {sorted(leaked)}"
-        )
+        detail = f"cites protected field(s) {sorted(leaked)}"
+        if not has_technical:
+            # The verification item 3.2 failure mode: the alert rests solely on
+            # demographic attributes, so say so explicitly in the refusal.
+            detail += "; no technical IoC cited"
+        raise BiasGuardError(f"Alert {trace.incident_id} {detail}")
 
-    if not (cited_fields & TECHNICAL_FIELDS):
+    if not has_technical:
         raise BiasGuardError(
-            f"Alert {trace.incident_id} cites no technical field: {sorted(cited_fields)}"  # noqa: E501
+            f"Alert {trace.incident_id}: no technical IoC cited "
+            f"(fields: {sorted(cited_fields)})"
         )
     return True
