@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.main import app
 from backend.log_store.init_db import initialize_log_store
-from backend.orchestrator.engine import _run_detection_pass
+from backend.orchestrator.engine import _run_detection_pass, invalidate_detection_cache
 
 client = TestClient(app)
 
@@ -19,6 +19,7 @@ def test_incidents_api_integration():
     # _run_detection_pass() as a BackgroundTask after ingestion, so drive
     # the same entry point here rather than relying on a lazy recompute
     # (which list_incidents() has not done since the cache became incremental).
+    invalidate_detection_cache()
     _run_detection_pass()
 
     response = client.get("/api/incidents?limit=10")
