@@ -82,16 +82,44 @@ DETECTORS: dict[str, Callable[[list[dict[str, Any]]], list[Detection]]] = {
     "data_exfiltration": detect_data_exfiltration,
 }
 
-# Per-attack-type severity. Placeholder heuristic until a scoring model exists.
-# Privilege escalation grants root access, so it outranks a blockable brute force.
-# Lateral movement means an attacker is actively pivoting across internal hosts.
-# Data exfiltration means data is actively leaving the network.
-SEVERITY_BY_TYPE: dict[str, str] = {
+# Per-attack-type severity floor, escalated per-instance based on how far the
+# triggering event count exceeds that vector's minimum threshold. Privilege
+# escalation grants root access, so it outranks a blockable brute force even
+# at its floor. Lateral movement means an attacker is actively pivoting across
+# internal hosts. Data exfiltration means data is actively leaving the network.
+#
+# _ESCALATE_ABOVE is calibrated to each generator's actual rng.randint() range
+# in chaos_engine.py (brute force 12-20, lateral movement 6-10, privilege
+# escalation 3-6, exfiltration 12-18) so the cutoff falls inside the real
+# range every generator can produce. If those generator ranges change, this
+# calibration should be revisited — nothing enforces the two staying in sync.
+_ESCALATE_ABOVE: dict[str, int] = {
+    "brute_force_authentication": 16,
+    "lateral_movement": 8,
+    "privilege_escalation": 4,
+    "data_exfiltration": 15,
+}
+_FLOOR_BY_TYPE: dict[str, str] = {
+    "brute_force_authentication": "medium",
+    "privilege_escalation": "high",
+    "lateral_movement": "high",
+    "data_exfiltration": "high",
+}
+_ESCALATED_BY_TYPE: dict[str, str] = {
+    "brute_force_authentication": "high",
     "privilege_escalation": "critical",
     "lateral_movement": "critical",
     "data_exfiltration": "critical",
-    "brute_force_authentication": "high",
 }
+
+
+def _severity_for(detection: "Detection", attack_type: str) -> str:
+    """Per-instance severity: the type's floor, escalated one tier if the
+    triggering event count clears that vector's calibrated cutoff."""
+    count = len(detection.triggering_event_ids)
+    if count >= _ESCALATE_ABOVE.get(attack_type, float("inf")):
+        return _ESCALATED_BY_TYPE.get(attack_type, "critical")
+    return _FLOOR_BY_TYPE.get(attack_type, "medium")
 
 # The single discriminating field that makes each triggering event an IoC.
 # Lateral movement is defined by the set of distinct internal hosts reached,
@@ -211,6 +239,10 @@ class Incident:
     def confidence(self) -> float:
         return self.trace.confidence
 
+    @property
+    def severity(self) -> str:
+        return _severity_for(self.detection, self.attack_type)
+
     def _triggering_events(self) -> list[dict[str, Any]]:
         """Return the raw (un-stripped) events that triggered this detection.
 
@@ -242,7 +274,7 @@ class Incident:
         return {
             "incident_id": self.incident_id,
             "attack_type": self.attack_type,
-            "severity": SEVERITY_BY_TYPE.get(self.attack_type, "medium"),
+            "severity": self.severity,
             "detected_at": self.detected_at,
             "source_ip": self.source_ip,
             "target_user": self.detection.user_id,
@@ -561,11 +593,7 @@ def _visible_incidents(
     if attack_type:
         incidents = [inc for inc in incidents if inc.attack_type == attack_type]
     if severity:
-        incidents = [
-            inc
-            for inc in incidents
-            if SEVERITY_BY_TYPE.get(inc.attack_type, "medium") == severity
-        ]
+        incidents = [inc for inc in incidents if inc.severity == severity]
     return incidents
 
 
