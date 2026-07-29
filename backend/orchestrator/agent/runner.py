@@ -422,6 +422,12 @@ _SUMMARISE_PROMPT = (
     "RULES:\n"
     "- Lead with the security finding (what happened, who, what to do next).\n"
     "- Cite specific event_id values where available.\n"
+    "- When a recommended_action is present (e.g. BLOCK_IP, REVOKE_ACCESS, "
+    "ESCALATE_TO_HUMAN), always state it as the suggested next step.\n"
+    "- When a playbook section is cited, reference it (e.g. 'See Section 3.3: "
+    "Brute-Force Authentication Response').\n"
+    "- If the tool results are insufficient to fully answer the question, "
+    "briefly state what additional data would be needed.\n"
     "- NEVER describe JSON structure or tool mechanics. You are an analyst, "
     "not a parser.\n"
     "- If results are empty or show zero matches, say so honestly.\n"
@@ -470,8 +476,10 @@ def _format_tool_results(plan: dict[str, Any], state: _RunState) -> str:
             ptype = entry.get("args", {}).get("pattern_type", "?")
             parts.append(f"find_pattern({ptype}): {len(matches)} incident(s).")
             for m in matches[:5]:
+                action = m.get("recommended_action", "ESCALATE_TO_HUMAN")
                 parts.append(
                     f"  - {m.get('attack_type')}: {m.get('count', 0)} events, "
+                    f"recommended_action={action}, "
                     f"IDs: {', '.join(str(e) for e in m.get('event_ids', [])[:5])}"
                 )
         elif tool == "correlate_causal_chain":
@@ -485,7 +493,13 @@ def _format_tool_results(plan: dict[str, Any], state: _RunState) -> str:
             parts.append(f"correlate_sequence: {json.dumps(result, default=str)[:200]}")
         elif tool == "retrieve_playbook":
             section = result.get("playbook_section", "none")
-            parts.append(f"retrieve_playbook: {section[:150]}")
+            snippet = result.get("snippet") or ""
+            reference = result.get("reference") or ""
+            parts.append(f"retrieve_playbook: {section}")
+            if reference:
+                parts.append(f"  Reference: {reference[:200]}")
+            if snippet:
+                parts.append(f"  Guidance: {snippet[:300]}")
         else:
             parts.append(f"{tool}: {json.dumps(result, default=str)[:200]}")
 
@@ -506,7 +520,17 @@ def _run_ollama(
         _execute_call(state, call["tool"], dict(call.get("args", {})), source)
 
     # Step 2: Give the LLM the tool results to summarise — no tools offered.
-    tool_summary = _format_tool_results(plan, state)
+    # Include overview trace so the LLM sees the pre-computed attack findings.
+    full_state = _RunState(
+        query_hits=state.query_hits,
+        query_total_count=state.query_total_count,
+        aggregate_result=state.aggregate_result,
+        pattern_matches=state.pattern_matches,
+        playbook=state.playbook,
+        trace=overview_trace + state.trace,
+        causal_chains=state.causal_chains,
+    )
+    tool_summary = _format_tool_results(plan, full_state)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _SUMMARISE_PROMPT},
         {"role": "system", "content": _overview_context(overview)},

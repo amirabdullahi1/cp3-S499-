@@ -193,9 +193,10 @@ def query_logs(
     ignored = sorted(set(filters) & PROTECTED_FIELDS)
     safe = {k: v for k, v in filters.items() if k in FILTERABLE_FIELDS and v}
 
-    # Unfiltered requests return noise unless the caller explicitly asked for
-    # a specific sort order (recency query) or a small limit.
-    if not safe and not time_window and sort == "asc":
+    # Unfiltered requests with default sort return everything — the planner
+    # controls scope via limit/sort, so the guard is only for truly empty
+    # accidental calls (no filters, no time_window, default limit).
+    if not safe and not time_window and sort == "asc" and limit == 100:
         return {"events": [], "count": 0, "demographic_fields_ignored": ignored}
 
     events = src.all_events()
@@ -432,19 +433,26 @@ def _pat_brute_force(events, threshold, window_minutes):  # type: ignore[no-unty
 
 
 def _pat_privilege_escalation(events, threshold, window_minutes):  # type: ignore[no-untyped-def]
+    event_index = {str(e.get("event_id")): e for e in events}
     matches = []
     for d in detect_privilege_escalation(events):
+        evts = [event_index[eid] for eid in d.triggering_event_ids if eid in event_index]
+        ts_list = [_parse_ts(str(e.get("timestamp", ""))) for e in evts]
+        ts_list = [t for t in ts_list if t is not None]
         matches.append(
             _match(
                 "privilege_escalation",
                 session_id=d.session_id,
                 user_id=d.user_id,
+                source_ip=str(evts[0].get("source_ip", "")) if evts else None,
                 event_ids=d.triggering_event_ids,
                 count=len(d.triggering_event_ids),
                 detail=(
                     f"{len(d.triggering_event_ids)} sudo_exec events in session "
                     f"{d.session_id} with no prior sudo history for the user."
                 ),
+                window_start=min(ts_list).isoformat() if ts_list else None,
+                window_end=max(ts_list).isoformat() if ts_list else None,
             )
         )
     return matches
@@ -610,7 +618,9 @@ def correlate_causal_chain(
             wstart_b = _parse_ts(str(b.get("window_start", ""))) if b.get("window_start") else None
             if wstart_b is None:
                 continue
-            if wend_a <= wstart_b + slack:
+            # Forward causality: A must end before B starts, and B must
+            # start within `slack` of A ending (not arbitrarily far later).
+            if wend_a <= wstart_b <= wend_a + slack:
                 link = _shared_attribute(a, b)
                 if link:
                     edges.append((i, j, link[0], link[1]))
@@ -769,6 +779,37 @@ def correlate_causal_chain(
             seen_sigs.add(sig)
             unique_chains.append(c)
 
+    # If the analyst's query_hint names a specific vector or entity, promote
+    # chains that involve it so the answer is relevant to the question asked.
+    if query_hint and unique_chains:
+        hint_lower = (query_hint or "").lower()
+        hint_pattern = canonical_pattern(query_hint) or _infer_pattern_from_text(query_hint)
+        # Also check for user/IP mentions in the hint.
+        import re as _re
+        hint_user = _re.search(r"\bu\d{3,}", hint_lower)
+        hint_ip = _re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", hint_lower)
+
+        def _relevance(chain: dict[str, Any]) -> int:
+            """Higher = more relevant to the query hint."""
+            score = 0
+            labels = {s.get("label") for s in chain.get("steps", [])}
+            if hint_pattern and hint_pattern in labels:
+                score += 10
+            if hint_user:
+                stem = hint_user.group(0).lower()
+                if any(
+                    str(s.get("user_id", "")).lower().startswith(stem)
+                    for s in chain.get("steps", [])
+                ):
+                    score += 5
+            if hint_ip:
+                ip = hint_ip.group(0)
+                if any(s.get("source_ip") == ip for s in chain.get("steps", [])):
+                    score += 5
+            return score
+
+        unique_chains.sort(key=lambda c: (_relevance(c), len(c["steps"])), reverse=True)
+
     # Fallback: if no cross-incident chain but BF exists, produce the
     # 2-step BF-only chain (failures → success). This guarantees >= 2 steps
     # whenever a BF is detected, even without downstream activity.
@@ -885,11 +926,16 @@ def correlate_sequence(
 def retrieve_playbook(query: str) -> dict[str, Any]:
     """Return the security-playbook citation most relevant to ``query``.
 
-    Maps the query's intent to one of the four CISA playbook sections
-    (:data:`PLAYBOOK_CITATIONS`) and, if extracted playbook text is available,
-    attaches a matching snippet. Kept dependency-free so it works in CI without
-    the embedding stack.
+    Tries the RAG vector store first (when the API layer has registered one via
+    ``reasoning_trace.set_policy_store``). Falls back to the static
+    :data:`PLAYBOOK_CITATIONS` dict so CI and offline runs still work.
     """
+    # --- RAG path: real vector-similarity search against ingested playbook PDFs.
+    rag_result = _try_rag_citation(query)
+    if rag_result is not None:
+        return rag_result
+
+    # --- Static fallback: hardcoded PLAYBOOK_CITATIONS dict.
     canon = canonical_pattern(query) or _infer_pattern_from_text(query)
     citation_key = _CITATION_KEY.get(canon or "", "")
     citation = PLAYBOOK_CITATIONS.get(citation_key)
@@ -909,6 +955,37 @@ def retrieve_playbook(query: str) -> dict[str, Any]:
         "playbook_section": section_str,
         "pdf_name": pdf_name,
         "page": page,
+    }
+
+
+def _try_rag_citation(query: str) -> dict[str, Any] | None:
+    """Attempt a RAG vector-similarity lookup. Returns None if unavailable."""
+    try:
+        from backend.orchestrator.reasoning_trace import _policy_store
+    except ImportError:
+        return None
+    if _policy_store is None:
+        return None
+    try:
+        hit = _policy_store.get_playbook_citation(query)
+    except Exception:
+        return None
+    if hit is None:
+        return None
+
+    section = hit.get("section") or ""
+    title = hit.get("title") or ""
+    section_str = f"Section {section}: {title}" if section and title else None
+    canon = canonical_pattern(query) or _infer_pattern_from_text(query)
+    return {
+        "attack_type": canon,
+        "section": section,
+        "title": title,
+        "reference": None,
+        "snippet": hit.get("text"),
+        "playbook_section": section_str,
+        "pdf_name": hit.get("name"),
+        "page": hit.get("page"),
     }
 
 

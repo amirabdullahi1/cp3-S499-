@@ -35,8 +35,12 @@ def test_find_pattern_schema_enumerates_the_attack_vectors():
 
 def test_query_logs_filters_by_technical_field(source):
     result = query_logs({"action": "ssh_connect"}, source=source)
-    assert result["count"] == 5
-    assert all(e["event_id"].startswith("LM-") for e in result["events"])
+    # 5 original LM-* + 5 compound CLM-* = 10
+    assert result["count"] == 10
+    assert all(
+        e["event_id"].startswith("LM-") or e["event_id"].startswith("CLM-")
+        for e in result["events"]
+    )
 
 
 def test_query_logs_deproxies_user_id(source):
@@ -78,20 +82,22 @@ def test_aggregate_logs_result_shape(source):
 def test_aggregate_logs_groups_by_action(source):
     result = aggregate_logs("action", source=source)
     top = result["groups"][0]
-    # login: BN-1 + 10 brute-force failures + BF-OK = 12 events
+    # login: BN-1 + 10 BF failures + BF-OK + 10 CBF failures + CBF-OK = 23 events
     assert top["value"] == "login"
-    assert top["count"] == 12
-    assert result["total_events_scanned"] == 30
+    assert top["count"] == 23
+    assert result["total_events_scanned"] == 46
 
 
 def test_aggregate_logs_filters_before_grouping(source):
-    # Only the 10 brute-force failed logins pass the filter; all share one IP.
+    # 10 BF failed logins from 203.0.113.9 + 10 CBF failed logins from 203.0.113.50.
     result = aggregate_logs(
         "source_ip", filters={"status": "failure", "action": "login"}, source=source
     )
-    assert result["total_events_scanned"] == 10
-    assert len(result["groups"]) == 1
-    assert result["groups"][0] == {"value": "203.0.113.9", "count": 10}
+    assert result["total_events_scanned"] == 20
+    assert len(result["groups"]) == 2
+    groups_by_ip = {g["value"]: g["count"] for g in result["groups"]}
+    assert groups_by_ip["203.0.113.9"] == 10
+    assert groups_by_ip["203.0.113.50"] == 10
     assert result["filters_applied"] == {"status": "failure", "action": "login"}
 
 
@@ -105,11 +111,12 @@ def test_aggregate_logs_metric_distinct_users(source):
 
 
 def test_aggregate_logs_metric_distinct_ips(source):
-    # login events come from 10.0.1.10 (BN-1) and 203.0.113.9 (BF-*) → 2 distinct IPs
+    # login events come from 10.0.1.10 (BN-1), 203.0.113.9 (BF-*),
+    # and 203.0.113.50 (CBF-*) → 3 distinct IPs
     result = aggregate_logs("action", metric="distinct_ips", source=source)
     assert result["metric"] == "distinct_ips"
     login_group = next(g for g in result["groups"] if g["value"] == "login")
-    assert login_group["count"] == 2
+    assert login_group["count"] == 3
 
 
 def test_aggregate_logs_limit_caps_results(source):
@@ -142,10 +149,13 @@ def test_aggregate_logs_strips_department_from_filters(source):
 
 def test_find_pattern_brute_force(source):
     matches = find_pattern("brute_force", source=source)["matches"]
-    assert len(matches) == 1
-    assert matches[0]["source_ip"] == "203.0.113.9"
-    assert matches[0]["recommended_action"] == "BLOCK_IP"
-    assert matches[0]["count"] >= 10
+    # Original BF + compound CBF = 2 incidents
+    assert len(matches) == 2
+    original = next(m for m in matches if m["source_ip"] == "203.0.113.9")
+    assert original["recommended_action"] == "BLOCK_IP"
+    assert original["count"] >= 10
+    compound = next(m for m in matches if m["source_ip"] == "203.0.113.50")
+    assert compound["count"] >= 10
 
 
 def test_find_pattern_privilege_escalation(source):
@@ -157,9 +167,13 @@ def test_find_pattern_privilege_escalation(source):
 
 def test_find_pattern_lateral_movement(source):
     matches = find_pattern("lateral_movement", source=source)["matches"]
-    assert len(matches) == 1
-    assert matches[0]["count"] == 5
-    assert matches[0]["recommended_action"] == "ESCALATE_TO_HUMAN"
+    # Original LM (sess_lm) + compound CLM (sess_compound) = 2 incidents
+    assert len(matches) == 2
+    original = next(m for m in matches if m["session_id"] == "sess_lm")
+    assert original["count"] == 5
+    assert original["recommended_action"] == "ESCALATE_TO_HUMAN"
+    compound = next(m for m in matches if m["session_id"] == "sess_compound")
+    assert compound["count"] == 5
 
 
 def test_find_pattern_data_exfiltration(source):
@@ -220,3 +234,130 @@ def test_matched_event_shape():
                        "user_id": "u9_eng", "department": "Eng"})
     assert e == {"event_id": "X", "timestamp": "t", "source_ip": "ip",
                  "user_id": "u9"}
+
+
+# --- query_logs: relaxed unfiltered guard ------------------------------------
+
+def test_query_logs_unfiltered_with_custom_limit_returns_events(source):
+    """Unfiltered queries with an explicit limit should return events (not be
+    blocked by the empty-filter guard)."""
+    result = query_logs({}, source=source, limit=5)
+    assert result["count"] > 0
+    assert len(result["events"]) <= 5
+
+
+def test_query_logs_unfiltered_default_limit_still_blocked(source):
+    """The original guard: unfiltered + default limit + asc sort = empty."""
+    result = query_logs({}, source=source)
+    assert result["count"] == 0
+
+
+def test_query_logs_unfiltered_desc_sort_returns_events(source):
+    """Unfiltered with desc sort (recency) should return events."""
+    result = query_logs({}, source=source, sort="desc", limit=3)
+    assert result["count"] > 0
+    assert len(result["events"]) <= 3
+    # Events should be in descending timestamp order.
+    timestamps = [e["timestamp"] for e in result["events"]]
+    assert timestamps == sorted(timestamps, reverse=True)
+
+
+def test_query_logs_respects_high_limit(source):
+    """A limit higher than 100 should return all matching events."""
+    result = query_logs({"action": "login"}, source=source, limit=500)
+    assert result["count"] == len(result["events"])  # no truncation
+
+
+# --- correlate_causal_chain: query_hint relevance ----------------------------
+
+from backend.orchestrator.agent.tools import correlate_causal_chain
+
+
+def test_correlate_causal_chain_returns_chains(source):
+    result = correlate_causal_chain(source=source)
+    chains = result["causal_chains"]
+    assert len(chains) >= 1
+    for chain in chains:
+        assert len(chain["steps"]) >= 2
+
+
+def test_correlate_causal_chain_hint_promotes_relevant_chain(source):
+    """When query_hint names an attack type, chains involving that type should
+    be ranked first."""
+    result_bf = correlate_causal_chain(query_hint="brute force login", source=source)
+    chains_bf = result_bf["causal_chains"]
+    if chains_bf:
+        first_labels = {s["label"] for s in chains_bf[0]["steps"]}
+        assert "brute_force" in first_labels or "credential_compromise" in first_labels
+
+    # Without a hint, the result should be the same chains (just potentially
+    # in a different order). Verify the hint doesn't drop chains.
+    result_no_hint = correlate_causal_chain(source=source)
+    assert len(result_bf["causal_chains"]) == len(result_no_hint["causal_chains"])
+
+
+def test_correlate_causal_chain_hint_with_ip(source):
+    """query_hint mentioning an IP should promote chains involving that IP."""
+    # The compound chain uses 203.0.113.50 — use that IP so the hint matches.
+    result = correlate_causal_chain(
+        query_hint="attacks from 203.0.113.50", source=source
+    )
+    chains = result["causal_chains"]
+    assert chains
+    first_ips = {s.get("source_ip") for s in chains[0]["steps"]}
+    assert "203.0.113.50" in first_ips
+
+
+# --- linked compound chain: BF → LM via shared session_id -------------------
+
+def test_correlate_causal_chain_links_bf_and_lm(source):
+    """The compound scenario (CBF-* + CLM-*) shares session_id and source_ip,
+    so the causal chain linker should produce a chain connecting them."""
+    result = correlate_causal_chain(source=source)
+    chains = result["causal_chains"]
+    # There should be at least one chain that contains both brute_force and
+    # lateral_movement steps (from the compound scenario).
+    all_label_sets = [
+        {s["label"] for s in c["steps"]} for c in chains
+    ]
+    has_bf_lm_chain = any(
+        "brute_force" in labels and "lateral_movement" in labels
+        for labels in all_label_sets
+    )
+    assert has_bf_lm_chain, (
+        f"Expected a chain linking brute_force → lateral_movement, "
+        f"got label sets: {all_label_sets}"
+    )
+
+
+def test_compound_chain_shares_session_and_ip(source):
+    """Verify the compound chain's BF and LM incidents share linking attributes."""
+    bf_matches = find_pattern("brute_force", source=source)["matches"]
+    lm_matches = find_pattern("lateral_movement", source=source)["matches"]
+    compound_bf = next(m for m in bf_matches if m["source_ip"] == "203.0.113.50")
+    compound_lm = next(m for m in lm_matches if m["session_id"] == "sess_compound")
+    # They share source_ip — the attacker's external IP.
+    assert compound_bf["source_ip"] == compound_lm["source_ip"] == "203.0.113.50"
+    # The BF success establishes session_id that the LM uses.
+    assert compound_bf["session_id"] == compound_lm["session_id"] == "sess_compound"
+
+
+# --- privilege_escalation: window_start / window_end -------------------------
+
+def test_find_pattern_privilege_escalation_has_timestamps(source):
+    """PE incidents must have window_start and window_end for causal linking."""
+    matches = find_pattern("privilege_escalation", source=source)["matches"]
+    assert len(matches) >= 1
+    for m in matches:
+        assert m["window_start"] is not None, "PE match missing window_start"
+        assert m["window_end"] is not None, "PE match missing window_end"
+        assert m["window_start"] <= m["window_end"]
+
+
+def test_find_pattern_privilege_escalation_has_source_ip(source):
+    """PE incidents must have source_ip extracted for causal linking."""
+    matches = find_pattern("privilege_escalation", source=source)["matches"]
+    assert len(matches) >= 1
+    for m in matches:
+        assert m["source_ip"] is not None, "PE match missing source_ip"
+        assert m["source_ip"] != ""
