@@ -1152,6 +1152,104 @@
         ],
         "title": "LogUploadResponse"
       },
+      "MatchedIncident": {
+        "properties": {
+          "attack_type": {
+            "type": "string",
+            "title": "Attack Type"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity",
+            "default": "medium"
+          },
+          "source_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ip"
+          },
+          "target_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target User"
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          },
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Ids",
+            "default": []
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "recommended_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attack_type",
+          "event_count"
+        ],
+        "title": "MatchedIncident",
+        "description": "Incident-level grouping surfaced for Tier 2/3 chat queries."
+      },
       "MatchedLogEvent": {
         "properties": {
           "event_id": {
@@ -1336,6 +1434,14 @@
             },
             "type": "array",
             "title": "Chain",
+            "default": []
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedIncident"
+            },
+            "type": "array",
+            "title": "Incidents",
             "default": []
           }
         },
