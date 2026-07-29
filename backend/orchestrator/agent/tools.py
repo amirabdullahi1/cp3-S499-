@@ -176,6 +176,7 @@ def query_logs(
     *,
     source: Optional[LogSource] = None,
     limit: int = 100,
+    sort: str = "asc",
 ) -> dict[str, Any]:
     """Filter the log corpus by structured technical criteria.
 
@@ -183,6 +184,8 @@ def query_logs(
     ``demographic_fields_ignored``) rather than applied -- department, seniority,
     etc. can never be a query dimension. Returns matched log lines shaped for the
     analyst plus the count and the list of ignored protected fields.
+
+    ``sort``: "asc" (default, oldest first) or "desc" (newest first).
     """
     src = source or default_log_source()
     filters = filters or {}
@@ -190,9 +193,9 @@ def query_logs(
     ignored = sorted(set(filters) & PROTECTED_FIELDS)
     safe = {k: v for k, v in filters.items() if k in FILTERABLE_FIELDS and v}
 
-    # An unfiltered request is not a meaningful query -- returning the whole
-    # corpus would be noise. Require at least one technical filter or a window.
-    if not safe and not time_window:
+    # Unfiltered requests return noise unless the caller explicitly asked for
+    # a specific sort order (recency query) or a small limit.
+    if not safe and not time_window and sort == "asc":
         return {"events": [], "count": 0, "demographic_fields_ignored": ignored}
 
     events = src.all_events()
@@ -200,7 +203,8 @@ def query_logs(
         e for e in events
         if _matches_filters(e, safe) and _in_window(e, time_window)
     ]
-    hits.sort(key=lambda e: str(e.get("timestamp", "")))
+    reverse = str(sort).lower().startswith("desc")
+    hits.sort(key=lambda e: str(e.get("timestamp", "")), reverse=reverse)
 
     return {
         "events": [_public_event(e) for e in hits[:limit]],
@@ -998,6 +1002,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "start": {"type": "string"},
                         "end": {"type": "string"},
                     },
+                },
+                "sort": {
+                    "type": "string",
+                    "enum": ["asc", "desc"],
+                    "description": "Sort order by timestamp: 'asc' (oldest first, default) or 'desc' (newest first).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Max events to return. Default 100.",
                 },
             },
         },

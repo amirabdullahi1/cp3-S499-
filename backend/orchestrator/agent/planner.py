@@ -102,7 +102,7 @@ def _is_resource_context(term: str, lowered: str) -> bool:
 
 
 _IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-_USER_RE = re.compile(r"\bu\d{3,}\b", re.IGNORECASE)
+_USER_RE = re.compile(r"\bu\d{3,}(?:_[a-z]+)?\b", re.IGNORECASE)
 _SESSION_RE = re.compile(r"\bsess_\w+\b", re.IGNORECASE)
 
 # Tier 3: compound causal queries. Direct signals trigger Tier 3 by themselves.
@@ -159,10 +159,18 @@ _AGGREGATE_TRIGGERS = [
     "how many distinct", "how many unique", "how many total",
     "how many file_", "how many failed", "how many login", "how many logout",
     "how many ssh", "how many sudo", "how many upload", "how many download",
+    "how many event", "how many log",
     "which.*most", "most active", "most failed", "most events",
     "most logins", "top source", "top ip", "highest count",
     "most frequent", "most common", "distribution of", "breakdown of",
     "number of distinct", "total distinct", "count by",
+    "how many.*attempt", "how many.*occurred", "total number",
+]
+
+# Recency queries: "most recent event", "latest log", "newest entry"
+_RECENCY_TERMS = [
+    "most recent", "latest event", "latest log", "newest", "last event",
+    "last log entry", "last entry",
 ]
 
 _AGGREGATE_GROUP_HINTS: list[tuple[str, str]] = [
@@ -226,12 +234,23 @@ def plan_query(text: str) -> dict[str, Any]:
 
     tool_calls: list[dict[str, Any]] = []
 
+    # Recency queries ("most recent event", "latest log") need reverse sort.
+    is_recency = any(t in lowered for t in _RECENCY_TERMS)
+
     # Tier 1: always retrieve the concrete log lines the analyst is asking about.
-    # Even with no explicit filter we run query_logs so a broad question still
-    # returns evidence to ground the answer.
-    tool_calls.append({"tool": "query_logs", "args": {"filters": filters}})
+    ql_args: dict[str, Any] = {"filters": filters}
+    if is_recency:
+        ql_args["sort"] = "desc"
+        if not filters:
+            ql_args["limit"] = 5
+    tool_calls.append({"tool": "query_logs", "args": ql_args})
 
     if aggregate_call:
+        # Merge all extracted filters (IP, user, etc.) into the aggregate call
+        # so "how many file_downloads from IP X" filters by both action AND IP.
+        agg_filters = aggregate_call["args"].get("filters") or {}
+        merged = {**agg_filters, **{k: v for k, v in filters.items() if k not in agg_filters}}
+        aggregate_call["args"]["filters"] = merged or None
         tool_calls.append(aggregate_call)
 
     # Tier 3: compound causal queries — check BEFORE Tier 2. The correlation
