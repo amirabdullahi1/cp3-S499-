@@ -101,13 +101,7 @@ export function EventDetailPanel({ eventId }: { eventId: string }) {
       </div>
 
       {context.length > 0 && (
-        <div
-          className="rounded-[3px] border px-3 py-2.5"
-          style={{
-            borderColor: "color-mix(in oklab, var(--color-low) 32%, transparent)",
-            background: "color-mix(in oklab, var(--color-low) 7%, transparent)",
-          }}
-        >
+        <div className="context-callout rounded-[3px] px-3 py-2.5">
           <p className="panel-label mb-1.5">Context — excluded from detection</p>
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
             {context.map(([k, v]) => (

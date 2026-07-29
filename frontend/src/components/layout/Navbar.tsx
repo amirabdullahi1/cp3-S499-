@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { health } from "@/lib/api";
 
 const NAV = [
@@ -106,18 +107,24 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2" role="status">
-          <span
-            className="live-dot inline-block h-2 w-2 rounded-full"
-            style={{ background: statusColor, boxShadow: `0 0 10px 0 ${statusColor}` }}
-            aria-hidden
-          />
-          <span
-            className="font-mono text-[0.625rem] uppercase tracking-[0.16em]"
-            style={{ color: statusColor }}
-          >
+        {/* Theme sits in the navbar, not only in Admin: someone who cannot
+            read the current polarity should not have to navigate two screens
+            to fix it. `ml-auto` moves here so the pair sits together right. */}
+        <div className="ml-auto flex items-center gap-3">
+          <ThemeToggle />
+          <div className="flex items-center gap-2" role="status">
+            <span
+              className="live-dot inline-block h-2 w-2 rounded-full"
+              style={{ background: statusColor, boxShadow: `0 0 10px 0 ${statusColor}` }}
+              aria-hidden
+            />
+            <span
+              className="font-mono text-[0.625rem] uppercase tracking-[0.16em]"
+              style={{ color: statusColor }}
+            >
             {statusLabel}
-          </span>
+            </span>
+          </div>
         </div>
       </div>
     </header>

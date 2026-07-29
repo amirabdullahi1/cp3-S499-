@@ -15,6 +15,28 @@ import { useEffect, useRef, useState } from "react";
 
 type Status = "loading" | "ready" | "error";
 
+/** pdf.js FindState.NOT_FOUND. */
+const NOT_FOUND = 1;
+
+/**
+ * Search terms to try, longest first.
+ *
+ * We want the whole retrieved passage highlighted, but a long phrase can fail
+ * outright when the PDF's text layer hyphenates a word, breaks a column, or
+ * spaces text differently from the extracted chunk. Falling back to the first
+ * sentence and then a short distinctive phrase means the reader always lands
+ * on the passage, and the status line says which one was used rather than
+ * silently showing less than asked for.
+ */
+function searchLadder(raw: string): string[] {
+  const full = raw.replace(/\s+/g, " ").trim();
+  if (!full) return [];
+  const stop = full.indexOf(". ");
+  const sentence = stop > 40 ? full.slice(0, stop + 1) : "";
+  const short = full.split(" ").slice(0, 8).join(" ");
+  return [...new Set([full, sentence, short].filter(Boolean))];
+}
+
 export default function PlaybookViewer({
   file,
   page,
@@ -28,6 +50,9 @@ export default function PlaybookViewer({
   const [status, setStatus] = useState<Status>("loading");
   const [message, setMessage] = useState("");
   const [matches, setMatches] = useState<number | null>(null);
+  // Which rung of the ladder actually matched, so the status can be honest
+  // about whether the full passage or only part of it is highlighted.
+  const [rung, setRung] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +69,22 @@ export default function PlaybookViewer({
         const container = containerRef.current;
         if (!container || cancelled) return;
 
+        const ladder = searchLadder(search);
+        let attempt = 0;
+
         const eventBus = new viewerMod.EventBus();
+        const runFind = () =>
+          // highlightAll so every occurrence on the page is marked, not just
+          // the first — the reader sees the whole retrieved passage.
+          eventBus.dispatch("find", {
+            source: null,
+            type: "",
+            query: ladder[attempt],
+            phraseSearch: true,
+            caseSensitive: false,
+            highlightAll: true,
+            findPrevious: false,
+          });
         const linkService = new viewerMod.PDFLinkService({ eventBus });
         const findController = new viewerMod.PDFFindController({
           eventBus,
@@ -61,26 +101,25 @@ export default function PlaybookViewer({
 
         eventBus.on("pagesinit", () => {
           if (page > 0) viewer.currentPageNumber = page;
-          if (search) {
-            // highlightAll so every occurrence on the page is marked, not just
-            // the first — the assessor sees the whole retrieved passage.
-            eventBus.dispatch("find", {
-              source: null,
-              type: "",
-              query: search,
-              phraseSearch: true,
-              caseSensitive: false,
-              highlightAll: true,
-              findPrevious: false,
-            });
-          }
+          if (ladder.length > 0) runFind();
           setStatus("ready");
         });
         eventBus.on("updatefindmatchescount", ({ matchesCount }: { matchesCount: { total: number } }) =>
           setMatches(matchesCount?.total ?? 0),
         );
-        eventBus.on("updatefindcontrolstate", ({ matchesCount }: { matchesCount?: { total: number } }) =>
-          setMatches(matchesCount?.total ?? 0),
+        eventBus.on(
+          "updatefindcontrolstate",
+          ({ state, matchesCount }: { state?: number; matchesCount?: { total: number } }) => {
+            // A miss on a longer phrase drops to the next rung rather than
+            // reporting "not found" while a shorter form would have matched.
+            if (state === NOT_FOUND && attempt < ladder.length - 1) {
+              attempt += 1;
+              setRung(attempt);
+              runFind();
+              return;
+            }
+            setMatches(matchesCount?.total ?? 0);
+          },
         );
 
         // Keep the loading task: `destroy()` lives on the task, not the proxy,
@@ -110,7 +149,7 @@ export default function PlaybookViewer({
   }, [file, page, search]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Status is announced: rendering is async and otherwise silent (4.1.3). */}
       <p role="status" className="text-xs text-muted">
         {status === "loading" && "Loading playbook…"}
@@ -120,7 +159,11 @@ export default function PlaybookViewer({
                 matches === null
                   ? "Searching for the cited passage…"
                   : matches > 0
-                    ? `${matches} highlighted match${matches === 1 ? "" : "es"} for the cited passage.`
+                    ? `${matches} highlighted match${matches === 1 ? "" : "es"} for ${
+                        rung === 0
+                          ? "the full cited passage."
+                          : "the longest part of the cited passage this PDF's text layer matches."
+                      }`
                     : "The cited passage was not found on this page; showing the cited page."
               }`
             : `Showing page ${page || 1}.`)}
@@ -130,7 +173,9 @@ export default function PlaybookViewer({
       {/* pdf.js requires its container to be absolutely positioned (it throws
           "The `container` must be absolutely positioned" otherwise), so the
           sized, bordered box is an outer relative wrapper. */}
-      <div className="relative h-[75vh] rounded-[3px] border border-line bg-surface">
+      {/* min-h-0 so this flex child may shrink below its content; without it
+          the box grows to the PDF height and the page scrolls again. */}
+      <div className="relative min-h-0 flex-1 rounded-[3px] border border-line bg-surface">
         <div
           ref={containerRef}
           className="absolute inset-0 overflow-auto"

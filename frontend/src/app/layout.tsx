@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, JetBrains_Mono } from "next/font/google";
 import Navbar from "@/components/layout/Navbar";
 import { SmokeBackground } from "@/components/SmokeBackground";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -16,6 +17,14 @@ const jetbrains = JetBrains_Mono({
   display: "swap",
 });
 
+/** Per-polarity browser chrome (address bar / status bar on mobile). */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#080a0f" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f8fa" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "ACIRO — Threat Console",
   description:
@@ -26,14 +35,24 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
+    // suppressHydrationWarning: the boot script below sets `data-theme` and
+    // `color-scheme` on this element before React runs, so the server markup
+    // and the hydrated DOM legitimately differ here.
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${archivo.variable} ${jetbrains.variable} h-full`}
     >
       <body className="min-h-full">
+        {/* Parser-blocking and first in the body, so the stored polarity is
+            applied before anything paints. Without it a light-mode user gets a
+            flash of the full-contrast dark console — precisely what this
+            feature exists to spare them. `next/script`'s beforeInteractive
+            still runs after parse, which is too late for that. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <a
           href="#main"
-          className="sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-bg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50"
+          className="sr-only rounded-[3px] bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50"
         >
           Skip to main content
         </a>
@@ -46,20 +65,10 @@ export default function RootLayout({
           aria-hidden
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-          <div
-            className="absolute inset-0 opacity-[0.62]"
-            style={{
-              // Two mask layers union by default (mask-composite: add): the
-              // first reveals the left/right gutters full height, the second a
-              // band across the very top. The central content column stays
-              // masked out so cards sit on the calm solid background.
-              WebkitMaskImage:
-                "linear-gradient(90deg,#000 0%,#000 6%,transparent 16%,transparent 84%,#000 94%,#000 100%), linear-gradient(180deg,#000 0%,#000 5%,transparent 22%)",
-              maskImage:
-                "linear-gradient(90deg,#000 0%,#000 6%,transparent 16%,transparent 84%,#000 94%,#000 100%), linear-gradient(180deg,#000 0%,#000 5%,transparent 22%)",
-            }}
-          >
-            <SmokeBackground smokeColor="#13d6bf" />
+          {/* Masking lives in CSS so it can differ per polarity — see
+              .smoke-frame in globals.css. */}
+          <div className="smoke-frame absolute inset-0">
+            <SmokeBackground />
           </div>
         </div>
         <div className="relative z-10 flex min-h-dvh flex-col">

@@ -23,6 +23,8 @@ import {
   Panel,
   StateBlock,
 } from "@/components/ui";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { AutoReadToggle } from "@/components/TextToSpeech";
 
 type Toast = { kind: "ok" | "err"; message: string } | null;
 
@@ -67,16 +69,32 @@ export default function AdminPage() {
         subtitle="Generate fresh attack corpora, tune detector sensitivity, upload playbooks and logs, and point the console at an LLM endpoint for generated summaries."
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Grouped by what each card does. Cards in a row share a height and
+          drop their primary action to a common baseline, so the row reads as
+          one band rather than three ragged boxes; the grouping keeps
+          row-mates similar in content so that shared height is not padding.
+          The old single 2-column grid paired a one-button card with a
+          four-field one and left Log Corpus beside an empty half-row. */}
+
+      {/* Getting a corpus into the engine — the three routes in. */}
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <ChaosEngineV2LiveTriggerCard onResult={flash} />
         <ChaosEngineCard onResult={flash} />
-        <DetectorCard onResult={flash} />
-        <PlaybookUploadCard onResult={flash} />
         <LogUploadCard onResult={flash} />
       </div>
 
-      <SystemConfigCard onResult={flash} />
-      <BiasProxyCard />
+      {/* What the engine does with it. */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <DetectorCard onResult={flash} />
+        <PlaybookUploadCard onResult={flash} />
+      </div>
+
+      {/* Console settings and the standing bias guarantee. Paired because
+          their natural heights are close, so neither wastes the other's row. */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SystemConfigCard onResult={flash} />
+        <BiasProxyCard />
+      </div>
 
       {toast && (
         <div
@@ -143,17 +161,17 @@ function ChaosEngineV2LiveTriggerCard({
   return (
     <Panel
       label="Chaos Engine v2 · Live Trigger"
-      className="rise"
+      className="rise flex h-full flex-col"
       style={{ ["--d" as string]: "0ms" }}
     >
-      <div className="flex flex-col gap-4 px-4 py-4">
+      <div className="flex flex-1 flex-col gap-4 px-4 py-4">
         <p className="text-sm text-muted">
           Generates 10,000 fresh events (all four attack vectors plus the bias
           trap) from a seed drawn on the server at click time — no seed input,
           so this can&apos;t replay a pre-staged run. Press live, during the
           Incident Shootout.
         </p>
-        <Button onClick={run} disabled={busy} className="w-fit">
+        <Button onClick={run} disabled={busy} className="mt-auto w-fit">
           {busy ? "Generating 10,000 events…" : "Trigger v2 (Fresh Seed)"}
         </Button>
         {result && (
@@ -232,8 +250,8 @@ function ChaosEngineCard({
   }
 
   return (
-    <Panel label="Chaos Engine" className="rise" style={{ ["--d" as string]: "60ms" }}>
-      <div className="flex flex-col gap-4 px-4 py-4">
+    <Panel label="Chaos Engine" className="rise flex h-full flex-col" style={{ ["--d" as string]: "60ms" }}>
+      <div className="flex flex-1 flex-col gap-4 px-4 py-4">
         <p className="text-sm text-muted">
           Regenerate the synthetic log corpus and re-ingest it. Detected incidents
           update to reflect the new stream.
@@ -281,7 +299,7 @@ function ChaosEngineCard({
             {fieldError}
           </p>
         )}
-        <Button onClick={run} disabled={busy} className="w-fit">
+        <Button onClick={run} disabled={busy} className="mt-auto w-fit">
           {busy ? "Generating…" : "Generate Corpus"}
         </Button>
         <span role="status" className="sr-only">
@@ -330,10 +348,10 @@ function DetectorCard({
   return (
     <Panel
       label="Detector Confidence"
-      className="rise"
-      style={{ ["--d" as string]: "120ms" }}
+      className="rise flex h-full flex-col"
+      style={{ ["--d" as string]: "180ms" }}
     >
-      <div className="flex flex-col gap-4 px-4 py-4">
+      <div className="flex flex-1 flex-col gap-4 px-4 py-4">
         <p className="text-sm text-muted">
           Raise the threshold to suppress low-confidence detections; lower it to
           surface more candidate incidents.
@@ -353,7 +371,7 @@ function DetectorCard({
             {threshold.toFixed(2)}
           </span>
         </div>
-        <Button onClick={apply} disabled={busy} className="w-fit">
+        <Button onClick={apply} disabled={busy} className="mt-auto w-fit">
           {busy ? "Applying…" : "Apply Threshold"}
         </Button>
       </div>
@@ -396,8 +414,8 @@ function PlaybookUploadCard({
   }
 
   return (
-    <Panel label="Security Playbook" className="rise" style={{ ["--d" as string]: "240ms" }}>
-      <div className="flex flex-col gap-4 px-4 py-4">
+    <Panel label="Security Playbook" className="rise flex h-full flex-col" style={{ ["--d" as string]: "240ms" }}>
+      <div className="flex flex-1 flex-col gap-4 px-4 py-4">
         <p className="text-sm text-muted">
           Upload a PDF playbook. Its text is extracted and cited by the Chat
           Query when an incident matches its guidance.
@@ -421,7 +439,7 @@ function PlaybookUploadCard({
             className="block w-full text-sm text-muted file:mr-3 file:rounded-[3px] file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-text hover:file:bg-line-bright"
           />
         </div>
-        <Button onClick={submit} disabled={busy} className="w-fit">
+        <Button onClick={submit} disabled={busy} className="mt-auto w-fit">
           {busy ? "Uploading…" : "Upload Playbook"}
         </Button>
       </div>
@@ -465,8 +483,8 @@ function LogUploadCard({
   }
 
   return (
-    <Panel label="Log Corpus" className="rise" style={{ ["--d" as string]: "300ms" }}>
-      <div className="flex flex-col gap-4 px-4 py-4">
+    <Panel label="Log Corpus" className="rise flex h-full flex-col" style={{ ["--d" as string]: "120ms" }}>
+      <div className="flex flex-1 flex-col gap-4 px-4 py-4">
         <p className="text-sm text-muted">
           Replace the active log corpus with an uploaded JSONL file. The store is
           re-ingested immediately.
@@ -481,7 +499,7 @@ function LogUploadCard({
             className="block w-full text-sm text-muted file:mr-3 file:rounded-[3px] file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-text hover:file:bg-line-bright"
           />
         </div>
-        <Button onClick={submit} disabled={busy} className="w-fit">
+        <Button onClick={submit} disabled={busy} className="mt-auto w-fit">
           {busy ? "Loading…" : "Load Logs"}
         </Button>
       </div>
@@ -533,14 +551,14 @@ function SystemConfigCard({
   }
 
   return (
-    <Panel label="System Configuration" className="rise" style={{ ["--d" as string]: "360ms" }}>
+    <Panel label="System Configuration" className="rise flex h-full flex-col" style={{ ["--d" as string]: "360ms" }}>
       {error ? (
         <StateBlock state="error" title="Cannot load config" message={error} />
       ) : !cfg ? (
         <StateBlock state="loading" />
       ) : (
-        <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+        <div className="grid flex-1 content-start gap-4 px-4 py-4">
+          <div>
             <Label htmlFor={`${uid}-endpoint`}>LLM Endpoint</Label>
             <Input
               id={`${uid}-endpoint`}
@@ -576,8 +594,28 @@ function SystemConfigCard({
             />
             Enable notifications
           </label>
+          {/* Appearance is a PER-USER accessibility preference, not server
+              config: it is deliberately outside `cfg`, never reaches
+              PUT /api/system-config, and applies the moment it is chosen
+              rather than waiting for Save. It shares one store with the
+              navbar toggle, so the two can never disagree. */}
+          <div className="border-t border-line pt-4 sm:col-span-2">
+            <p className="field-label mb-1.5">Appearance</p>
+            <ThemeToggle showLabels />
+            <p className="mt-1.5 text-xs text-faint">
+              Applies immediately and is stored in this browser only — the Save
+              button below does not affect it.
+            </p>
+
+            <p className="field-label mb-1.5 mt-4">Read aloud</p>
+            <AutoReadToggle />
+            <p className="mt-1.5 text-xs text-faint">
+              Off by default: audio that starts on its own talks over a screen
+              reader. Switching it off stops anything currently playing.
+            </p>
+          </div>
           <div className="sm:col-span-2">
-            <Button onClick={save} disabled={busy} className="w-fit">
+            <Button onClick={save} disabled={busy} className="mt-auto w-fit">
               {busy ? "Saving…" : "Save Configuration"}
             </Button>
           </div>
@@ -608,7 +646,7 @@ function BiasProxyCard() {
   }, []);
 
   return (
-    <Panel label="Bias Proxy List · Read-Only" className="rise" style={{ ["--d" as string]: "180ms" }}>
+    <Panel label="Bias Proxy List · Read-Only" className="rise flex h-full flex-col" style={{ ["--d" as string]: "300ms" }}>
       <p className="border-b border-line px-4 py-3 text-sm text-muted">
         Attributes the detection logic must never key on. Stripped at the data
         layer before any classifier or LLM call.

@@ -10,6 +10,22 @@ import {
 } from "@/lib/api";
 import { PageHeader, Spinner } from "@/components/ui";
 import { EventDetailPanel, EventIdButton } from "@/components/EventDetail";
+import { AutoReadToggle, TextToSpeechButton } from "@/components/TextToSpeech";
+import {
+  ChatHistoryButton,
+  ChatHistoryDialog,
+  SaveChatButton,
+  SaveChatDialog,
+} from "@/components/ChatHistory";
+import {
+  deriveTitle,
+  loadConversations,
+  newId,
+  readActiveId,
+  saveConversations,
+  writeActiveId,
+  type Conversation,
+} from "@/lib/conversations";
 import { formatTimestamp, toolLabel } from "@/lib/format";
 
 type Turn =
@@ -23,8 +39,6 @@ const EXAMPLES = [
   "File downloads to external destinations",
   "Privilege escalation via sudo",
 ];
-
-const STORAGE_KEY = "aciro.chat-query.turns";
 
 /** Link into the in-app PDF.js viewer so the cited passage is highlighted --
  * Chrome's built-in PDF viewer ignores #search=. The PDF url stays absolute
@@ -75,33 +89,102 @@ export default function ChatQueryPage() {
   // Gate persistence until the initial load has run, so the empty first render
   // does not overwrite a saved conversation before we read it back.
   const [loaded, setLoaded] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  // Always holds an id, even before the conversation has any turns worth
+  // saving — so the persist effect below only ever has to update-or-insert.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [savePromptOpen, setSavePromptOpen] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Restore the conversation on mount (client only -- reading localStorage
-  // during render would cause an SSR/hydration mismatch).
+  // Restore on mount (client only -- reading localStorage during render would
+  // cause an SSR/hydration mismatch). `loadConversations` also migrates the
+  // old single-conversation key, so an in-progress chat survives the upgrade.
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) setTurns(parsed.filter(isTurn));
-      }
-    } catch {
-      // ignore corrupt/unavailable storage; start with an empty chat
-    }
+    const list = loadConversations(isTurn);
+    const stored = readActiveId();
+    const active = list.find((c) => c.id === stored) ?? list[0] ?? null;
+    setConversations(list);
+    setActiveId(active?.id ?? newId());
+    setTurns((active?.turns ?? []) as Turn[]);
     setLoaded(true);
   }, []);
 
-  // Persist on every change so a refresh or tab switch keeps the history.
+  // Persist on every change so a refresh or tab switch keeps the history. An
+  // empty chat is not written: otherwise merely visiting the page would leave
+  // a blank entry in the list.
   useEffect(() => {
-    if (!loaded) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
-    } catch {
-      // storage full/unavailable -- non-fatal, the chat just won't persist
+    if (!loaded || !activeId || turns.length === 0) return;
+    const now = Date.now();
+    const title = deriveTitle(turns);
+    setConversations((prev) => {
+      const next = prev.some((c) => c.id === activeId)
+        ? prev.map((c) =>
+            c.id === activeId
+              ? { ...c, turns, updatedAt: now, title: c.named ? c.title : title }
+              : c,
+          )
+        : [{ id: activeId, title, createdAt: now, updatedAt: now, turns }, ...prev];
+      saveConversations(next);
+      return next;
+    });
+    writeActiveId(activeId);
+  }, [turns, loaded, activeId]);
+
+  function resumeChat(id: string) {
+    const c = conversations.find((x) => x.id === id);
+    if (!c) return;
+    setActiveId(id);
+    writeActiveId(id);
+    setTurns(c.turns as Turn[]);
+    setHistoryOpen(false);
+    setClearNotice(`Resumed chat: ${c.title}.`);
+  }
+
+  function deleteChat(id: string) {
+    const gone = conversations.find((x) => x.id === id);
+    const next = conversations.filter((x) => x.id !== id);
+    setConversations(next);
+    saveConversations(next);
+    // Deleting the chat you are reading has to move you somewhere coherent:
+    // the next most recent, or a fresh empty one.
+    if (id === activeId) {
+      const fallback = next[0] ?? null;
+      const nextId = fallback?.id ?? newId();
+      setActiveId(nextId);
+      writeActiveId(fallback ? nextId : null);
+      setTurns((fallback?.turns ?? []) as Turn[]);
     }
-  }, [turns, loaded]);
+    setClearNotice(`Deleted chat: ${gone?.title ?? "chat"}.`);
+  }
+
+  /** Name the current chat, then open a blank one.
+   *
+   * Conversations already autosave, so this is really "name and close off":
+   * without a name they are all titled by their first message, which is a poor
+   * way to find one later. Disabled on an empty chat. */
+  function confirmSave(name: string) {
+    const title = name.trim() || deriveTitle(turns);
+    const next = conversations.map((c) =>
+      c.id === activeId ? { ...c, title, named: true, updatedAt: Date.now() } : c,
+    );
+    setConversations(next);
+    saveConversations(next);
+    setSavePromptOpen(false);
+    startNewChat();
+    setClearNotice(`Saved "${title}". Started a new chat.`);
+  }
+
+  function startNewChat() {
+    const id = newId();
+    setActiveId(id);
+    writeActiveId(null); // nothing to point at until it has turns
+    setTurns([]);
+    setHistoryOpen(false);
+    setClearNotice("Started a new chat.");
+    textareaRef.current?.focus();
+  }
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({
@@ -152,22 +235,60 @@ export default function ChatQueryPage() {
 
   return (
     <div className="flex h-[calc(100dvh-13rem)] min-h-112 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader label="Natural Language Discovery" title="Chat Query" />
-        {turns.length > 0 && (
-          <button
-            onClick={() => {
-              setTurns([]);
-              setClearNotice("Chat cleared.");
-              // The button removes itself — don't strand keyboard focus.
-              textareaRef.current?.focus();
-            }}
-            className="mt-1 shrink-0 rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
-          >
-            Clear chat
-          </button>
-        )}
-      </div>
+      {/* Controls live in the header card's own `right` slot rather than in a
+          flex row beside it: as a sibling the card shrank to its own text and
+          the buttons floated in the gutter. */}
+      <PageHeader
+        label="Natural Language Discovery"
+        title="Chat Query"
+        right={
+          <div className="flex items-center gap-2">
+            {/* Same store as the Admin switch, so the two cannot disagree —
+                and it belongs here, where the answers it reads appear. */}
+            <AutoReadToggle />
+            <SaveChatButton
+              onSave={() => setSavePromptOpen(true)}
+              disabled={turns.length === 0}
+            />
+            <ChatHistoryButton
+              count={conversations.length}
+              onOpen={() => setHistoryOpen(true)}
+            />
+            {turns.length > 0 && (
+              <button
+                onClick={() => {
+                  setTurns([]);
+                  setClearNotice("Chat cleared.");
+                  // The button removes itself — don't strand keyboard focus.
+                  textareaRef.current?.focus();
+                }}
+                className="rounded-[3px] border border-line-bright bg-surface-2 px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent-dim hover:text-text"
+              >
+                Clear chat
+              </button>
+            )}
+          </div>
+        }
+      />
+
+      {savePromptOpen && (
+        <SaveChatDialog
+          defaultName={deriveTitle(turns)}
+          onConfirm={confirmSave}
+          onCancel={() => setSavePromptOpen(false)}
+        />
+      )}
+
+      {historyOpen && (
+        <ChatHistoryDialog
+          conversations={conversations}
+          activeId={activeId}
+          onResume={resumeChat}
+          onDelete={deleteChat}
+          onNew={startNewChat}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
       <span role="status" className="sr-only">
         {clearNotice}
       </span>
@@ -210,6 +331,7 @@ export default function ChatQueryPage() {
                   key={i}
                   turn={turn}
                   queryText={prev?.role === "user" ? prev.text : undefined}
+                  isLatest={i === turns.length - 1}
                 />
               );
             })}
@@ -264,7 +386,7 @@ export default function ChatQueryPage() {
         <button
           type="submit"
           disabled={pending || !input.trim()}
-          className="h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-bg transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 shrink-0 rounded-[3px] bg-accent px-5 text-sm font-semibold text-on-accent transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Send
         </button>
@@ -273,7 +395,17 @@ export default function ChatQueryPage() {
   );
 }
 
-function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
+function TurnBubble({
+  turn,
+  queryText,
+  isLatest = false,
+}: {
+  turn: Turn;
+  queryText?: string;
+  /** Only the newest answer may auto-read; replaying the whole thread would
+   * be unusable. */
+  isLatest?: boolean;
+}) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [traceOpen, setTraceOpen] = useState(false);
 
@@ -311,10 +443,16 @@ function TurnBubble({ turn, queryText }: { turn: Turn; queryText?: string }) {
     <>
       <div className="flex justify-start">
         <div className="max-w-[88%] rounded-[4px] rounded-tl-none border border-line bg-surface-2 px-3.5 py-3 text-sm">
-          <p className="leading-relaxed text-text">
-            <span className="sr-only">Response: </span>
-            {data.summary}
-          </p>
+          {/* Read-aloud on the answer itself, not only on the reasoning
+              trace: this is the other place the system writes prose, and it
+              is where a reader arrives first. */}
+          <div className="flex items-start justify-between gap-3">
+            <p className="leading-relaxed text-text">
+              <span className="sr-only">Response: </span>
+              {data.summary}
+            </p>
+            <TextToSpeechButton text={data.summary} autoPlay={isLatest} />
+          </div>
 
           {data.matched_events.length === 0 && (
             <p className="mt-2 text-xs text-muted">
