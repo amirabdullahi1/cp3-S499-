@@ -46,7 +46,7 @@ from backend.api.models.responses import (
     UpdateDetectorConfidenceThresholdResponse,
 )
 from backend.orchestrator.engine import (
-    _all_incidents,
+    _run_detection_pass,
     invalidate_detection_cache,
     set_confidence_threshold,
 )
@@ -143,7 +143,7 @@ async def configure_chaos_engine(
         # instantly while detection (including parallel RAG + future LLM calls)
         # runs in the background — maximising the time budget for spec §6.
         invalidate_detection_cache()
-        background_tasks.add_task(_all_incidents)
+        background_tasks.add_task(_run_detection_pass)
 
         return ChaosConfigurationResponse(
             status="success",
@@ -495,7 +495,7 @@ async def _load_logs_file(request: Request, background_tasks: BackgroundTasks) -
         replace_events(valid)  # full replace, clears the corpus caches
         # Same eager-start pattern as /chaos-engine.
         invalidate_detection_cache()
-        background_tasks.add_task(_all_incidents)
+        background_tasks.add_task(_run_detection_pass)
         rejected_note = f", {rejected} rejected per LOG-SPEC" if rejected else ""
         return LogUploadResponse(
             message=f"Loaded {file.filename}: {len(valid)} events stored"

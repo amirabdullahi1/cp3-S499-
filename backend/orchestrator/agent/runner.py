@@ -277,6 +277,9 @@ def _finalize(
                     m for m in overview if m.get("attack_type") == named_vector
                 ]
 
+    # Pick the strongest pattern from the planner's own filtered results.
+    # The overview matches are only used as a fallback (above) for open-ended
+    # threat hunts — they must not override scoped results from the planner.
     top = _strongest(state.pattern_matches)
 
     correlation = None
@@ -315,7 +318,6 @@ def _finalize(
         )
 
     query_hits = _dedup_events(state.query_hits)
-    matched_events = _resolve_matched_events(query_hits, top, correlation, text)
     playbook_section = playbook.get("playbook_section") if playbook else None
     playbook_page = playbook.get("page") if playbook else None
     playbook_pdf_name = playbook.get("pdf_name") if playbook else None
@@ -327,25 +329,47 @@ def _finalize(
     )
     chain_steps = best_chain["steps"] if best_chain else []
 
-    # If a chain was found, include all its event_ids in matched_events —
-    # except when the analyst named a user, since the chain spans the whole
-    # attack and would put every participant's events back into an answer that
-    # was deliberately scoped to one of them.
-    asked_about_user = _USER_IN_QUERY.search(text or "")
-    if chain_steps and not asked_about_user:
-        chain_eids = {eid for step in chain_steps for eid in step.get("event_ids", [])}
-        existing_eids = {e["event_id"] for e in matched_events}
-        new_eids = chain_eids - existing_eids
-        if new_eids:
-            chain_event_index = {
-                str(e.get("event_id")): e
-                for e in (source or _noop_source()).all_events()
-                if str(e.get("event_id")) in new_eids
-            }
-            for eid in sorted(new_eids):
-                e = chain_event_index.get(eid)
-                if e:
-                    matched_events.append(matched_event(e))
+    # Tier 3 causal queries: the chain IS the answer. Its events should be the
+    # primary matched_events, not the broad query_logs or overview hits.
+    # For Tier 1/2, fall back to _resolve_matched_events as before.
+    if chain_steps:
+        chain_eids = [
+            eid
+            for step in chain_steps
+            for eid in step.get("event_ids", [])
+        ]
+        # Resolve full event objects from the source
+        all_events = {
+            str(e.get("event_id")): e
+            for e in (source or _noop_source()).all_events()
+        }
+        matched_events = []
+        seen: set[str] = set()
+        for eid in chain_eids:
+            if eid in seen:
+                continue
+            seen.add(eid)
+            e = all_events.get(eid)
+            if e:
+                matched_events.append(matched_event(e))
+        # If the analyst named a specific user, scope to just their events.
+        asked_about_user = _USER_IN_QUERY.search(text or "")
+        if asked_about_user:
+            stem = asked_about_user.group(0).lower()
+            matched_events = [
+                e for e in matched_events
+                if str(e.get("user_id", "")).lower().startswith(stem)
+            ]
+        # Also include query_hits that aren't already in the chain (e.g.
+        # the query_logs call may have found relevant events the chain missed).
+        existing = {e["event_id"] for e in matched_events}
+        for e in query_hits:
+            me = matched_event(e)
+            if me["event_id"] not in existing:
+                matched_events.append(me)
+                existing.add(me["event_id"])
+    else:
+        matched_events = _resolve_matched_events(query_hits, top, correlation, text)
 
     # Guard: if the LLM narrative claims nothing was found but the deterministic
     # evidence (matched_events or overview) says otherwise, discard the narrative

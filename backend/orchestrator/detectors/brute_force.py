@@ -15,11 +15,13 @@ def parse_timestamp(ts: str) -> datetime:
 
 
 def is_internal_ip(ip: str) -> bool:
-    """True for internal (private) addresses. Per attack_signatures.md a
-    brute-force IoC requires an *external* source IP, so failures from the
-    internal 10.0.x.x range are not a brute-force pattern. """
-    # TODO: CRITICAL. This is a false assumption. Insider threat, compromised machine can both lead to brute forces from internal IPs
-    return bool(ip) and ip.startswith("10.")
+    """True for RFC 1918 private addresses (10.x, 172.16-31.x, 192.168.x).
+
+    Per attack_signatures.md a brute-force IoC requires an *external* source IP,
+    so failures from private ranges are not classified as brute-force.
+    """
+    from backend.orchestrator.agent.tools import _is_internal
+    return bool(ip) and _is_internal(ip)
 
 
 def detect_brute_force(logs: list[dict]) -> list[dict]:
