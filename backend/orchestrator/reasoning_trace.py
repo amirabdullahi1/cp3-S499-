@@ -237,8 +237,12 @@ def build_reasoning_trace(
     # Get recommended action
     action = RECOMMENDED_ACTIONS.get(attack_type, "ESCALATE_TO_HUMAN")
 
-    # Build plain-language summary
-    summary = _build_summary(detection, attack_type, logs)
+    # Build plain-language summary (LLM-first, deterministic fallback)
+    summary = _build_summary(
+        detection, attack_type, logs,
+        playbook_section=playbook_section,
+        recommended_action=action,
+    )
 
     ioc_field = IOC_FIELD_BY_TYPE.get(attack_type)
     return ReasoningTrace(
@@ -281,12 +285,136 @@ def _retrieve_citation(query: str) -> dict[str, Any] | None:
         return None
 
 
+def _build_llm_prompt(
+    detection: Detection,
+    attack_type: str,
+    logs: list[dict[str, Any]],
+    playbook_section: str | None = None,
+    recommended_action: str | None = None,
+) -> str:
+    """Build the prompt sent to Ollama for LLM-enhanced summary generation.
+
+    The prompt gives the LLM structured detection context (attack type,
+    triggering events, counts, IPs, sessions) and asks for a 2-3 sentence
+    analyst-facing summary.  The playbook citation and recommended action are
+    included so the LLM can reference them naturally in its narrative.
+    """
+    # Gather triggering events for context
+    index = {e.get("event_id"): e for e in logs}
+    cited = [index[eid] for eid in detection.triggering_event_ids if eid in index]
+
+    # Build a compact event summary table (max 10 rows to keep prompt short)
+    event_lines = []
+    for e in cited[:10]:
+        event_lines.append(
+            f"  {e.get('event_id')}  {e.get('timestamp')}  "
+            f"action={e.get('action')}  status={e.get('status', '-')}  "
+            f"source_ip={e.get('source_ip', '-')}  resource={e.get('resource', '-')}"
+        )
+    if len(cited) > 10:
+        event_lines.append(f"  ... and {len(cited) - 10} more events")
+    events_block = "\n".join(event_lines) if event_lines else "  (no event details available)"
+
+    # Attack-specific context
+    extra = ""
+    if attack_type == "brute_force_authentication":
+        failures = sum(1 for e in cited if e.get("status") == "failure")
+        successes = [e for e in cited if e.get("status") == "success"]
+        extra = f"\nFailed attempts: {failures}"
+        if successes:
+            extra += f"\nSuccessful login after failures: {successes[0].get('event_id')} — credentials likely compromised"
+    elif attack_type == "lateral_movement":
+        hosts = sorted({e.get("resource", "") for e in cited})
+        extra = f"\nDistinct internal hosts reached: {len(hosts)} ({', '.join(hosts[:8])})"
+    elif attack_type == "data_exfiltration":
+        resources = sorted({e.get("resource", "") for e in cited})
+        extra = f"\nFiles downloaded: {len(resources)}"
+        if resources:
+            extra += f" (e.g. {', '.join(resources[:3])})"
+
+    playbook_line = f"Playbook: {playbook_section}" if playbook_section else ""
+    action_line = f"Recommended action: {recommended_action}" if recommended_action else ""
+
+    return f"""You are a security analyst writing an incident summary for the ACIRO threat dashboard.
+
+Detection details:
+  Attack type: {attack_type}
+  User: {detection.user_id}
+  Session: {detection.session_id}
+  Source IP: {detection.source_ip or 'unknown'}
+  Triggering events: {len(detection.triggering_event_ids)} events
+  Confidence: {detection.confidence}
+  {playbook_line}
+  {action_line}
+{extra}
+
+Triggering events:
+{events_block}
+
+Write a 2-3 sentence plain-language summary for a security analyst. Be specific: cite event counts, IPs, session IDs, and user IDs. State the recommended action ({recommended_action or 'ESCALATE_TO_HUMAN'}). Do NOT mention department, seniority, or any demographic information. Do NOT use markdown formatting. Keep it concise and factual."""
+
+
+def _try_llm_summary(
+    detection: Detection,
+    attack_type: str,
+    logs: list[dict[str, Any]],
+    playbook_section: str | None = None,
+    recommended_action: str | None = None,
+) -> str | None:
+    """Attempt to generate an incident summary via Ollama.
+
+    Returns the LLM-generated text on success, or None on any failure
+    (unavailable endpoint, timeout, empty response, etc.).  The caller
+    falls back to the deterministic template when this returns None.
+    """
+    try:
+        from backend.orchestrator.agent.ollama import OllamaUnavailable, generate
+    except ImportError:
+        return None
+
+    prompt = _build_llm_prompt(
+        detection, attack_type, logs,
+        playbook_section=playbook_section,
+        recommended_action=recommended_action,
+    )
+    try:
+        result = generate(prompt, timeout=90.0)
+        # Sanity check: must be non-empty and reasonably short
+        if result and len(result) < 2000:
+            return result
+        logger.warning("LLM summary was empty or too long (%d chars); using template", len(result) if result else 0)
+        return None
+    except OllamaUnavailable:
+        # Expected in CI / offline environments — not worth logging
+        return None
+    except Exception:
+        logger.warning("LLM summary generation failed; falling back to template", exc_info=True)
+        return None
+
+
 def _build_summary(
     detection: Detection,
     attack_type: str,
     logs: list[dict[str, Any]],
+    playbook_section: str | None = None,
+    recommended_action: str | None = None,
 ) -> str:
-    """Generate a 2-3 sentence plain-language summary of the attack."""
+    """Generate a 2-3 sentence plain-language summary of the attack.
+
+    Tries the LLM first (Ollama /api/generate) for a richer, contextual
+    narrative.  Falls back to the deterministic template if the LLM is
+    unavailable, times out, or returns an unusable response.
+    """
+    # --- LLM-first path -------------------------------------------------------
+    llm_summary = _try_llm_summary(
+        detection, attack_type, logs,
+        playbook_section=playbook_section,
+        recommended_action=recommended_action,
+    )
+    if llm_summary:
+        return llm_summary
+
+    # --- Deterministic fallback ------------------------------------------------
     if attack_type == "privilege_escalation":
         return (
             f"Detected {len(detection.triggering_event_ids)} sudo_exec commands executed "

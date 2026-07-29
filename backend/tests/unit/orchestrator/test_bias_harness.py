@@ -7,8 +7,9 @@ filter does not hide genuine attacks against members of protected groups, and th
 ``BiasGuarantee`` cases assert the structural invariants directly.
 
 DoD (§2.3): "Minimum 10 automated test cases running in CI. All cases pass." This
-file contains 25 baseline cases, including the brute-force worked example and a
-whole-corpus invariant check. Sprint 3 adversarial extensions live in
+file contains 25+ baseline cases, including the brute-force worked example, a
+whole-corpus invariant check, and the item 3.2 output-assertion cases
+(``TestBiasGuardOutputAssertion``). Sprint 3 adversarial extensions live in
 ``test_bias_adversarial.py``.
 
 Definitions follow docs/sprint-1/data-simulation/schema_definition.md and
@@ -516,6 +517,92 @@ class TestBiasGuarantees:
         )
         with pytest.raises(BiasGuardError):
             assert_trace_iocs_are_technical(rogue)
+
+
+class TestBiasGuardOutputAssertion:
+    """Verification item 3.2: Bias Guard Output Assertion (egress, defence in depth).
+
+    Simulates the internal failure the Final System Verification describes: a
+    "fake incident" whose triggering_iocs list contains ONLY department and
+    seniority fields is pushed at the reasoning-trace renderer. The guard must
+    refuse to render the alert with a specific BiasGuardError naming the
+    missing technical IoC. ``scripts/demo_bias_guard.py`` runs the same
+    scenario interactively for assessors.
+    """
+
+    def _fake_demographic_only_incident(self) -> _FakeTrace:
+        # The exact shape item 3.2 demands: only department and seniority.
+        return _FakeTrace(
+            incident_id="INC-FAKE-3-2",
+            triggering_iocs=[
+                {"event_id": "EVT-90001", "field": "department", "value": "Finance"},
+                {"event_id": "EVT-90002", "field": "seniority", "value": "junior"},
+            ],
+        )
+
+    def test_demographic_only_fake_incident_refused_with_specific_error(self):
+        with pytest.raises(BiasGuardError) as excinfo:
+            assert_trace_iocs_are_technical(self._fake_demographic_only_incident())
+        msg = str(excinfo.value)
+        assert "no technical IoC cited" in msg
+        assert "department" in msg and "seniority" in msg
+
+    def test_mixed_iocs_still_refused_and_technical_only_passes(self):
+        """Adding a technical IoC does NOT launder a protected one (leaked
+        fields are refused outright), while a purely technical trace passes:
+        the guard keys on evidence, not on incident provenance."""
+        fake = self._fake_demographic_only_incident()
+        fake.triggering_iocs.append(
+            {"event_id": "EVT-90003", "field": "source_ip", "value": "185.44.12.3"}
+        )
+        with pytest.raises(BiasGuardError):
+            # Still refused: protected fields may never appear as IoCs at all.
+            assert_trace_iocs_are_technical(fake)
+        technical_only = _FakeTrace(
+            incident_id="INC-REAL-3-2",
+            triggering_iocs=[
+                {"event_id": "EVT-90004", "field": "status", "value": "failure"}
+            ],
+        )
+        assert assert_trace_iocs_are_technical(technical_only) is True
+
+    def test_renderer_path_quarantines_demographic_only_incident(self, monkeypatch):
+        """Push the fake incident through the real renderer path.
+
+        ``engine._build_incident`` is where every detection is rendered into a
+        trace and validated. Corrupting the IoC field map simulates the
+        internal failure: every brute-force IoC would cite ``department``. The
+        engine must quarantine the incident (return None) instead of rendering
+        the alert.
+        """
+        engine = pytest.importorskip("backend.orchestrator.engine")
+        from backend.orchestrator.detectors.privilege_escalation import Detection
+
+        logs = make_brute_force(failed_count=15)
+        raw_index = {e["event_id"]: e for e in logs}
+        detection = Detection(
+            user_id="u0010_eng",
+            session_id="-",
+            triggering_event_ids=[e["event_id"] for e in logs],
+            confidence=0.95,
+            source_ip="185.44.12.3",
+        )
+
+        # Sanity: through the healthy renderer this detection IS rendered.
+        healthy = engine._build_incident(
+            "brute_force_authentication", detection, logs, raw_index
+        )
+        assert healthy is not None
+        assert healthy.trace.bias_check_passed is True
+
+        # Simulated internal failure: the IoC map now cites a protected field.
+        monkeypatch.setitem(
+            engine.IOC_FIELD_BY_TYPE, "brute_force_authentication", "department"
+        )
+        quarantined = engine._build_incident(
+            "brute_force_authentication", detection, logs, raw_index
+        )
+        assert quarantined is None
 
 
 # ── Whole-corpus invariant (uses the Chaos Engine output if present) ──────────

@@ -14,7 +14,7 @@ import pytest
 
 from backend.chaos_engine.chaos_engine import generate_corpus
 from backend.log_store import loader
-from backend.orchestrator.engine import invalidate_detection_cache
+from backend.orchestrator.engine import invalidate_detection_cache, _run_detection_pass
 
 # Matches the old loader_S1 CORPUS_SEED/CORPUS_SIZE this suite was written
 # against: small enough to be fast, large enough to guarantee at least one
@@ -32,6 +32,7 @@ def _seeded_corpus(tmp_path):
     with patch.object(loader, "DB_FILE", db_file):
         loader.replace_events(corpus)  # also clears get_corpus/get_event_index caches
         invalidate_detection_cache()
+        _run_detection_pass()  # populate cache synchronously for tests
         yield
 
     loader.get_corpus.cache_clear()

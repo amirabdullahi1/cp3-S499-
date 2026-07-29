@@ -64,35 +64,35 @@ def _final(content):
     return {"message": {"role": "assistant", "content": content}}
 
 
-def test_ollama_drives_tool_calls_and_uses_narrative(monkeypatch, source):
+def test_ollama_summarises_planner_results(monkeypatch, source):
+    """The planner picks tools deterministically; the LLM only summarises."""
     monkeypatch.setenv("ACIRO_LLM_ENDPOINT", "http://localhost:11434")
     fake = _FakeChat([
-        _tool_call("find_pattern", {"pattern_type": "brute_force"}),
-        _final("Ollama says: brute force detected, see BF-00."),
+        _final("Brute force detected targeting BF-00."),
     ])
     monkeypatch.setattr(ollama, "chat", fake)
 
-    result = run_agent("investigate suspicious logins", source=source)
+    result = run_agent("any brute force attacks?", source=source)
 
     assert result.llm_used is True
-    assert result.summary == "Ollama says: brute force detected, see BF-00."
-    # The model's find_pattern call really executed against the corpus.
+    assert "Brute force detected" in result.summary
+    # The planner ran find_pattern and query_logs against the corpus.
     assert result.matched_events
-    assert all(e["event_id"].startswith("BF-") for e in result.matched_events)
+    assert any(e["event_id"].startswith("BF-") for e in result.matched_events)
     assert result.playbook_section.startswith("Section 3.3")
-    assert len(fake.calls) == 2  # tool turn + final turn
+    assert len(fake.calls) == 1  # single summarisation call, no tool loop
 
 
-def test_ollama_string_arguments_are_parsed(monkeypatch, source):
+def test_ollama_planner_detects_exfiltration(monkeypatch, source):
+    """Planner routes exfiltration queries to find_pattern; LLM summarises."""
     monkeypatch.setenv("ACIRO_LLM_ENDPOINT", "http://localhost:11434")
     fake = _FakeChat([
-        _tool_call("find_pattern", '{"pattern_type": "data_exfiltration"}'),
         _final("Exfiltration detected."),
     ])
     monkeypatch.setattr(ollama, "chat", fake)
 
     result = run_agent("any data theft?", source=source)
-    assert result.summary == "Exfiltration detected."
+    assert "Exfiltration detected" in result.summary
     assert result.matched_events and result.matched_events[0]["event_id"].startswith("EX-")
 
 
@@ -124,11 +124,10 @@ def test_ollama_gets_corpus_overview_as_context(monkeypatch, source):
     monkeypatch.setattr(ollama, "chat", fake)
 
     run_agent("anything happen?", source=source)
-    system_msgs = " ".join(
-        m["content"] for m in fake.calls[0] if m["role"] == "system"
+    all_msgs = " ".join(
+        m["content"] for m in fake.calls[0] if m.get("content")
     )
-    assert "ground truth" in system_msgs
-    assert "brute force" in system_msgs  # the seeded corpus has one
+    assert "brute force" in all_msgs.lower()  # the seeded corpus has one
 
 
 def test_ollama_bias_note_enforced_even_if_model_omits_it(monkeypatch, source):

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.main import app
 
-with patch("backend.api.main.generate_corpus", return_value=([], [], [], {})):
+with patch("backend.api.main.generate_corpus", return_value=([], [], [], [])):
     client = TestClient(app)
 
 @patch("backend.api.routes.config.replace_events")

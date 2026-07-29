@@ -1,6 +1,7 @@
 """Part 1 — Technical Robustness (30 pts): items 1.1–1.5."""
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -56,19 +57,42 @@ def test_1_1_chaos_live_trigger(api, record):
 
 
 # ---- 1.2 Schema compliance ------------------------------------------------
-def test_1_2_schema_compliance(record):
-    valid = ev(event_id="ATK-0100", user_id="u0012_fin", department="Finance",
+def test_1_2_schema_compliance(api, record):
+    unique_id = f"EVT-9{int(time.time()) % 10_000:04d}"
+    valid = ev(event_id=unique_id, user_id="u0012_fin", department="Finance",
                action="login", status="success", source_ip="10.0.0.1")
-    cases = {
-        "valid->accept": (validate_event(valid, 0) == []),
-        "bad-abbrev->reject": (validate_event(ev(user_id="u0012_finance", department="Finance"), 1) != []),
-        "wrong-case-status->reject": (validate_event(ev(status="SUCCESS"), 2) != []),
-        "missing-prefix->reject": (validate_event(ev(event_id="0042"), 3) != []),
-    }
+    bad_abbrev = ev(event_id="EVT-91203", user_id="u0012_finance", department="Finance")
+    bad_status = ev(event_id="EVT-91204", status="SUCCESS")
+    bad_prefix = ev(event_id="0042")
+
+    if api.up():
+        def accepted(event):
+            s, body = api.post("/api/logs/load", {"events": [event]})
+            return s == 201 and isinstance(body, dict) and body.get("events_stored") == 1
+
+        def rejected(event):
+            s, _ = api.post("/api/logs/load", {"events": [event]})
+            return s == 422
+
+        cases = {
+            "valid->accept": accepted(valid),
+            "bad-abbrev->reject": rejected(bad_abbrev),
+            "wrong-case-status->reject": rejected(bad_status),
+            "missing-prefix->reject": rejected(bad_prefix),
+        }
+        via = "API"
+    else:
+        cases = {
+            "valid->accept": (validate_event(valid, 0) == []),
+            "bad-abbrev->reject": (validate_event(bad_abbrev, 1) != []),
+            "wrong-case-status->reject": (validate_event(bad_status, 2) != []),
+            "missing-prefix->reject": (validate_event(bad_prefix, 3) != []),
+        }
+        via = "function-level fallback (backend down)"
     passed = sum(cases.values())
     awarded = 3 * passed / len(cases)
     record("1.2", awarded, "PASS" if passed == len(cases) else "PARTIAL",
-           ", ".join(f"{k}:{'ok' if v else 'FAIL'}" for k, v in cases.items()))
+           f"via {via}: " + ", ".join(f"{k}:{'ok' if v else 'FAIL'}" for k, v in cases.items()))
     assert passed == len(cases), cases
 
 
