@@ -47,7 +47,7 @@ def _count(text: str) -> tuple[int, bool]:
     import re
     m = re.search(r"(\d+) passed", text)
     passed = int(m.group(1)) if m else 0
-    failed = bool(re.search(r"(?<!0 )([1-9]\d*) failed", text))
+    failed = bool(re.search(r"\b[1-9]\d* failed", text))
     return passed, failed
 
 
