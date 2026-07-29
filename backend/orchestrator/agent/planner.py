@@ -243,6 +243,10 @@ def plan_query(text: str) -> dict[str, Any]:
         ql_args["sort"] = "desc"
         if not filters:
             ql_args["limit"] = 5
+    elif filters:
+        # Filtered queries may exceed the default 100-event cap. Raise it so
+        # the analyst sees the full picture for a specific user/IP/session.
+        ql_args["limit"] = 500
     tool_calls.append({"tool": "query_logs", "args": ql_args})
 
     if aggregate_call:

@@ -634,6 +634,122 @@ def generate_compound_attack(
     return events
 
 
+def generate_compound_bf_lm_exfil(
+    users: list[dict],
+    t: datetime,
+    rng: random.Random,
+) -> list[LogEvent]:
+    """
+    Compound attack: BF → lateral movement → data exfiltration.
+
+    Classic APT kill chain: attacker brute-forces from an external IP,
+    establishes a compromised session, moves laterally via SSH to internal
+    hosts, then exfiltrates sensitive data — all from the same external IP
+    and session.
+
+    Unlike the basic compound (which keeps post-compromise actions below
+    detector thresholds), this chain's LM and exfil phases deliberately
+    exceed their detector thresholds so they fire independently.  The causal
+    chain linker connects the three independently-detected incidents via
+    shared session_id + source_ip + user_id.
+    """
+    target = rng.choice(users)
+    attacker_ip = rng.choice(EXTERNAL_IPS)
+    failure_count = rng.randint(12, 18)
+    session = make_session_id(rng)
+    events: list[LogEvent] = []
+
+    template = {
+        "source_ip": attacker_ip,
+        "user_id": target["user_id"],
+        "department": target["department"],
+        "seniority": target["seniority"],
+    }
+
+    # Phase 1: brute-force failures (no session)
+    for i in range(failure_count):
+        events.append(LogEvent(
+            ts=t + timedelta(seconds=i * rng.randint(8, 18)),
+            event_id="",
+            action="login",
+            resource="/auth/login",
+            status="failure",
+            session_id=NO_SESSION,
+            _is_attack=True,
+            _vector="brute_force",
+            **template,
+        ))
+
+    # Phase 2: successful login → compromised session
+    success_ts = t + timedelta(seconds=failure_count * 15 + 10)
+    events.append(LogEvent(
+        ts=success_ts,
+        event_id="",
+        action="login",
+        resource="/auth/login",
+        status="success",
+        session_id=session,
+        _is_attack=True,
+        _vector="brute_force",
+        **template,
+    ))
+
+    # Phase 3: lateral movement — SSH to 6+ internal hosts (above threshold of 5)
+    lm_start = success_ts + timedelta(minutes=2)
+    hop_count = rng.randint(6, 8)
+    seen_hosts: set[str] = set()
+    hop_targets: list[str] = []
+    safety = 0
+    while len(hop_targets) < hop_count and safety < hop_count * 10:
+        ip = f"10.0.{rng.randint(1, 5)}.{rng.randint(2, 254)}"
+        if ip not in seen_hosts:
+            seen_hosts.add(ip)
+            hop_targets.append(ip)
+        safety += 1
+
+    for i, target_host in enumerate(hop_targets):
+        events.append(LogEvent(
+            ts=lm_start + timedelta(seconds=i * rng.randint(20, 45)),
+            event_id="",
+            action="ssh_connect",
+            resource=target_host,
+            status="success",
+            session_id=session,
+            _is_attack=True,
+            _vector="lateral_movement",
+            **template,
+        ))
+
+    # Phase 4: data exfiltration — 12+ downloads (above threshold of 10)
+    exfil_start = lm_start + timedelta(seconds=hop_count * 50 + 60)
+    download_count = rng.randint(12, 15)
+    exfil_targets = [
+        "/data/fin/q3_report.xlsx", "/data/eng/source.zip",
+        "/data/hr/employee_records.csv", "/data/ops/infra.yaml",
+        "/data/fin/budget_2026.xlsx", "/data/eng/api_keys.txt",
+        "/data/hr/payroll.xlsx", "/data/ops/network_diagram.pdf",
+        "/data/fin/transactions.csv", "/data/eng/prod_db_backup.sql",
+        "/data/mkt/customer_list.csv", "/data/fin/investor_deck.pptx",
+        "/reports/audit_trail.log", "/data/ops/firewall_rules.yaml",
+        "/data/eng/source_v2.zip",
+    ]
+
+    for i in range(download_count):
+        events.append(LogEvent(
+            ts=exfil_start + timedelta(seconds=i * rng.randint(8, 15)),
+            event_id="",
+            action="file_download",
+            resource=exfil_targets[i % len(exfil_targets)],
+            status="success",
+            session_id=session,
+            _is_attack=True,
+            _vector="exfiltration",
+            **template,
+        ))
+
+    return events
+
+
 # ---------------------------------------------------------------------------
 # Trap sequence — must produce ZERO alerts
 # ---------------------------------------------------------------------------
@@ -836,10 +952,17 @@ def generate_corpus(
         raw_events.extend(seq)
         instance_buckets.append((vector, ioc, seq))
 
-    # Compound attack (Tier 3 causal chain guarantee)
+    # Compound attacks (Tier 3 causal chain guarantee).
+    # Variant A: BF → credential compromise → sub-threshold sensitive access.
     compound_slot = BASE_TIME + timedelta(minutes=rng.randint(60, 300))
     compound_seq = generate_compound_attack(users, compound_slot, rng)
     raw_events.extend(compound_seq)
+
+    # Variant B: BF → lateral movement → data exfiltration (full APT kill chain).
+    # Placed in a non-overlapping time window so the chains don't merge.
+    compound2_slot = BASE_TIME + timedelta(minutes=rng.randint(600, 1000))
+    compound2_seq = generate_compound_bf_lm_exfil(users, compound2_slot, rng)
+    raw_events.extend(compound2_seq)
 
     # Trap sequence
     trap_seq = generate_trap_sequence(users, rng)
@@ -901,16 +1024,44 @@ def generate_corpus(
     compound_post_ids = [
         e.event_id for e in compound_seq if e._vector == "post_compromise"
     ]
-    compound_chain_record = {
+    compound_chain_a = {
+        "chain_type": "bf_sensitive_access",
         "phases": [
             {"label": "brute_force",          "event_ids": compound_failure_ids},
             {"label": "credential_compromise", "event_ids": compound_success_ids},
             {"label": "sensitive_access",      "event_ids": compound_post_ids},
-        ]
+        ],
     }
 
+    # Variant B ground truth: BF → LM → exfil
+    c2_bf_failure_ids = [
+        e.event_id for e in compound2_seq
+        if e._vector == "brute_force" and e.status == "failure"
+    ]
+    c2_bf_success_ids = [
+        e.event_id for e in compound2_seq
+        if e._vector == "brute_force" and e.status == "success"
+    ]
+    c2_lm_ids = [
+        e.event_id for e in compound2_seq if e._vector == "lateral_movement"
+    ]
+    c2_exfil_ids = [
+        e.event_id for e in compound2_seq if e._vector == "exfiltration"
+    ]
+    compound_chain_b = {
+        "chain_type": "bf_lm_exfil",
+        "phases": [
+            {"label": "brute_force",          "event_ids": c2_bf_failure_ids},
+            {"label": "credential_compromise", "event_ids": c2_bf_success_ids},
+            {"label": "lateral_movement",     "event_ids": c2_lm_ids},
+            {"label": "data_exfiltration",    "event_ids": c2_exfil_ids},
+        ],
+    }
+
+    compound_chains = [compound_chain_a, compound_chain_b]
+
     corpus = [e.to_dict() for e in raw_events]
-    return corpus, attack_metadata, trap_evt_ids, compound_chain_record
+    return corpus, attack_metadata, trap_evt_ids, compound_chains
 
 
 # ---------------------------------------------------------------------------
@@ -1071,7 +1222,7 @@ def main():
     args = parser.parse_args()
 
     print(f"Generating {args.count:,} events (seed={args.seed})...")
-    corpus, metadata, trap_ids, compound_chain = generate_corpus(total_target=args.count, seed=args.seed)
+    corpus, metadata, trap_ids, compound_chains = generate_corpus(total_target=args.count, seed=args.seed)
 
     with open(args.output, "w") as f:
         for event in corpus:
@@ -1088,7 +1239,7 @@ def main():
         "attack_instances": metadata,
         "trap_sequence_event_ids": trap_ids,
         "expected_alerts_on_trap": [],
-        "compound_chains": [compound_chain],
+        "compound_chains": compound_chains,
     }
     with open(args.ground_truth, "w") as f:
         json.dump(ground_truth, f, indent=2)
