@@ -33,12 +33,13 @@ test("4.1 / REQ-4: a live reasoning trace has all five elements", async ({ page 
   await expect(page).toHaveURL(/\/reasoning\/INC-/);
 
   // 1 summary, 2 IoCs with event ids, 3 playbook citation, 4 contextual
-  // metadata (ignored demographic fields), 5 recommended action + confidence.
+  // metadata (ignored demographic fields), 5 recommended action (checked below).
+  // Confidence is intentionally not asserted: every detector emits a flat
+  // 0.95, so it carried no per-trace information and was dropped from the UI.
   await expect(page.getByRole("heading", { name: "Plain-Language Summary" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Triggering IoCs/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Playbook Citation" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contextual Metadata" })).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Confidence" })).toBeVisible();
 
   const action = page.getByText(new RegExp(ACTION_LABELS.map((r) => r.source).join("|"), "i")).first();
   await expect(action).toBeVisible();
