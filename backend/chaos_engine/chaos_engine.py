@@ -848,10 +848,10 @@ def validate_event(event: dict, idx: int) -> list[str]:
     if not (eid.startswith("ATK-") or eid.startswith("EVT-")):
         errors.append(f"[idx={idx}] event_id missing ATK-/EVT- prefix: {eid!r}")
 
-    # Real IP validation
+    # Real IP validation: IPv4 ("::1" is listed invalid)
     ip = event.get("source_ip", "")
     try:
-        ipaddress.ip_address(ip)
+        ipaddress.IPv4Address(ip)
     except (ValueError, TypeError):
         errors.append(f"[{eid}] invalid source_ip: {ip!r}")
 
